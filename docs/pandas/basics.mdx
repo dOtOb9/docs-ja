@@ -1,0 +1,4740 @@
+---
+title: "基本的で重要な機能"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/basics.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/basics.html" />
+
+ここでは、pandasのデータ構造に共通する重要な機能の多くを説明します。まず、[10分で学ぶpandas](./10min.mdx)の節と同じように、例のオブジェクトをいくつか作りましょう。
+
+```python title="In [1]"
+index = pd.date_range("1/1/2000", periods=8)
+s = pd.Series(np.random.randn(5), index=["a", "b", "c", "d", "e"])
+df = pd.DataFrame(np.random.randn(8, 3), index=index, columns=["A", "B", "C"])
+```
+
+## 先頭と末尾 {/* #head-and-tail */}
+
+SeriesやDataFrameの一部を少しだけ見るには、[`head()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.head.html)メソッドと[`tail()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.tail.html)メソッドを使います。表示する要素のデフォルトの数は5ですが、好きな数を渡せます。
+
+```python title="In [2]"
+long_series = pd.Series(np.random.randn(1000))
+long_series.head()
+```
+
+```text title="Out[2]"
+0   -1.157892
+1   -1.344312
+2    0.844885
+3    1.075770
+4   -0.109050
+dtype: float64
+```
+
+```python title="In [3]"
+long_series.tail(3)
+```
+
+```text title="Out[3]"
+997   -0.289388
+998   -1.020544
+999    0.589993
+dtype: float64
+```
+
+## 属性と元のデータ {/* #attributes-and-underlying-data */}
+
+pandasのオブジェクトには、メタデータにアクセスするための属性がいくつもあります。
+
+- **shape**：オブジェクトの軸の次元。ndarrayと同じ
+- 軸のラベル
+  - **Series**：*index*（唯一の軸）
+  - **DataFrame**：*index*（行）と*columns*
+
+**これらの属性には安全に代入できます**！
+
+```python title="In [4]"
+df[:2]
+```
+
+```text title="Out[4]"
+                   A         B         C
+2000-01-01 -0.173215  0.119209 -1.044236
+2000-01-02 -0.861849 -2.104569 -0.494929
+```
+
+```python title="In [5]"
+df.columns = [x.lower() for x in df.columns]
+df
+```
+
+```text title="Out[5]"
+                   a         b         c
+2000-01-01 -0.173215  0.119209 -1.044236
+2000-01-02 -0.861849 -2.104569 -0.494929
+2000-01-03  1.071804  0.721555 -0.706771
+2000-01-04 -1.039575  0.271860 -0.424972
+2000-01-05  0.567020  0.276232 -1.087401
+2000-01-06 -0.673690  0.113648 -1.478427
+2000-01-07  0.524988  0.404705  0.577046
+2000-01-08 -1.715002 -1.039268 -0.370647
+```
+
+pandasのオブジェクト（[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)）は、配列の入れ物と考えられます。実際のデータを保持し、実際の計算を行うのは配列です。多くの型では、元の配列は[`numpy.ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)です。ただし、pandasやサードパーティーのライブラリは、独自の配列に対応するためにNumPyの型システムを*拡張*することがあります（[dtype](#dtypes)を参照）。
+
+[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)や[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)の中の実際のデータを取得するには、`.array`プロパティを使います。
+
+```python title="In [6]"
+s.array
+```
+
+```text title="Out[6]"
+<NumpyExtensionArray>
+[ 0.4691122999071863, -0.2828633443286633, -1.5090585031735124,
+ -1.1356323710171934,  1.2121120250208506]
+Length: 5, dtype: float64
+```
+
+```python title="In [7]"
+s.index.array
+```
+
+```text title="Out[7]"
+<ArrowStringArray>
+['a', 'b', 'c', 'd', 'e']
+Length: 5, dtype: str
+```
+
+[`array`](https://pandas.pydata.org/docs/reference/api/pandas.Series.array.html)は、必ず[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)になります。[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)が正確には何であり、なぜpandasがそれを使うのかは、この紹介の範囲を少し超えます。詳しくは[dtype](#dtypes)を参照してください。
+
+NumPy配列が必要だとわかっている場合は、[`to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)か[`numpy.asarray()`](https://numpy.org/doc/stable/reference/generated/numpy.asarray.html)を使います。
+
+```python title="In [8]"
+s.to_numpy()
+```
+
+```text title="Out[8]"
+array([ 0.4691, -0.2829, -1.5091, -1.1356,  1.2121])
+```
+
+```python title="In [9]"
+np.asarray(s)
+```
+
+```text title="Out[9]"
+array([ 0.4691, -0.2829, -1.5091, -1.1356,  1.2121])
+```
+
+SeriesやIndexが[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)に基づいている場合、[`to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)は、データのコピーや値の変換を伴うことがあります。詳しくは[dtype](#dtypes)を参照してください。
+
+[`to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)では、結果の[`numpy.ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)の`dtype`をある程度制御できます。たとえば、タイムゾーン付きの日時を考えます。NumPyには、タイムゾーンを意識した日時を表すdtypeがないため、役に立つ可能性のある表現が2つあります。
+
+1. [`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)オブジェクトを持つobject dtypeの[`numpy.ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)。それぞれが正しい`tz`を持つ
+2. `datetime64[ns]` dtypeの[`numpy.ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)。値はUTCに変換され、タイムゾーンは捨てられる
+
+`dtype=object`を使うと、タイムゾーンを保てます。
+
+```python title="In [10]"
+ser = pd.Series(pd.date_range("2000", periods=2, tz="CET"))
+ser.to_numpy(dtype=object)
+```
+
+```text title="Out[10]"
+array([Timestamp('2000-01-01 00:00:00+0100', tz='CET'),
+       Timestamp('2000-01-02 00:00:00+0100', tz='CET')], dtype=object)
+```
+
+`dtype='datetime64[ns]'`を使うと、タイムゾーンを捨てられます。
+
+```python title="In [11]"
+ser.to_numpy(dtype="datetime64[ns]")
+```
+
+```text title="Out[11]"
+array(['1999-12-31T23:00:00.000000000', '2000-01-01T23:00:00.000000000'],
+      dtype='datetime64[ns]')
+```
+
+[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の中の「生のデータ」を取得するのは、もう少し複雑になることがあります。`DataFrame`のすべての列のデータ型が同じ場合、[`DataFrame.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_numpy.html)は元のデータを返します。
+
+```python title="In [12]"
+df.to_numpy()
+```
+
+```text title="Out[12]"
+array([[-0.1732,  0.1192, -1.0442],
+       [-0.8618, -2.1046, -0.4949],
+       [ 1.0718,  0.7216, -0.7068],
+       [-1.0396,  0.2719, -0.425 ],
+       [ 0.567 ,  0.2762, -1.0874],
+       [-0.6737,  0.1136, -1.4784],
+       [ 0.525 ,  0.4047,  0.577 ],
+       [-1.715 , -1.0393, -0.3706]])
+```
+
+DataFrameのデータの型がすべて同じ場合、ndarrayを実際にその場で変更でき、変更はデータ構造に反映されます。型が混在するデータ（たとえば、DataFrameの列の一部でdtypeが異なる場合）では、そうなりません。軸のラベルと違い、values属性そのものには代入できません。
+
+:::note
+
+型が混在するデータを扱う場合、結果のndarrayのdtypeは、関係するすべてのデータを収められるように選ばれます。たとえば、文字列が含まれていれば、結果はobject dtypeになります。浮動小数点数と整数しかなければ、結果の配列は浮動小数点数のdtypeになります。
+
+:::
+
+以前のpandasは、SeriesやDataFrameからデータを取り出すために、[`Series.values`](https://pandas.pydata.org/docs/reference/api/pandas.Series.values.html)や[`DataFrame.values`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.values.html)をすすめていました。古いコードやオンラインの情報では、今でもこれらを見かけます。今後は、`.values`を避けて、`.array`か`.to_numpy()`を使うことをおすすめします。`.values`には次の欠点があります。
+
+1. Seriesに[拡張型](https://pandas.pydata.org/docs/development/extending.html#extending-extension-types)が含まれる場合、[`Series.values`](https://pandas.pydata.org/docs/reference/api/pandas.Series.values.html)がNumPy配列を返すのか拡張配列を返すのかがはっきりしません。[`Series.array`](https://pandas.pydata.org/docs/reference/api/pandas.Series.array.html)は必ず[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)を返し、データをコピーすることはありません。[`Series.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)は必ずNumPy配列を返しますが、値のコピーや変換のコストがかかる可能性があります。
+2. DataFrameにさまざまなデータ型が混在している場合、[`DataFrame.values`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.values.html)は、データのコピーと、共通のdtypeへの値の変換を伴うことがあります。これは比較的コストの高い操作です。[`DataFrame.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_numpy.html)はメソッドなので、返されるNumPy配列がDataFrameの同じデータのビューではないかもしれないことが、よりはっきりします。
+
+## 高速化された操作 {/* #accelerated-operations */}
+
+pandasは、`numexpr`ライブラリと`bottleneck`ライブラリを使って、特定の種類の二項の数値演算とブール演算を高速化できます。
+
+これらのライブラリは、大きなデータセットを扱うときに特に役立ち、大きく高速化されます。`numexpr`は、賢い分割、キャッシュ、複数のコアを使います。`bottleneck`は、`nan`を含む配列を扱うときに特に高速な、専用のcythonルーチンの集まりです。
+
+両方のライブラリをインストールすることを強くおすすめします。インストールについて詳しくは、[推奨される依存ライブラリ](https://pandas.pydata.org/docs/getting_started/install.html#install-recommended-dependencies)の節を参照してください。
+
+どちらもデフォルトで有効になっています。次のオプションを設定して制御できます。
+
+```python
+pd.set_option("compute.use_bottleneck", False)
+pd.set_option("compute.use_numexpr", False)
+```
+
+## 柔軟な二項演算 {/* #flexible-binary-operations */}
+
+pandasのデータ構造の間の二項演算には、重要な点が2つあります。
+
+- 次元の高いオブジェクト（DataFrameなど）と次元の低いオブジェクト（Seriesなど）の間のブロードキャストの動作
+- 計算の中の欠損データ
+
+これらを別々に扱う方法を示しますが、同時に扱うこともできます。
+
+### 対応付けとブロードキャストの動作 {/* #matching-broadcasting-behavior */}
+
+DataFrameには、二項演算を行うためのメソッド[`add()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.add.html)、[`sub()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.sub.html)、[`mul()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.mul.html)、[`div()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.div.html)と、関連する関数[`radd()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.radd.html)、[`rsub()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rsub.html)などがあります。ブロードキャストの動作で主に重要なのは、Seriesの入力です。これらの関数を使うと、**axis**キーワードで、*index*と*columns*のどちらで対応付けるかを指定できます。
+
+```python title="In [13]"
+df = pd.DataFrame(
+    {
+        "one": pd.Series(np.random.randn(3), index=["a", "b", "c"]),
+        "two": pd.Series(np.random.randn(4), index=["a", "b", "c", "d"]),
+        "three": pd.Series(np.random.randn(3), index=["b", "c", "d"]),
+    }
+)
+df
+```
+
+```text title="Out[13]"
+        one       two     three
+a  1.394981  1.772517       NaN
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+d       NaN  0.279344 -0.613172
+```
+
+```python title="In [14]"
+row = df.iloc[1]
+column = df["two"]
+df.sub(row, axis="columns")
+```
+
+```text title="Out[14]"
+        one       two     three
+a  1.051928 -0.139606       NaN
+b  0.000000  0.000000  0.000000
+c  0.352192 -0.433754  1.277825
+d       NaN -1.632779 -0.562782
+```
+
+```python title="In [15]"
+df.sub(row, axis=1)
+```
+
+```text title="Out[15]"
+        one       two     three
+a  1.051928 -0.139606       NaN
+b  0.000000  0.000000  0.000000
+c  0.352192 -0.433754  1.277825
+d       NaN -1.632779 -0.562782
+```
+
+```python title="In [16]"
+df.sub(column, axis="index")
+```
+
+```text title="Out[16]"
+        one  two     three
+a -0.377535  0.0       NaN
+b -1.569069  0.0 -1.962513
+c -0.783123  0.0 -0.250933
+d       NaN  0.0 -0.892516
+```
+
+```python title="In [17]"
+df.sub(column, axis=0)
+```
+
+```text title="Out[17]"
+        one  two     three
+a -0.377535  0.0       NaN
+b -1.569069  0.0 -1.962513
+c -0.783123  0.0 -0.250933
+d       NaN  0.0 -0.892516
+```
+
+さらに、MultiIndexを持つDataFrameの1つのレベルを、Seriesと整列することもできます。
+
+```python title="In [18]"
+dfmi = df.copy()
+dfmi.index = pd.MultiIndex.from_tuples(
+    [(1, "a"), (1, "b"), (1, "c"), (2, "a")], names=["first", "second"]
+)
+dfmi.sub(column, axis=0, level="second")
+```
+
+```text title="Out[18]"
+                   one       two     three
+first second
+1     a      -0.377535  0.000000       NaN
+      b      -1.569069  0.000000 -1.962513
+      c      -0.783123  0.000000 -0.250933
+2     a            NaN -1.493173 -2.385688
+```
+
+普通のPythonのリストと演算すると、pandasはリストを（行ではなく）DataFrameの**列**に合わせて整列します。行方向にブロードキャストするには、`df.add([1, 2, 3], axis=0)`のように、明示的なメソッドに`axis=0`を渡します。
+
+SeriesとIndexは、組み込み関数の[`divmod()`](https://docs.python.org/ja/3/library/functions.html#divmod)にも対応しています。この関数は、切り捨て除算と剰余演算を同時に行い、左辺と同じ型の2要素のタプルを返します。例を示します。
+
+```python title="In [19]"
+s = pd.Series(np.arange(10))
+s
+```
+
+```text title="Out[19]"
+0    0
+1    1
+2    2
+3    3
+4    4
+5    5
+6    6
+7    7
+8    8
+9    9
+dtype: int64
+```
+
+```python title="In [20]"
+div, rem = divmod(s, 3)
+div
+```
+
+```text title="Out[20]"
+0    0
+1    0
+2    0
+3    1
+4    1
+5    1
+6    2
+7    2
+8    2
+9    3
+dtype: int64
+```
+
+```python title="In [21]"
+rem
+```
+
+```text title="Out[21]"
+0    0
+1    1
+2    2
+3    0
+4    1
+5    2
+6    0
+7    1
+8    2
+9    0
+dtype: int64
+```
+
+```python title="In [22]"
+idx = pd.Index(np.arange(10))
+idx
+```
+
+```text title="Out[22]"
+Index([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], dtype='int64')
+```
+
+```python title="In [23]"
+div, rem = divmod(idx, 3)
+div
+```
+
+```text title="Out[23]"
+Index([0, 0, 0, 1, 1, 1, 2, 2, 2, 3], dtype='int64')
+```
+
+```python title="In [24]"
+rem
+```
+
+```text title="Out[24]"
+Index([0, 1, 2, 0, 1, 2, 0, 1, 2, 0], dtype='int64')
+```
+
+要素ごとの[`divmod()`](https://docs.python.org/ja/3/library/functions.html#divmod)もできます。
+
+```python title="In [25]"
+div, rem = divmod(s, [2, 2, 3, 3, 4, 4, 5, 5, 6, 6])
+div
+```
+
+```text title="Out[25]"
+0    0
+1    0
+2    0
+3    1
+4    1
+5    1
+6    1
+7    1
+8    1
+9    1
+dtype: int64
+```
+
+```python title="In [26]"
+rem
+```
+
+```text title="Out[26]"
+0    0
+1    1
+2    2
+3    0
+4    0
+5    1
+6    1
+7    2
+8    2
+9    3
+dtype: int64
+```
+
+### 欠損データと値を埋めて行う演算 {/* #missing-data-operations-with-fill-values */}
+
+SeriesとDataFrameの算術関数には、*fill_value*を渡せます。これは、ある位置の値のうち、欠けているものが多くても1つのときに、代わりに使う値です。たとえば、2つのDataFrameオブジェクトを足すとき、両方のDataFrameでその値が欠けている場合を除いて、NaNを0として扱いたいことがあります。両方で欠けている場合、結果はNaNになります（必要なら、後で`fillna`を使ってNaNをほかの値に置き換えられます）。
+
+```python title="In [27]"
+df2 = df.copy()
+df2.loc["a", "three"] = 1.0
+df
+```
+
+```text title="Out[27]"
+        one       two     three
+a  1.394981  1.772517       NaN
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+d       NaN  0.279344 -0.613172
+```
+
+```python title="In [28]"
+df2
+```
+
+```text title="Out[28]"
+        one       two     three
+a  1.394981  1.772517  1.000000
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+d       NaN  0.279344 -0.613172
+```
+
+```python title="In [29]"
+df + df2
+```
+
+```text title="Out[29]"
+        one       two     three
+a  2.789963  3.545034       NaN
+b  0.686107  3.824246 -0.100780
+c  1.390491  2.956737  2.454870
+d       NaN  0.558688 -1.226343
+```
+
+```python title="In [30]"
+df.add(df2, fill_value=0)
+```
+
+```text title="Out[30]"
+        one       two     three
+a  2.789963  3.545034  1.000000
+b  0.686107  3.824246 -0.100780
+c  1.390491  2.956737  2.454870
+d       NaN  0.558688 -1.226343
+```
+
+### 柔軟な比較 {/* #flexible-comparisons */}
+
+SeriesとDataFrameには、二項の比較メソッド`eq`、`ne`、`lt`、`gt`、`le`、`ge`があります。動作は、上で説明した二項の算術演算と似ています。
+
+```python title="In [31]"
+df.gt(df2)
+```
+
+```text title="Out[31]"
+     one    two  three
+a  False  False  False
+b  False  False  False
+c  False  False  False
+d  False  False  False
+```
+
+```python title="In [32]"
+df2.ne(df)
+```
+
+```text title="Out[32]"
+     one    two  three
+a  False  False   True
+b  False  False  False
+c  False  False  False
+d   True  False  False
+```
+
+これらの操作は、左辺の入力と同じ型で、dtypeが`bool`のpandasオブジェクトを作ります。これらの`boolean`のオブジェクトは、インデックス指定の操作で使えます。[ブールインデックス](./indexing.mdx#boolean-indexing)の節を参照してください。
+
+### ブール値の集約 {/* #boolean-reductions */}
+
+[`empty`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.empty.html)、[`any()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.any.html)、[`all()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.all.html)を使って集約できます。
+
+```python title="In [33]"
+(df > 0).all()
+```
+
+```text title="Out[33]"
+one      False
+two       True
+three    False
+dtype: bool
+```
+
+```python title="In [34]"
+(df > 0).any()
+```
+
+```text title="Out[34]"
+one      True
+two      True
+three    True
+dtype: bool
+```
+
+最終的な1つのブール値まで集約できます。
+
+```python title="In [35]"
+(df > 0).any().any()
+```
+
+```text title="Out[35]"
+np.True_
+```
+
+[`empty`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.empty.html)プロパティを使うと、pandasのオブジェクトが空かどうかを調べられます。
+
+```python title="In [36]"
+df.empty
+```
+
+```text title="Out[36]"
+False
+```
+
+```python title="In [37]"
+pd.DataFrame(columns=list("ABC")).empty
+```
+
+```text title="Out[37]"
+True
+```
+
+:::warning
+
+pandasのオブジェクトの真偽を判定しようとすると、エラーが送出されます。空かどうかの判定なのか、値の判定なのかが曖昧だからです。
+
+```python title="In [38]"
+if df:
+    print(True)
+```
+
+```text title="Out[38]"
+Traceback (most recent call last):
+  ...
+ValueError: The truth value of a DataFrame is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+```
+
+```python title="In [39]"
+df and df2
+```
+
+```text title="Out[39]"
+Traceback (most recent call last):
+  ...
+ValueError: The truth value of a DataFrame is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+```
+
+詳しい説明は[注意点](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-truth)を参照してください。
+
+:::
+
+### オブジェクトが等価かどうかの比較 {/* #comparing-if-objects-are-equivalent */}
+
+同じ結果を計算する方法が、複数あることはよくあります。簡単な例として、`df + df`と`df * 2`を考えます。この2つの計算が同じ結果になるかどうかを調べるために、上で示した道具から、`(df + df == df * 2).all()`を使うことを思いつくかもしれません。しかし実際には、この式はFalseになります。
+
+```python title="In [40]"
+df + df == df * 2
+```
+
+```text title="Out[40]"
+     one   two  three
+a   True  True  False
+b   True  True   True
+c   True  True   True
+d  False  True   True
+```
+
+```python title="In [41]"
+(df + df == df * 2).all()
+```
+
+```text title="Out[41]"
+one      False
+two       True
+three    False
+dtype: bool
+```
+
+ブール値のDataFrame`df + df == df * 2`には、Falseの値が含まれていることに注意してください！これは、NaNどうしは比較しても等しくならないからです。
+
+```python title="In [42]"
+np.nan == np.nan
+```
+
+```text title="Out[42]"
+False
+```
+
+そのため、NDFrame（SeriesやDataFrameなど）には、等しいかどうかを調べるための[`equals()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.equals.html)メソッドがあります。対応する位置のNaNは等しいものとして扱われます。
+
+```python title="In [43]"
+(df + df).equals(df * 2)
+```
+
+```text title="Out[43]"
+True
+```
+
+等しいと判定されるには、SeriesやDataFrameのインデックスの順序が同じでなければならないことに注意してください。
+
+```python title="In [44]"
+df1 = pd.DataFrame({"col": ["foo", 0, np.nan]})
+df2 = pd.DataFrame({"col": [np.nan, 0, "foo"]}, index=[2, 1, 0])
+df1.equals(df2)
+```
+
+```text title="Out[44]"
+False
+```
+
+```python title="In [45]"
+df1.equals(df2.sort_index())
+```
+
+```text title="Out[45]"
+True
+```
+
+### 配列のようなオブジェクトの比較 {/* #comparing-array-like-objects */}
+
+pandasのデータ構造をスカラー値と比較すると、要素ごとの比較を簡単に行えます。
+
+```python title="In [46]"
+pd.Series(["foo", "bar", "baz"]) == "foo"
+```
+
+```text title="Out[46]"
+0     True
+1    False
+2    False
+dtype: bool
+```
+
+```python title="In [47]"
+pd.Index(["foo", "bar", "baz"]) == "foo"
+```
+
+```text title="Out[47]"
+array([ True, False, False])
+```
+
+pandasは、長さが同じで種類の異なる配列のようなオブジェクトの、要素ごとの比較もできます。
+
+```python title="In [48]"
+pd.Series(["foo", "bar", "baz"]) == pd.Index(["foo", "bar", "qux"])
+```
+
+```text title="Out[48]"
+0     True
+1     True
+2    False
+dtype: bool
+```
+
+```python title="In [49]"
+pd.Series(["foo", "bar", "baz"]) == np.array(["foo", "bar", "qux"])
+```
+
+```text title="Out[49]"
+0     True
+1     True
+2    False
+dtype: bool
+```
+
+長さの異なる`Index`や`Series`を比較しようとすると、ValueErrorが送出されます。
+
+```python title="In [50]"
+pd.Series(['foo', 'bar', 'baz']) == pd.Series(['foo', 'bar'])
+```
+
+```text title="Out[50]"
+Traceback (most recent call last):
+  ...
+ValueError: Can only compare identically-labeled Series objects
+```
+
+```python title="In [51]"
+pd.Series(['foo', 'bar', 'baz']) == pd.Series(['foo'])
+```
+
+```text title="Out[51]"
+Traceback (most recent call last):
+  ...
+ValueError: Can only compare identically-labeled Series objects
+```
+
+### 重なり合うデータセットの結合 {/* #combining-overlapping-data-sets */}
+
+ときどき生じる問題に、一方の値をもう一方より優先して、似た2つのデータセットを結合するというものがあります。たとえば、ある経済指標を表す2つのデータ系列があり、一方のほうが「高品質」とみなされている場合です。しかし、品質の低い系列のほうが、より昔までさかのぼっていたり、データがより完全にそろっていたりすることがあります。このような場合に、一方のDataFrameの欠損値を、もう一方のDataFrameの同じラベルの値で条件付きで埋めて、2つのDataFrameを結合したいと考えます。この操作を実装した関数が[`combine_first()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.combine_first.html)です。例を示します。
+
+```python title="In [52]"
+df1 = pd.DataFrame(
+    {"A": [1.0, np.nan, 3.0, 5.0, np.nan], "B": [np.nan, 2.0, 3.0, np.nan, 6.0]}
+)
+df2 = pd.DataFrame(
+    {
+        "A": [5.0, 2.0, 4.0, np.nan, 3.0, 7.0],
+        "B": [np.nan, np.nan, 3.0, 4.0, 6.0, 8.0],
+    }
+)
+df1
+```
+
+```text title="Out[52]"
+     A    B
+0  1.0  NaN
+1  NaN  2.0
+2  3.0  3.0
+3  5.0  NaN
+4  NaN  6.0
+```
+
+```python title="In [53]"
+df2
+```
+
+```text title="Out[53]"
+     A    B
+0  5.0  NaN
+1  2.0  NaN
+2  4.0  3.0
+3  NaN  4.0
+4  3.0  6.0
+5  7.0  8.0
+```
+
+```python title="In [54]"
+df1.combine_first(df2)
+```
+
+```text title="Out[54]"
+     A    B
+0  1.0  NaN
+1  2.0  2.0
+2  3.0  3.0
+3  5.0  4.0
+4  3.0  6.0
+5  7.0  8.0
+```
+
+### DataFrameの一般的な結合 {/* #general-dataframe-combine */}
+
+上の[`combine_first()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.combine_first.html)メソッドは、より一般的な[`DataFrame.combine()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.combine.html)を呼び出します。このメソッドは、別のDataFrameと結合用の関数を受け取り、入力のDataFrameを整列してから、Seriesの組（つまり、名前が同じ列の組）を結合用の関数に渡します。
+
+たとえば、上の[`combine_first()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.combine_first.html)を再現するには、次のようにします。
+
+```python title="In [55]"
+def combiner(x, y):
+    return np.where(pd.isna(x), y, x)
+df1.combine(df2, combiner)
+```
+
+```text title="Out[55]"
+     A    B
+0  1.0  NaN
+1  2.0  2.0
+2  3.0  3.0
+3  5.0  4.0
+4  3.0  6.0
+5  7.0  8.0
+```
+
+## 記述統計 {/* #descriptive-statistics */}
+
+[Series](https://pandas.pydata.org/docs/reference/series.html#api-series-stats)や[DataFrame](https://pandas.pydata.org/docs/reference/frame.html#api-dataframe-stats)には、記述統計などの関連する計算を行うメソッドがたくさんあります。その多くは、[`sum()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.sum.html)、[`mean()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.mean.html)、[`quantile()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.quantile.html)のような集約です（つまり、次元の低い結果になります）。しかし、[`cumsum()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.cumsum.html)や[`cumprod()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.cumprod.html)のように、同じ大きさのオブジェクトになるものもあります。一般に、これらのメソッドは、`ndarray.{sum, std, ...}`と同じように**axis**引数を取りますが、軸は名前でも整数でも指定できます。
+
+- **Series**：axis引数は不要
+- **DataFrame**：「index」（axis=0、デフォルト）、「columns」（axis=1）
+
+例を示します。
+
+```python title="In [56]"
+df
+```
+
+```text title="Out[56]"
+        one       two     three
+a  1.394981  1.772517       NaN
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+d       NaN  0.279344 -0.613172
+```
+
+```python title="In [57]"
+df.mean(axis=0)
+```
+
+```text title="Out[57]"
+one      0.811094
+two      1.360588
+three    0.187958
+dtype: float64
+```
+
+```python title="In [58]"
+df.mean(axis=1)
+```
+
+```text title="Out[58]"
+a    1.583749
+b    0.734929
+c    1.133683
+d   -0.166914
+dtype: float64
+```
+
+このようなメソッドにはすべて、欠損データを除外するかどうかを示す`skipna`オプションがあります（デフォルトは`True`）。
+
+```python title="In [59]"
+df.sum(axis=0, skipna=False)
+```
+
+```text title="Out[59]"
+one           NaN
+two      5.442353
+three         NaN
+dtype: float64
+```
+
+```python title="In [60]"
+df.sum(axis=1, skipna=True)
+```
+
+```text title="Out[60]"
+a    3.167498
+b    2.204786
+c    3.401050
+d   -0.333828
+dtype: float64
+```
+
+ブロードキャストと算術演算の動作を組み合わせると、標準化（データの平均を0、標準偏差を1にすること）のようなさまざまな統計処理を、とても簡潔に書けます。
+
+```python title="In [61]"
+ts_stand = (df - df.mean()) / df.std()
+ts_stand.std()
+```
+
+```text title="Out[61]"
+one      1.0
+two      1.0
+three    1.0
+dtype: float64
+```
+
+```python title="In [62]"
+xs_stand = df.sub(df.mean(axis=1), axis=0).div(df.std(axis=1), axis=0)
+xs_stand.std(axis=1)
+```
+
+```text title="Out[62]"
+a    1.0
+b    1.0
+c    1.0
+d    1.0
+dtype: float64
+```
+
+[`cumsum()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.cumsum.html)や[`cumprod()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.cumprod.html)のようなメソッドは、`NaN`の値の位置を保つことに注意してください。これは、[`expanding()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.expanding.html)や[`rolling()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rolling.html)とは少し異なります。これらの`NaN`の動作は、さらに`min_periods`引数によっても決まるからです。
+
+```python title="In [63]"
+df.cumsum()
+```
+
+```text title="Out[63]"
+        one       two     three
+a  1.394981  1.772517       NaN
+b  1.738035  3.684640 -0.050390
+c  2.433281  5.163008  1.177045
+d       NaN  5.442353  0.563873
+```
+
+次の表は、よく使う関数の早見表です。どれも省略可能な`level`引数を取り、オブジェクトが[階層的インデックス](./advanced.mdx#hierarchical-indexing-multiindex)を持つ場合にだけ適用されます。
+
+| 関数 | 説明 |
+| --- | --- |
+| `count` | NAでない観測の数 |
+| `sum` | 値の合計 |
+| `mean` | 値の平均 |
+| `median` | 値の中央値 |
+| `min` | 最小値 |
+| `max` | 最大値 |
+| `mode` | 最頻値 |
+| `abs` | 絶対値 |
+| `prod` | 値の積 |
+| `std` | ベッセル補正した標本標準偏差 |
+| `var` | 不偏分散 |
+| `sem` | 平均の標準誤差 |
+| `skew` | 標本歪度（3次のモーメント） |
+| `kurt` | 標本尖度（4次のモーメント） |
+| `quantile` | 標本分位数（%の位置の値） |
+| `cumsum` | 累積和 |
+| `cumprod` | 累積積 |
+| `cummax` | 累積最大値 |
+| `cummin` | 累積最小値 |
+
+`mean`、`std`、`sum`などの一部のNumPyメソッドは、Seriesを入力すると、たまたまデフォルトでNAを除外することに注意してください。
+
+```python title="In [64]"
+np.mean(df["one"])
+```
+
+```text title="Out[64]"
+np.float64(0.8110935116651192)
+```
+
+```python title="In [65]"
+np.mean(df["one"].to_numpy())
+```
+
+```text title="Out[65]"
+np.float64(nan)
+```
+
+[`Series.nunique()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.nunique.html)は、Seriesの中の、NAでない重複しない値の数を返します。
+
+```python title="In [66]"
+series = pd.Series(np.random.randn(500))
+series[20:500] = np.nan
+series[10:20] = 5
+series.nunique()
+```
+
+```text title="Out[66]"
+11
+```
+
+### データの要約：describe {/* #summarizing-data-describe */}
+
+[`describe()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.describe.html)という便利な関数があります。SeriesやDataFrameの列について、さまざまな要約統計量を（もちろんNAを除外して）計算します。
+
+```python title="In [67]"
+series = pd.Series(np.random.randn(1000))
+series[::2] = np.nan
+series.describe()
+```
+
+```text title="Out[67]"
+count    500.000000
+mean      -0.021292
+std        1.015906
+min       -2.683763
+25%       -0.699070
+50%       -0.069718
+75%        0.714483
+max        3.160915
+dtype: float64
+```
+
+```python title="In [68]"
+frame = pd.DataFrame(np.random.randn(1000, 5), columns=["a", "b", "c", "d", "e"])
+frame.iloc[::2] = np.nan
+frame.describe()
+```
+
+```text title="Out[68]"
+                a           b           c           d           e
+count  500.000000  500.000000  500.000000  500.000000  500.000000
+mean     0.033387    0.030045   -0.043719   -0.051686    0.005979
+std      1.017152    0.978743    1.025270    1.015988    1.006695
+min     -3.000951   -2.637901   -3.303099   -3.159200   -3.188821
+25%     -0.647623   -0.576449   -0.712369   -0.691338   -0.691115
+50%      0.047578   -0.021499   -0.023888   -0.032652   -0.025363
+75%      0.729907    0.775880    0.618896    0.670047    0.649748
+max      2.740139    2.752332    3.004229    2.728702    3.240991
+```
+
+出力に含める百分位数を選べます。
+
+```python title="In [69]"
+series.describe(percentiles=[0.05, 0.25, 0.75, 0.95])
+```
+
+```text title="Out[69]"
+count    500.000000
+mean      -0.021292
+std        1.015906
+min       -2.683763
+5%        -1.645423
+25%       -0.699070
+75%        0.714483
+95%        1.711409
+max        3.160915
+dtype: float64
+```
+
+デフォルトでは、中央値が必ず含まれます。
+
+数値でないSeriesの場合、[`describe()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.describe.html)は、重複しない値の数と最も多く現れる値の簡単な要約を返します。
+
+```python title="In [70]"
+s = pd.Series(["a", "a", "b", "b", "a", "a", np.nan, "c", "d", "a"])
+s.describe()
+```
+
+```text title="Out[70]"
+count     9
+unique    4
+top       a
+freq      5
+dtype: object
+```
+
+型が混在するDataFrameでは、[`describe()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.describe.html)は要約の対象を数値の列だけに絞ることに注意してください。数値の列がなければ、カテゴリカルな列だけを対象にします。
+
+```python title="In [71]"
+frame = pd.DataFrame({"a": ["Yes", "Yes", "No", "No"], "b": range(4)})
+frame.describe()
+```
+
+```text title="Out[71]"
+              b
+count  4.000000
+mean   1.500000
+std    1.290994
+min    0.000000
+25%    0.750000
+50%    1.500000
+75%    2.250000
+max    3.000000
+```
+
+この動作は、`include`/`exclude`引数に型のリストを渡して制御できます。特別な値`all`も使えます。
+
+```python title="In [72]"
+frame.describe(include=["str"])
+```
+
+```text title="Out[72]"
+          a
+count     4
+unique    2
+top     Yes
+freq      2
+```
+
+```python title="In [73]"
+frame.describe(include=["number"])
+```
+
+```text title="Out[73]"
+              b
+count  4.000000
+mean   1.500000
+std    1.290994
+min    0.000000
+25%    0.750000
+50%    1.500000
+75%    2.250000
+max    3.000000
+```
+
+```python title="In [74]"
+frame.describe(include="all")
+```
+
+```text title="Out[74]"
+          a         b
+count     4  4.000000
+unique    2       NaN
+top     Yes       NaN
+freq      2       NaN
+mean    NaN  1.500000
+std     NaN  1.290994
+min     NaN  0.000000
+25%     NaN  0.750000
+50%     NaN  1.500000
+75%     NaN  2.250000
+max     NaN  3.000000
+```
+
+この機能は[select_dtypes](#selecting-columns-based-on-dtype)を利用しています。使える入力について詳しくは、そちらを参照してください。
+
+### 最小値と最大値のインデックス {/* #index-of-min-max-values */}
+
+SeriesとDataFrameの[`idxmin()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.idxmin.html)関数と[`idxmax()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.idxmax.html)関数は、最小値と最大値に対応するインデックスのラベルを求めます。
+
+```python title="In [75]"
+s1 = pd.Series(np.random.randn(5))
+s1
+```
+
+```text title="Out[75]"
+0    1.118076
+1   -0.352051
+2   -1.242883
+3   -1.277155
+4   -0.641184
+dtype: float64
+```
+
+```python title="In [76]"
+s1.idxmin(), s1.idxmax()
+```
+
+```text title="Out[76]"
+(3, 0)
+```
+
+```python title="In [77]"
+df1 = pd.DataFrame(np.random.randn(5, 3), columns=["A", "B", "C"])
+df1
+```
+
+```text title="Out[77]"
+          A         B         C
+0 -0.327863 -0.946180 -0.137570
+1 -0.186235 -0.257213 -0.486567
+2 -0.507027 -0.871259 -0.111110
+3  2.000339 -2.430505  0.089759
+4 -0.321434 -0.033695  0.096271
+```
+
+```python title="In [78]"
+df1.idxmin(axis=0)
+```
+
+```text title="Out[78]"
+A    2
+B    3
+C    1
+dtype: int64
+```
+
+```python title="In [79]"
+df1.idxmax(axis=1)
+```
+
+```text title="Out[79]"
+0    C
+1    A
+2    C
+3    A
+4    C
+dtype: str
+```
+
+最小値や最大値に一致する行（または列）が複数ある場合、[`idxmin()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.idxmin.html)と[`idxmax()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.idxmax.html)は最初に一致したインデックスを返します。
+
+```python title="In [80]"
+df3 = pd.DataFrame([2, 1, 1, 3, np.nan], columns=["A"], index=list("edcba"))
+df3
+```
+
+```text title="Out[80]"
+     A
+e  2.0
+d  1.0
+c  1.0
+b  3.0
+a  NaN
+```
+
+```python title="In [81]"
+df3["A"].idxmin()
+```
+
+```text title="Out[81]"
+'d'
+```
+
+:::note
+
+`idxmin`と`idxmax`は、NumPyでは`argmin`と`argmax`と呼ばれています。
+
+:::
+
+### 値の個数（ヒストグラム）と最頻値 {/* #value-counts-histogramming-mode */}
+
+Seriesの[`value_counts()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.value_counts.html)メソッドは、1次元配列の値のヒストグラムを計算します。通常の配列に対する関数としても使えます。
+
+```python title="In [82]"
+data = np.random.randint(0, 7, size=50)
+data
+```
+
+```text title="Out[82]"
+array([6, 6, 2, 3, 5, 3, 2, 5, 4, 5, 4, 3, 4, 5, 0, 2, 0, 4, 2, 0, 3, 2,
+       2, 5, 6, 5, 3, 4, 6, 4, 3, 5, 6, 4, 3, 6, 2, 6, 6, 2, 3, 4, 2, 1,
+       6, 2, 6, 1, 5, 4], dtype=int32)
+```
+
+```python title="In [83]"
+s = pd.Series(data)
+s.value_counts()
+```
+
+```text title="Out[83]"
+6    10
+2    10
+4     9
+3     8
+5     8
+0     3
+1     2
+Name: count, dtype: int64
+```
+
+[`value_counts()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.value_counts.html)メソッドを使うと、複数の列にわたる組み合わせを数えられます。デフォルトではすべての列が使われますが、`subset`引数で一部を選べます。
+
+```python title="In [84]"
+data = {"a": [1, 2, 3, 4], "b": ["x", "x", "y", "y"]}
+frame = pd.DataFrame(data)
+frame.value_counts()
+```
+
+```text title="Out[84]"
+a  b
+1  x    1
+2  x    1
+3  y    1
+4  y    1
+Name: count, dtype: int64
+```
+
+同じように、SeriesやDataFrameの値の中で最も多く現れる値、つまり最頻値を取得できます。
+
+```python title="In [85]"
+s5 = pd.Series([1, 1, 3, 3, 3, 5, 5, 7, 7, 7])
+s5.mode()
+```
+
+```text title="Out[85]"
+0    3
+1    7
+dtype: int64
+```
+
+```python title="In [86]"
+df5 = pd.DataFrame(
+    {
+        "A": np.random.randint(0, 7, size=50),
+        "B": np.random.randint(-10, 15, size=50),
+    }
+)
+df5.mode()
+```
+
+```text title="Out[86]"
+     A   B
+0  1.0  -9
+1  NaN  10
+2  NaN  13
+```
+
+### 離散化と分位数による分割 {/* #discretization-and-quantiling */}
+
+連続値は、[`cut()`](https://pandas.pydata.org/docs/reference/api/pandas.cut.html)関数（値に基づく区間）と[`qcut()`](https://pandas.pydata.org/docs/reference/api/pandas.qcut.html)関数（標本分位数に基づく区間）を使って離散化できます。
+
+```python title="In [87]"
+arr = np.random.randn(20)
+factor = pd.cut(arr, 4)
+factor
+```
+
+```text title="Out[87]"
+[(-0.251, 0.464], (-0.968, -0.251], (0.464, 1.179], (-0.251, 0.464],
+ (-0.968, -0.251], ..., (-0.251, 0.464], (-0.968, -0.251], (-0.968, -0.251],
+ (-0.968, -0.251], (-0.968, -0.251]]
+Length: 20
+Categories (4, interval[float64, right]): [(-0.968, -0.251] < (-0.251, 0.464] <
+                                           (0.464, 1.179] < (1.179, 1.893]]
+```
+
+```python title="In [88]"
+factor = pd.cut(arr, [-5, -1, 0, 1, 5])
+factor
+```
+
+```text title="Out[88]"
+[(0, 1], (-1, 0], (0, 1], (0, 1], (-1, 0], ..., (-1, 0], (-1, 0], (-1, 0],
+ (-1, 0], (-1, 0]]
+Length: 20
+Categories (4, interval[int64, right]): [(-5, -1] < (-1, 0] < (0, 1] < (1, 5]]
+```
+
+[`qcut()`](https://pandas.pydata.org/docs/reference/api/pandas.qcut.html)は標本分位数を計算します。たとえば、正規分布に従うデータを、次のように同じ大きさの四分位に分けられます。
+
+```python title="In [89]"
+arr = np.random.randn(30)
+factor = pd.qcut(arr, [0, 0.25, 0.5, 0.75, 1])
+factor
+```
+
+```text title="Out[89]"
+[(0.569, 1.184], (-2.278, -0.301], (-2.278, -0.301], (0.569, 1.184],
+ (0.569, 1.184], ..., (-0.301, 0.569], (1.184, 2.346], (1.184, 2.346],
+ (-0.301, 0.569], (-2.278, -0.301]]
+Length: 30
+Categories (4, interval[float64, right]): [(-2.278, -0.301] < (-0.301, 0.569] <
+                                           (0.569, 1.184] < (1.184, 2.346]]
+```
+
+区間を定義するために、無限大の値を渡すこともできます。
+
+```python title="In [90]"
+arr = np.random.randn(20)
+factor = pd.cut(arr, [-np.inf, 0, np.inf])
+factor
+```
+
+```text title="Out[90]"
+[(-inf, 0.0], (0.0, inf], (0.0, inf], (-inf, 0.0], (-inf, 0.0], ..., (-inf, 0.0],
+ (-inf, 0.0], (-inf, 0.0], (0.0, inf], (0.0, inf]]
+Length: 20
+Categories (2, interval[float64, right]): [(-inf, 0.0] < (0.0, inf]]
+```
+
+### 浮動小数点数の精度 {/* #floating-point-precision */}
+
+pandasは、デフォルトで実数のデータを64ビットの浮動小数点数で保存します。浮動小数点数が表せるのは、有限個の値だけです。`0.03`のような10進数は、表現できる最も近い2進小数として保存され、すべての算術演算の結果は、表現できる最も近い値に丸められます。その結果、正確な算術では同じ結果になる計算でも、計算の仕方によって異なる結果になることがあります。違いは、普通は有効数字の16桁目あたりに現れます。
+
+```python title="In [91]"
+ser = pd.Series(0.03, index=range(60))
+ser.head(20).mean() == ser.mean()
+```
+
+```text title="Out[91]"
+np.False_
+```
+
+どちらの平均も、デフォルトでは`0.03`と表示されますが、同じ値ではありません。
+
+```python title="In [92]"
+means = pd.Series([ser.head(20).mean(), ser.mean()])
+with pd.option_context("display.precision", 20):
+    print(means)
+```
+
+```text title="Out[92]"
+0    0.03000000000000000583
+1    0.03000000000000000236
+dtype: float64
+```
+
+これはpandasに固有のものではありません。現代のハードウェアとソフトウェアのほぼすべてで使われている、[IEEE 754](https://ja.wikipedia.org/wiki/IEEE_754)の浮動小数点演算に固有のものです。わかりやすい入門として、[Pythonのチュートリアル](https://docs.python.org/ja/3/tutorial/floatingpoint.html)を参照してください。
+
+このため、*計算した*浮動小数点数の値が正確に等しいことを当てにしないでください。特に、計算した浮動小数点数をラベルとして使うと（たとえば、`mean`で作った列でグループ化すると）、1つの値として表示されるものが、複数のグループに分かれることがあります。
+
+```python title="In [93]"
+means.nunique()
+```
+
+```text title="Out[93]"
+2
+```
+
+計算した浮動小数点数を比較したり、グループ化に使ったりする必要がある場合は、先に[`round()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.round.html)で丸めるか、[`numpy.isclose()`](https://numpy.org/doc/stable/reference/generated/numpy.isclose.html)で比較するか、[`cut()`](https://pandas.pydata.org/docs/reference/api/pandas.cut.html)で値を区間に分けてください。
+
+```python title="In [94]"
+means.round(10).nunique()
+```
+
+```text title="Out[94]"
+1
+```
+
+## 関数の適用 {/* #function-application */}
+
+独自の関数やほかのライブラリの関数をpandasのオブジェクトに適用するには、次の方法を知っておくとよいでしょう。どの方法が適切かは、関数が`DataFrame`や`Series`の全体、行や列ごと、要素ごとのどれに対して動作することを想定しているかによって決まります。
+
+1. [表全体への関数の適用](#tablewise-function-application)：[`pipe()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pipe.html)
+2. [行または列ごとの関数の適用](#row-or-column-wise-function-application)：[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)
+3. [集約API](#aggregation-api)：[`agg()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.agg.html)と[`transform()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.transform.html)
+4. [要素ごとの関数の適用](#applying-elementwise-functions)：[`map()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.map.html)
+
+### 表全体への関数の適用 {/* #tablewise-function-application */}
+
+`DataFrame`や`Series`は、関数に渡せます。ただし、関数をチェーンの中で呼び出す必要がある場合は、[`pipe()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pipe.html)メソッドを使うことを検討してください。
+
+まず準備をします。
+
+```python title="In [95]"
+def extract_city_name(df):
+    """
+    Chicago, IL -> Chicago for city_name column
+    """
+    df["city_name"] = df["city_and_code"].str.split(",").str.get(0)
+    return df
+def add_country_name(df, country_name=None):
+    """
+    Chicago -> Chicago-US for city_name column
+    """
+    col = "city_name"
+    df["city_and_country"] = df[col] + country_name
+    return df
+df_p = pd.DataFrame({"city_and_code": ["Chicago, IL"]})
+```
+
+`extract_city_name`と`add_country_name`は、`DataFrame`を受け取って返す関数です。
+
+次の2つを比べてみましょう。
+
+```python title="In [96]"
+add_country_name(extract_city_name(df_p), country_name="US")
+```
+
+```text title="Out[96]"
+  city_and_code city_name city_and_country
+0   Chicago, IL   Chicago        ChicagoUS
+```
+
+これは次と同じです。
+
+```python title="In [97]"
+df_p.pipe(extract_city_name).pipe(add_country_name, country_name="US")
+```
+
+```text title="Out[97]"
+  city_and_code city_name city_and_country
+0   Chicago, IL   Chicago        ChicagoUS
+```
+
+pandasは、メソッドチェーンと呼ばれる2つ目の書き方をおすすめします。`pipe`を使うと、独自の関数やほかのライブラリの関数を、pandasのメソッドと並べてメソッドチェーンの中で簡単に使えます。
+
+上の例では、`extract_city_name`関数と`add_country_name`関数は、それぞれ最初の位置引数に`DataFrame`を受け取ることを想定していました。適用したい関数が、たとえば2番目の引数にデータを取る場合はどうすればよいでしょうか。この場合は、`(callable, data_keyword)`のタプルを`pipe`に渡します。`.pipe`は、タプルで指定された引数に`DataFrame`を渡します。
+
+たとえば、statsmodelsを使って回帰を当てはめられます。このAPIは、最初に式を、2番目の引数`data`に`DataFrame`を取ることを想定しています。関数とキーワードの組`(sm.ols, 'data')`を`pipe`に渡します。
+
+```python title="In [98]"
+import statsmodels.formula.api as sm
+bb = pd.read_csv("data/baseball.csv", index_col="id")
+(
+    bb.query("h > 0")
+    .assign(ln_h=lambda df: np.log(df.h))
+    .pipe((sm.ols, "data"), "hr ~ ln_h + year + g + C(lg)")
+    .fit()
+    .summary()
+)
+```
+
+```text title="Out[98]"
+<class 'statsmodels.iolib.summary.Summary'>
+"""
+                           OLS Regression Results
+==============================================================================
+Dep. Variable:                     hr   R-squared:                       0.685
+Model:                            OLS   Adj. R-squared:                  0.665
+Method:                 Least Squares   F-statistic:                     34.28
+Date:                Tue, 22 Nov 2022   Prob (F-statistic):           3.48e-15
+Time:                        05:34:17   Log-Likelihood:                -205.92
+No. Observations:                  68   AIC:                             421.8
+Df Residuals:                      63   BIC:                             432.9
+Df Model:                           4
+Covariance Type:            nonrobust
+===============================================================================
+                  coef    std err          t      P>|t|      [0.025      0.975]
+-------------------------------------------------------------------------------
+Intercept   -8484.7720   4664.146     -1.819      0.074   -1.78e+04     835.780
+C(lg)[T.NL]    -2.2736      1.325     -1.716      0.091      -4.922       0.375
+ln_h           -1.3542      0.875     -1.547      0.127      -3.103       0.395
+year            4.2277      2.324      1.819      0.074      -0.417       8.872
+g               0.1841      0.029      6.258      0.000       0.125       0.243
+==============================================================================
+Omnibus:                       10.875   Durbin-Watson:                   1.999
+Prob(Omnibus):                  0.004   Jarque-Bera (JB):               17.298
+Skew:                           0.537   Prob(JB):                     0.000175
+Kurtosis:                       5.225   Cond. No.                     1.49e+07
+==============================================================================
+
+Notes:
+[1] Standard Errors assume that the covariance matrix of the errors is correctly specified.
+[2] The condition number is large, 1.49e+07. This might indicate that there are
+strong multicollinearity or other numerical problems.
+"""
+```
+
+pipeメソッドは、UNIXのパイプと、より最近では、[R](https://www.r-project.org)に広く使われている`(%>%)`演算子（「パイプ」と読みます）を導入した[dplyr](https://github.com/tidyverse/dplyr)と[magrittr](https://github.com/tidyverse/magrittr)から着想を得ています。`pipe`の実装はとてもすっきりしていて、Pythonによくなじみます。[`pipe()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pipe.html)のソースコードを見てみることをおすすめします。
+
+### 行または列ごとの関数の適用 {/* #row-or-column-wise-function-application */}
+
+[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)メソッドを使うと、任意の関数をDataFrameの軸に沿って適用できます。記述統計のメソッドと同じように、省略可能な`axis`引数を取ります。
+
+```python title="In [99]"
+df.apply(lambda x: np.mean(x))
+```
+
+```text title="Out[99]"
+one      0.811094
+two      1.360588
+three    0.187958
+dtype: float64
+```
+
+```python title="In [100]"
+df.apply(lambda x: np.mean(x), axis=1)
+```
+
+```text title="Out[100]"
+a    1.583749
+b    0.734929
+c    1.133683
+d   -0.166914
+dtype: float64
+```
+
+```python title="In [101]"
+df.apply(lambda x: x.max() - x.min())
+```
+
+```text title="Out[101]"
+one      1.051928
+two      1.632779
+three    1.840607
+dtype: float64
+```
+
+```python title="In [102]"
+df.apply(np.cumsum)
+```
+
+```text title="Out[102]"
+        one       two     three
+a  1.394981  1.772517       NaN
+b  1.738035  3.684640 -0.050390
+c  2.433281  5.163008  1.177045
+d       NaN  5.442353  0.563873
+```
+
+```python title="In [103]"
+df.apply(np.exp)
+```
+
+```text title="Out[103]"
+        one       two     three
+a  4.034899  5.885648       NaN
+b  1.409244  6.767440  0.950858
+c  2.004201  4.385785  3.412466
+d       NaN  1.322262  0.541630
+```
+
+:::warning
+
+一般的なPythonの呼び出し可能オブジェクトの場合、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)は、Pythonレベルのループの中で、列ごとに1回（`axis=1`なら行ごとに1回）呼び出します。これは柔軟性のための道具であり、速度のためのものではありません。同じことをするベクトル化された方法があれば、普通はそのほうがずっと高速です。上の例はどれも、`apply`を使わずにもっと直接的に書けます。
+
+```python title="In [104]"
+df.mean()            # df.apply(lambda x: np.mean(x))
+```
+
+```text title="Out[104]"
+one      0.811094
+two      1.360588
+three    0.187958
+dtype: float64
+```
+
+```python title="In [105]"
+df.mean(axis=1)      # df.apply(lambda x: np.mean(x), axis=1)
+```
+
+```text title="Out[105]"
+a    1.583749
+b    0.734929
+c    1.133683
+d   -0.166914
+dtype: float64
+```
+
+```python title="In [106]"
+df.max() - df.min()  # df.apply(lambda x: x.max() - x.min())
+```
+
+```text title="Out[106]"
+one      1.051928
+two      1.632779
+three    1.840607
+dtype: float64
+```
+
+```python title="In [107]"
+df.cumsum()          # df.apply(np.cumsum)
+```
+
+```text title="Out[107]"
+        one       two     three
+a  1.394981  1.772517       NaN
+b  1.738035  3.684640 -0.050390
+c  2.433281  5.163008  1.177045
+d       NaN  5.442353  0.563873
+```
+
+```python title="In [108]"
+np.exp(df)           # df.apply(np.exp)
+```
+
+```text title="Out[108]"
+        one       two     three
+a  4.034899  5.885648       NaN
+b  1.409244  6.767440  0.950858
+c  2.004201  4.385785  3.412466
+d       NaN  1.322262  0.541630
+```
+
+最初の4つは、列ごとのループを避けるので、横に長いフレームでは数倍速くなります。最後のものはNumPyのufuncです。`apply`はufuncを認識してフレーム全体に一度に適用するので、2つの速さは同じです。直接書くほうが、単にわかりやすくなります。
+
+`apply`を使う前に、ベクトル化された方法を探してください。DataFrameやSeriesのメソッド、算術演算や比較演算（[柔軟な二項演算](#flexible-binary-operations)を参照）、`.str`の[ベクトル化された文字列メソッド](./text.mdx#string-methods)や`.dt`の[日時のプロパティ](#dt-accessor)などのアクセサーのメソッドです。`apply`は、一度に1つの行や列を処理するサードパーティーのライブラリの関数など、ベクトル化された方法がない処理のためにとっておいてください。
+
+:::
+
+[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)メソッドには、メソッド名を文字列で渡すこともできます。
+
+```python title="In [109]"
+df.apply("mean")
+```
+
+```text title="Out[109]"
+one      0.811094
+two      1.360588
+three    0.187958
+dtype: float64
+```
+
+```python title="In [110]"
+df.apply("mean", axis=1)
+```
+
+```text title="Out[110]"
+a    1.583749
+b    0.734929
+c    1.133683
+d   -0.166914
+dtype: float64
+```
+
+デフォルトの動作では、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)に渡した関数の戻り値の型が、`DataFrame.apply`の最終的な出力の型に影響します。
+
+- 適用した関数が`Series`を返す場合、最終的な出力は`DataFrame`になる。列は、適用した関数が返した`Series`のインデックスと一致する
+- 適用した関数がそのほかの型を返す場合、最終的な出力は`Series`になる
+
+このデフォルトの動作は、`result_type`を使って変えられます。`reduce`、`broadcast`、`expand`の3つのオプションがあり、リストのような戻り値を`DataFrame`に展開するかどうかと、その方法を決めます。
+
+[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)は、少し工夫すると、データセットについての多くの疑問に答えるために使えます。たとえば、各列の最大値が現れた日付を取り出したいとします。
+
+```python title="In [111]"
+tsdf = pd.DataFrame(
+    np.random.randn(1000, 3),
+    columns=["A", "B", "C"],
+    index=pd.date_range("1/1/2000", periods=1000),
+)
+tsdf.apply(lambda x: x.idxmax())
+```
+
+```text title="Out[111]"
+A   2000-08-06
+B   2001-01-18
+C   2001-07-18
+dtype: datetime64[us]
+```
+
+（この場合は、組み込みの`tsdf.idxmax()`で、もっと簡単に同じ結果が得られます。`apply`は説明のために示しました。）
+
+[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)メソッドには、追加の引数やキーワード引数も渡せます。
+
+```python title="In [112]"
+def subtract_and_divide(x, sub, divide=1):
+    return (x - sub) / divide
+df_udf = pd.DataFrame(np.ones((2, 2)))
+df_udf.apply(subtract_and_divide, args=(5,), divide=3)
+```
+
+```text title="Out[112]"
+          0         1
+0 -1.333333 -1.333333
+1 -1.333333 -1.333333
+```
+
+もう1つの便利な機能は、Seriesのメソッドを渡して、各列や各行にSeriesの操作を行えることです。
+
+```python title="In [113]"
+tsdf = pd.DataFrame(
+    np.random.randn(10, 3),
+    columns=["A", "B", "C"],
+    index=pd.date_range("1/1/2000", periods=10),
+)
+tsdf.iloc[3:7] = np.nan
+tsdf
+```
+
+```text title="Out[113]"
+                   A         B         C
+2000-01-01 -0.158131 -0.232466  0.321604
+2000-01-02 -1.810340 -3.105758  0.433834
+2000-01-03 -1.209847 -1.156793 -0.136794
+2000-01-04       NaN       NaN       NaN
+2000-01-05       NaN       NaN       NaN
+2000-01-06       NaN       NaN       NaN
+2000-01-07       NaN       NaN       NaN
+2000-01-08 -0.653602  0.178875  1.008298
+2000-01-09  1.007996  0.462824  0.254472
+2000-01-10  0.307473  0.600337  1.643950
+```
+
+```python title="In [114]"
+tsdf.apply(pd.Series.interpolate)
+```
+
+```text title="Out[114]"
+                   A         B         C
+2000-01-01 -0.158131 -0.232466  0.321604
+2000-01-02 -1.810340 -3.105758  0.433834
+2000-01-03 -1.209847 -1.156793 -0.136794
+2000-01-04 -1.098598 -0.889659  0.092225
+2000-01-05 -0.987349 -0.622526  0.321243
+2000-01-06 -0.876100 -0.355392  0.550262
+2000-01-07 -0.764851 -0.088259  0.779280
+2000-01-08 -0.653602  0.178875  1.008298
+2000-01-09  1.007996  0.462824  0.254472
+2000-01-10  0.307473  0.600337  1.643950
+```
+
+（ここでも、慣用的な書き方は`tsdf.interpolate()`です。）
+
+最後に、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)には`raw`引数があります。デフォルトはFalseで、関数を適用する前に各行や各列をSeriesに変換します。Trueに設定すると、渡した関数は代わりにndarrayオブジェクトを受け取ります。インデックス指定の機能が必要なければ、性能が良くなります。
+
+### 集約API {/* #aggregation-api */}
+
+集約APIを使うと、複数の集約操作を1つの簡潔な方法で表せます。このAPIは、pandasのオブジェクトの間で似ています。[groupbyのAPI](./groupby.mdx#aggregation)、[ウィンドウのAPI](https://pandas.pydata.org/docs/user_guide/window.html#window-overview)、[リサンプリングのAPI](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-aggregate)を参照してください。集約の入り口は、[`DataFrame.aggregate()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.aggregate.html)か、その別名の[`DataFrame.agg()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.agg.html)です。
+
+上と同じようなフレームから始めます。
+
+```python title="In [115]"
+tsdf = pd.DataFrame(
+    np.random.randn(10, 3),
+    columns=["A", "B", "C"],
+    index=pd.date_range("1/1/2000", periods=10),
+)
+tsdf.iloc[3:7] = np.nan
+tsdf
+```
+
+```text title="Out[115]"
+                   A         B         C
+2000-01-01  1.257606  1.004194  0.167574
+2000-01-02 -0.749892  0.288112 -0.757304
+2000-01-03 -0.207550 -0.298599  0.116018
+2000-01-04       NaN       NaN       NaN
+2000-01-05       NaN       NaN       NaN
+2000-01-06       NaN       NaN       NaN
+2000-01-07       NaN       NaN       NaN
+2000-01-08  0.814347 -0.257623  0.869226
+2000-01-09 -0.250663 -1.206601  0.896839
+2000-01-10  2.169758 -1.333363  0.283157
+```
+
+1つの関数を使うと、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)と同じになります。名前の付いたメソッドを文字列として渡すこともできます。集約した結果の`Series`が返ります。
+
+```python title="In [116]"
+tsdf.agg(lambda x: np.sum(x))
+```
+
+```text title="Out[116]"
+A    3.033606
+B   -1.803879
+C    1.575510
+dtype: float64
+```
+
+```python title="In [117]"
+tsdf.agg("sum")
+```
+
+```text title="Out[117]"
+A    3.033606
+B   -1.803879
+C    1.575510
+dtype: float64
+```
+
+```python title="In [118]"
+# these are equivalent to a ``.sum()`` because we are aggregating
+# on a single function
+tsdf.sum()
+```
+
+```text title="Out[118]"
+A    3.033606
+B   -1.803879
+C    1.575510
+dtype: float64
+```
+
+`Series`に対する1つの集約は、スカラー値を返します。
+
+```python title="In [119]"
+tsdf["A"].agg("sum")
+```
+
+```text title="Out[119]"
+np.float64(3.033606102414146)
+```
+
+#### 複数の関数による集約 {/* #aggregating-with-multiple-functions */}
+
+複数の集約の引数を、リストとして渡せます。渡した各関数の結果は、結果の`DataFrame`の行になります。行の名前は、集約関数の名前になります。
+
+```python title="In [120]"
+tsdf.agg(["sum"])
+```
+
+```text title="Out[120]"
+            A         B        C
+sum  3.033606 -1.803879  1.57551
+```
+
+複数の関数を渡すと、複数の行になります。
+
+```python title="In [121]"
+tsdf.agg(["sum", "mean"])
+```
+
+```text title="Out[121]"
+             A         B         C
+sum   3.033606 -1.803879  1.575510
+mean  0.505601 -0.300647  0.262585
+```
+
+`Series`に複数の関数を渡すと、関数名をインデックスとする`Series`が返ります。
+
+```python title="In [122]"
+tsdf["A"].agg(["sum", "mean"])
+```
+
+```text title="Out[122]"
+sum     3.033606
+mean    0.505601
+Name: A, dtype: float64
+```
+
+`lambda`関数を渡すと、`<lambda>`という名前の行になります。
+
+```python title="In [123]"
+tsdf["A"].agg(["sum", lambda x: x.mean()])
+```
+
+```text title="Out[123]"
+sum         3.033606
+<lambda>    0.505601
+Name: A, dtype: float64
+```
+
+名前付きの関数を渡すと、その名前が行の名前になります。
+
+```python title="In [124]"
+def mymean(x):
+    return x.mean()
+tsdf["A"].agg(["sum", mymean])
+```
+
+```text title="Out[124]"
+sum       3.033606
+mymean    0.505601
+Name: A, dtype: float64
+```
+
+#### 辞書による集約 {/* #aggregating-with-a-dict */}
+
+列名を、スカラーまたはスカラーのリストに対応付けた辞書を`DataFrame.agg`に渡すと、どの関数をどの列に適用するかを指定できます。結果は特定の順序にはならないことに注意してください。順序を保証するには、代わりに`OrderedDict`を使えます。
+
+```python title="In [125]"
+tsdf.agg({"A": "mean", "B": "sum"})
+```
+
+```text title="Out[125]"
+A    0.505601
+B   -1.803879
+dtype: float64
+```
+
+リストのようなものを渡すと、`DataFrame`が出力されます。すべての集約関数の結果が、行列のような形で得られます。出力は、重複を除いたすべての関数からなります。特定の列に指定されていない関数の結果は`NaN`になります。
+
+```python title="In [126]"
+tsdf.agg({"A": ["mean", "min"], "B": "sum"})
+```
+
+```text title="Out[126]"
+             A         B
+mean  0.505601       NaN
+min  -0.749892       NaN
+sum        NaN -1.803879
+```
+
+#### 独自のdescribe {/* #custom-describe */}
+
+`.agg()`を使うと、組み込みの[describe関数](#summarizing-data-describe)に似た、独自のdescribe関数を簡単に作れます。
+
+```python title="In [127]"
+from functools import partial
+q_25 = partial(pd.Series.quantile, q=0.25)
+q_25.__name__ = "25%"
+q_75 = partial(pd.Series.quantile, q=0.75)
+q_75.__name__ = "75%"
+tsdf.agg(["count", "mean", "std", "min", q_25, "median", q_75, "max"])
+```
+
+```text title="Out[127]"
+               A         B         C
+count   6.000000  6.000000  6.000000
+mean    0.505601 -0.300647  0.262585
+std     1.103362  0.887508  0.606860
+min    -0.749892 -1.333363 -0.757304
+25%    -0.239885 -0.979600  0.128907
+median  0.303398 -0.278111  0.225365
+75%     1.146791  0.151678  0.722709
+max     2.169758  1.004194  0.896839
+```
+
+### 変換API {/* #transform-api */}
+
+[`transform()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.transform.html)メソッドは、元と同じインデックスを持つ（同じ大きさの）オブジェクトを返します。このAPIでは、操作を1つずつではなく、*複数*同時に渡せます。APIは`.agg`のAPIととてもよく似ています。
+
+上の節で使ったものと似たフレームを作ります。
+
+```python title="In [128]"
+tsdf = pd.DataFrame(
+    np.random.randn(10, 3),
+    columns=["A", "B", "C"],
+    index=pd.date_range("1/1/2000", periods=10),
+)
+tsdf.iloc[3:7] = np.nan
+tsdf
+```
+
+```text title="Out[128]"
+                   A         B         C
+2000-01-01 -0.428759 -0.864890 -0.675341
+2000-01-02 -0.168731  1.338144 -1.279321
+2000-01-03 -1.621034  0.438107  0.903794
+2000-01-04       NaN       NaN       NaN
+2000-01-05       NaN       NaN       NaN
+2000-01-06       NaN       NaN       NaN
+2000-01-07       NaN       NaN       NaN
+2000-01-08  0.254374 -1.240447 -0.201052
+2000-01-09 -0.157795  0.791197 -1.144209
+2000-01-10 -0.030876  0.371900  0.061932
+```
+
+フレーム全体を変換します。`.transform()`には、NumPyの関数、関数名の文字列、ユーザー定義関数を渡せます。
+
+```python title="In [129]"
+tsdf.transform(np.abs)
+```
+
+```text title="Out[129]"
+                   A         B         C
+2000-01-01  0.428759  0.864890  0.675341
+2000-01-02  0.168731  1.338144  1.279321
+2000-01-03  1.621034  0.438107  0.903794
+2000-01-04       NaN       NaN       NaN
+2000-01-05       NaN       NaN       NaN
+2000-01-06       NaN       NaN       NaN
+2000-01-07       NaN       NaN       NaN
+2000-01-08  0.254374  1.240447  0.201052
+2000-01-09  0.157795  0.791197  1.144209
+2000-01-10  0.030876  0.371900  0.061932
+```
+
+```python title="In [130]"
+tsdf.transform("abs")
+```
+
+```text title="Out[130]"
+                   A         B         C
+2000-01-01  0.428759  0.864890  0.675341
+2000-01-02  0.168731  1.338144  1.279321
+2000-01-03  1.621034  0.438107  0.903794
+2000-01-04       NaN       NaN       NaN
+2000-01-05       NaN       NaN       NaN
+2000-01-06       NaN       NaN       NaN
+2000-01-07       NaN       NaN       NaN
+2000-01-08  0.254374  1.240447  0.201052
+2000-01-09  0.157795  0.791197  1.144209
+2000-01-10  0.030876  0.371900  0.061932
+```
+
+```python title="In [131]"
+tsdf.transform(lambda x: x.abs())
+```
+
+```text title="Out[131]"
+                   A         B         C
+2000-01-01  0.428759  0.864890  0.675341
+2000-01-02  0.168731  1.338144  1.279321
+2000-01-03  1.621034  0.438107  0.903794
+2000-01-04       NaN       NaN       NaN
+2000-01-05       NaN       NaN       NaN
+2000-01-06       NaN       NaN       NaN
+2000-01-07       NaN       NaN       NaN
+2000-01-08  0.254374  1.240447  0.201052
+2000-01-09  0.157795  0.791197  1.144209
+2000-01-10  0.030876  0.371900  0.061932
+```
+
+ここでは、[`transform()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.transform.html)に1つの関数を渡しました。これは[ufunc](https://numpy.org/doc/stable/reference/ufuncs.html)の適用と同じです。
+
+```python title="In [132]"
+np.abs(tsdf)
+```
+
+```text title="Out[132]"
+                   A         B         C
+2000-01-01  0.428759  0.864890  0.675341
+2000-01-02  0.168731  1.338144  1.279321
+2000-01-03  1.621034  0.438107  0.903794
+2000-01-04       NaN       NaN       NaN
+2000-01-05       NaN       NaN       NaN
+2000-01-06       NaN       NaN       NaN
+2000-01-07       NaN       NaN       NaN
+2000-01-08  0.254374  1.240447  0.201052
+2000-01-09  0.157795  0.791197  1.144209
+2000-01-10  0.030876  0.371900  0.061932
+```
+
+`Series`の`.transform()`に1つの関数を渡すと、1つの`Series`が返ります。
+
+```python title="In [133]"
+tsdf["A"].transform(np.abs)
+```
+
+```text title="Out[133]"
+2000-01-01    0.428759
+2000-01-02    0.168731
+2000-01-03    1.621034
+2000-01-04         NaN
+2000-01-05         NaN
+2000-01-06         NaN
+2000-01-07         NaN
+2000-01-08    0.254374
+2000-01-09    0.157795
+2000-01-10    0.030876
+Freq: D, Name: A, dtype: float64
+```
+
+#### 複数の関数による変換 {/* #transform-with-multiple-functions */}
+
+複数の関数を渡すと、列がMultiIndexのDataFrameになります。最初のレベルは元のフレームの列名、2番目のレベルは変換した関数の名前になります。
+
+```python title="In [134]"
+tsdf.transform([np.abs, lambda x: x + 1])
+```
+
+```text title="Out[134]"
+                   A                   B                   C
+            absolute  <lambda>  absolute  <lambda>  absolute  <lambda>
+2000-01-01  0.428759  0.571241  0.864890  0.135110  0.675341  0.324659
+2000-01-02  0.168731  0.831269  1.338144  2.338144  1.279321 -0.279321
+2000-01-03  1.621034 -0.621034  0.438107  1.438107  0.903794  1.903794
+2000-01-04       NaN       NaN       NaN       NaN       NaN       NaN
+2000-01-05       NaN       NaN       NaN       NaN       NaN       NaN
+2000-01-06       NaN       NaN       NaN       NaN       NaN       NaN
+2000-01-07       NaN       NaN       NaN       NaN       NaN       NaN
+2000-01-08  0.254374  1.254374  1.240447 -0.240447  0.201052  0.798948
+2000-01-09  0.157795  0.842205  0.791197  1.791197  1.144209 -0.144209
+2000-01-10  0.030876  0.969124  0.371900  1.371900  0.061932  1.061932
+```
+
+Seriesに複数の関数を渡すと、DataFrameになります。結果の列名は、変換した関数になります。
+
+```python title="In [135]"
+tsdf["A"].transform([np.abs, lambda x: x + 1])
+```
+
+```text title="Out[135]"
+            absolute  <lambda>
+2000-01-01  0.428759  0.571241
+2000-01-02  0.168731  0.831269
+2000-01-03  1.621034 -0.621034
+2000-01-04       NaN       NaN
+2000-01-05       NaN       NaN
+2000-01-06       NaN       NaN
+2000-01-07       NaN       NaN
+2000-01-08  0.254374  1.254374
+2000-01-09  0.157795  0.842205
+2000-01-10  0.030876  0.969124
+```
+
+#### 辞書による変換 {/* #transforming-with-a-dict */}
+
+関数の辞書を渡すと、列ごとに選んで変換できます。
+
+```python title="In [136]"
+tsdf.transform({"A": np.abs, "B": lambda x: x + 1})
+```
+
+```text title="Out[136]"
+                   A         B
+2000-01-01  0.428759  0.135110
+2000-01-02  0.168731  2.338144
+2000-01-03  1.621034  1.438107
+2000-01-04       NaN       NaN
+2000-01-05       NaN       NaN
+2000-01-06       NaN       NaN
+2000-01-07       NaN       NaN
+2000-01-08  0.254374 -0.240447
+2000-01-09  0.157795  1.791197
+2000-01-10  0.030876  1.371900
+```
+
+リストの辞書を渡すと、選択した変換を適用した、MultiIndexを持つDataFrameになります。
+
+```python title="In [137]"
+tsdf.transform({"A": np.abs, "B": [lambda x: x + 1, "sqrt"]})
+```
+
+```text title="Out[137]"
+                   A         B
+            absolute  <lambda>      sqrt
+2000-01-01  0.428759  0.135110       NaN
+2000-01-02  0.168731  2.338144  1.156782
+2000-01-03  1.621034  1.438107  0.661897
+2000-01-04       NaN       NaN       NaN
+2000-01-05       NaN       NaN       NaN
+2000-01-06       NaN       NaN       NaN
+2000-01-07       NaN       NaN       NaN
+2000-01-08  0.254374 -0.240447       NaN
+2000-01-09  0.157795  1.791197  0.889493
+2000-01-10  0.030876  1.371900  0.609836
+```
+
+### 要素ごとの関数の適用 {/* #applying-elementwise-functions */}
+
+すべての関数をベクトル化できる（NumPy配列を受け取り、別の配列や値を返せる）わけではないので、DataFrameの[`map()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.map.html)メソッドと、同じようなSeriesの[`map()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.map.html)メソッドは、1つの値を受け取って1つの値を返す任意のPython関数を受け付けます。例を示します。
+
+```python title="In [138]"
+df4 = df.copy()
+df4
+```
+
+```text title="Out[138]"
+        one       two     three
+a  1.394981  1.772517       NaN
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+d       NaN  0.279344 -0.613172
+```
+
+```python title="In [139]"
+def f(x):
+    return len(str(x))
+df4["one"].map(f)
+```
+
+```text title="Out[139]"
+a    18
+b    19
+c    18
+d     3
+Name: one, dtype: int64
+```
+
+```python title="In [140]"
+df4.map(f)
+```
+
+```text title="Out[140]"
+   one  two  three
+a   18   17      3
+b   19   18     20
+c   18   18     16
+d    3   19     19
+```
+
+[`Series.map()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.map.html)には、もう1つの機能があります。別のSeriesで定義された値を、簡単に「結び付けたり」、「対応付けたり」できます。これは、[マージと結合の機能](./merging.mdx)と密接に関係しています。
+
+```python title="In [141]"
+s = pd.Series(
+    ["six", "seven", "six", "seven", "six"], index=["a", "b", "c", "d", "e"]
+)
+t = pd.Series({"six": 6.0, "seven": 7.0})
+s
+```
+
+```text title="Out[141]"
+a      six
+b    seven
+c      six
+d    seven
+e      six
+dtype: str
+```
+
+```python title="In [142]"
+s.map(t)
+```
+
+```text title="Out[142]"
+a    6.0
+b    7.0
+c    6.0
+d    7.0
+e    6.0
+dtype: float64
+```
+
+## 再インデックスとラベルの変更 {/* #reindexing-and-altering-labels */}
+
+[`reindex()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.reindex.html)は、pandasの基本的なデータの整列メソッドです。ラベルの整列を利用するほかのほとんどすべての機能は、これを使って実装されています。*再インデックス*とは、特定の軸に沿って、指定したラベルの集まりに一致するようにデータを合わせることです。これにより、次のことが行われます。
+
+- 既存のデータを、新しいラベルの集まりに合わせて並べ替える
+- あるラベルのデータが存在しなかった位置に、欠損値（NA）の印を挿入する
+- 指定した場合は、欠けているラベルのデータを何らかの方法で**埋める**（時系列データの扱いにとても関係が深い）
+
+簡単な例を示します。
+
+```python title="In [143]"
+s = pd.Series(np.random.randn(5), index=["a", "b", "c", "d", "e"])
+s
+```
+
+```text title="Out[143]"
+a    1.695148
+b    1.328614
+c    1.234686
+d   -0.385845
+e   -1.326508
+dtype: float64
+```
+
+```python title="In [144]"
+s.reindex(["e", "b", "f", "d"])
+```
+
+```text title="Out[144]"
+e   -1.326508
+b    1.328614
+f         NaN
+d   -0.385845
+dtype: float64
+```
+
+ここで、`f`ラベルはSeriesに含まれていなかったので、結果では`NaN`になっています。
+
+DataFrameでは、インデックスと列を同時に再インデックスできます。
+
+```python title="In [145]"
+df
+```
+
+```text title="Out[145]"
+        one       two     three
+a  1.394981  1.772517       NaN
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+d       NaN  0.279344 -0.613172
+```
+
+```python title="In [146]"
+df.reindex(index=["c", "f", "b"], columns=["three", "two", "one"])
+```
+
+```text title="Out[146]"
+      three       two       one
+c  1.227435  1.478369  0.695246
+f       NaN       NaN       NaN
+b -0.050390  1.912123  0.343054
+```
+
+実際の軸のラベルを含む`Index`オブジェクトは、オブジェクトの間で**共有**できることに注意してください。そのため、SeriesとDataFrameがある場合、次のようにできます。
+
+```python title="In [147]"
+rs = s.reindex(df.index)
+rs
+```
+
+```text title="Out[147]"
+a    1.695148
+b    1.328614
+c    1.234686
+d   -0.385845
+dtype: float64
+```
+
+```python title="In [148]"
+rs.index is df.index
+```
+
+```text title="Out[148]"
+True
+```
+
+つまり、再インデックスしたSeriesのインデックスは、DataFrameのインデックスと同じPythonオブジェクトです。
+
+[`DataFrame.reindex()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.reindex.html)は、1つの`labels`引数と、それを適用する`axis`を指定する「軸の形式」の呼び出し方にも対応しています。
+
+```python title="In [149]"
+df.reindex(["c", "f", "b"], axis="index")
+```
+
+```text title="Out[149]"
+        one       two     three
+c  0.695246  1.478369  1.227435
+f       NaN       NaN       NaN
+b  0.343054  1.912123 -0.050390
+```
+
+```python title="In [150]"
+df.reindex(["three", "two", "one"], axis="columns")
+```
+
+```text title="Out[150]"
+      three       two       one
+a       NaN  1.772517  1.394981
+b -0.050390  1.912123  0.343054
+c  1.227435  1.478369  0.695246
+d -0.613172  0.279344       NaN
+```
+
+:::info[関連項目]
+
+[MultiIndexと高度なインデックス指定](./advanced.mdx)は、もっと簡潔に再インデックスする方法です。
+
+:::
+
+:::note
+
+性能が重要なコードを書くときには、再インデックスの達人になるために時間をかける十分な理由があります。**あらかじめ整列されたデータでは、多くの操作がより高速になります**。整列されていない2つのDataFrameを足すと、内部で再インデックスの段階が実行されます。探索的な分析では、（`reindex`は十分に最適化されているので）違いにほとんど気づかないでしょう。しかし、CPUの時間が重要な場合は、ところどころで明示的に`reindex`を呼び出すと効果があることがあります。
+
+:::
+
+### 別のオブジェクトに合わせる再インデックス {/* #reindexing-to-align-with-another-object */}
+
+あるオブジェクトの軸を、別のオブジェクトと同じラベルになるように再インデックスしたいことがあります。そのための構文は、長いものの単純です。しかし、よくある操作なので、もっと簡単にできるように[`reindex_like()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.reindex_like.html)メソッドが用意されています。
+
+```python title="In [151]"
+df2 = df.reindex(["a", "b", "c"], columns=["one", "two"])
+df3 = df2 - df2.mean()
+df2
+```
+
+```text title="Out[151]"
+        one       two
+a  1.394981  1.772517
+b  0.343054  1.912123
+c  0.695246  1.478369
+```
+
+```python title="In [152]"
+df3
+```
+
+```text title="Out[152]"
+        one       two
+a  0.583888  0.051514
+b -0.468040  0.191120
+c -0.115848 -0.242634
+```
+
+```python title="In [153]"
+df.reindex_like(df2)
+```
+
+```text title="Out[153]"
+        one       two
+a  1.394981  1.772517
+b  0.343054  1.912123
+c  0.695246  1.478369
+```
+
+### `align`でオブジェクトを互いに整列する {/* #aligning-objects-with-each-other-with-align */}
+
+[`align()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.align.html)メソッドは、2つのオブジェクトを同時に整列する最も高速な方法です。（[結合とマージ](./merging.mdx)に関連する）`join`引数を使えます。
+
+- `join='outer'`：インデックスの和集合を取る（デフォルト）
+- `join='left'`：呼び出し元のオブジェクトのインデックスを使う
+- `join='right'`：渡したオブジェクトのインデックスを使う
+- `join='inner'`：インデックスの共通部分を取る
+
+再インデックスした両方のSeriesを含むタプルが返ります。
+
+```python title="In [154]"
+s = pd.Series(np.random.randn(5), index=["a", "b", "c", "d", "e"])
+s1 = s[:4]
+s2 = s[1:]
+s1.align(s2)
+```
+
+```text title="Out[154]"
+(a   -0.186646
+b   -1.692424
+c   -0.303893
+d   -1.425662
+e         NaN
+dtype: float64, a         NaN
+b   -1.692424
+c   -0.303893
+d   -1.425662
+e    1.114285
+dtype: float64)
+```
+
+```python title="In [155]"
+s1.align(s2, join="inner")
+```
+
+```text title="Out[155]"
+(b   -1.692424
+c   -0.303893
+d   -1.425662
+dtype: float64, b   -1.692424
+c   -0.303893
+d   -1.425662
+dtype: float64)
+```
+
+```python title="In [156]"
+s1.align(s2, join="left")
+```
+
+```text title="Out[156]"
+(a   -0.186646
+b   -1.692424
+c   -0.303893
+d   -1.425662
+dtype: float64, a         NaN
+b   -1.692424
+c   -0.303893
+d   -1.425662
+dtype: float64)
+```
+
+DataFrameの場合、結合の方法は、デフォルトでインデックスと列の両方に適用されます。
+
+```python title="In [157]"
+df.align(df2, join="inner")
+```
+
+```text title="Out[157]"
+(        one       two
+a  1.394981  1.772517
+b  0.343054  1.912123
+c  0.695246  1.478369,         one       two
+a  1.394981  1.772517
+b  0.343054  1.912123
+c  0.695246  1.478369)
+```
+
+`axis`オプションを渡して、指定した軸だけで整列することもできます。
+
+```python title="In [158]"
+df.align(df2, join="inner", axis=0)
+```
+
+```text title="Out[158]"
+(        one       two     three
+a  1.394981  1.772517       NaN
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435,         one       two
+a  1.394981  1.772517
+b  0.343054  1.912123
+c  0.695246  1.478369)
+```
+
+[`DataFrame.align()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.align.html)にSeriesを渡す場合は、`axis`引数を使って、両方のオブジェクトをDataFrameのインデックスと列のどちらで整列するかを選べます。
+
+```python title="In [159]"
+df.align(df2.iloc[0], axis=1)
+```
+
+```text title="Out[159]"
+(        one     three       two
+a  1.394981       NaN  1.772517
+b  0.343054 -0.050390  1.912123
+c  0.695246  1.227435  1.478369
+d       NaN -0.613172  0.279344, one      1.394981
+three         NaN
+two      1.772517
+Name: a, dtype: float64)
+```
+
+### 再インデックスしながら値を埋める {/* #filling-while-reindexing */}
+
+[`reindex()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.reindex.html)は、省略可能な`method`引数を取ります。これは値を埋める方法で、次の表から選びます。
+
+| 方法 | 動作 |
+| --- | --- |
+| ffill | 前の値で埋める |
+| bfill | 後ろの値で埋める |
+| nearest | 最も近いインデックスの値で埋める |
+
+簡単なSeriesで、これらの方法を示します。
+
+```python title="In [160]"
+rng = pd.date_range("1/3/2000", periods=8)
+ts = pd.Series(np.random.randn(8), index=rng)
+ts2 = ts.iloc[[0, 3, 6]]
+ts
+```
+
+```text title="Out[160]"
+2000-01-03    0.183051
+2000-01-04    0.400528
+2000-01-05   -0.015083
+2000-01-06    2.395489
+2000-01-07    1.414806
+2000-01-08    0.118428
+2000-01-09    0.733639
+2000-01-10   -0.936077
+Freq: D, dtype: float64
+```
+
+```python title="In [161]"
+ts2
+```
+
+```text title="Out[161]"
+2000-01-03    0.183051
+2000-01-06    2.395489
+2000-01-09    0.733639
+Freq: 3D, dtype: float64
+```
+
+```python title="In [162]"
+ts2.reindex(ts.index)
+```
+
+```text title="Out[162]"
+2000-01-03    0.183051
+2000-01-04         NaN
+2000-01-05         NaN
+2000-01-06    2.395489
+2000-01-07         NaN
+2000-01-08         NaN
+2000-01-09    0.733639
+2000-01-10         NaN
+Freq: D, dtype: float64
+```
+
+```python title="In [163]"
+ts2.reindex(ts.index, method="ffill")
+```
+
+```text title="Out[163]"
+2000-01-03    0.183051
+2000-01-04    0.183051
+2000-01-05    0.183051
+2000-01-06    2.395489
+2000-01-07    2.395489
+2000-01-08    2.395489
+2000-01-09    0.733639
+2000-01-10    0.733639
+Freq: D, dtype: float64
+```
+
+```python title="In [164]"
+ts2.reindex(ts.index, method="bfill")
+```
+
+```text title="Out[164]"
+2000-01-03    0.183051
+2000-01-04    2.395489
+2000-01-05    2.395489
+2000-01-06    2.395489
+2000-01-07    0.733639
+2000-01-08    0.733639
+2000-01-09    0.733639
+2000-01-10         NaN
+Freq: D, dtype: float64
+```
+
+```python title="In [165]"
+ts2.reindex(ts.index, method="nearest")
+```
+
+```text title="Out[165]"
+2000-01-03    0.183051
+2000-01-04    0.183051
+2000-01-05    2.395489
+2000-01-06    2.395489
+2000-01-07    2.395489
+2000-01-08    0.733639
+2000-01-09    0.733639
+2000-01-10    0.733639
+Freq: D, dtype: float64
+```
+
+これらの方法を使うには、インデックスが昇順または降順に**並んでいる**必要があります。
+
+（`method='nearest'`を除いて）[ffill](./missing_data.mdx#filling-by-value)や[interpolate](./missing_data.mdx#interpolation)を使っても、同じ結果が得られることに注意してください。
+
+```python title="In [166]"
+ts2.reindex(ts.index).ffill()
+```
+
+```text title="Out[166]"
+2000-01-03    0.183051
+2000-01-04    0.183051
+2000-01-05    0.183051
+2000-01-06    2.395489
+2000-01-07    2.395489
+2000-01-08    2.395489
+2000-01-09    0.733639
+2000-01-10    0.733639
+Freq: D, dtype: float64
+```
+
+[`reindex()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.reindex.html)は、インデックスが単調に増加または減少していない場合、ValueErrorを送出します。[`fillna()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.fillna.html)と[`interpolate()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.interpolate.html)は、インデックスの順序を確認しません。
+
+### 再インデックスで値を埋めるときの制限 {/* #limits-on-filling-while-reindexing */}
+
+`limit`引数と`tolerance`引数を使うと、再インデックスしながら値を埋める動作をさらに制御できます。limitは、連続して埋める最大の数を指定します。
+
+```python title="In [167]"
+ts2.reindex(ts.index, method="ffill", limit=1)
+```
+
+```text title="Out[167]"
+2000-01-03    0.183051
+2000-01-04    0.183051
+2000-01-05         NaN
+2000-01-06    2.395489
+2000-01-07    2.395489
+2000-01-08         NaN
+2000-01-09    0.733639
+2000-01-10    0.733639
+Freq: D, dtype: float64
+```
+
+一方、toleranceは、インデックスとインデクサーの値の間の最大の距離を指定します。
+
+```python title="In [168]"
+ts2.reindex(ts.index, method="ffill", tolerance="1 day")
+```
+
+```text title="Out[168]"
+2000-01-03    0.183051
+2000-01-04    0.183051
+2000-01-05         NaN
+2000-01-06    2.395489
+2000-01-07    2.395489
+2000-01-08         NaN
+2000-01-09    0.733639
+2000-01-10    0.733639
+Freq: D, dtype: float64
+```
+
+`DatetimeIndex`、`TimedeltaIndex`、`PeriodIndex`に使う場合、可能なら`tolerance`は`Timedelta`に変換されることに注意してください。そのため、適切な文字列で許容範囲を指定できます。
+
+### 軸からラベルを取り除く {/* #dropping-labels-from-an-axis */}
+
+`reindex`と密接に関係するメソッドに、[`drop()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.drop.html)関数があります。軸からラベルの集まりを取り除きます。
+
+```python title="In [169]"
+df
+```
+
+```text title="Out[169]"
+        one       two     three
+a  1.394981  1.772517       NaN
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+d       NaN  0.279344 -0.613172
+```
+
+```python title="In [170]"
+df.drop(["a", "d"], axis=0)
+```
+
+```text title="Out[170]"
+        one       two     three
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+```
+
+```python title="In [171]"
+df.drop(["one"], axis=1)
+```
+
+```text title="Out[171]"
+        two     three
+a  1.772517       NaN
+b  1.912123 -0.050390
+c  1.478369  1.227435
+d  0.279344 -0.613172
+```
+
+次の方法でもできますが、少しわかりにくくなります。
+
+```python title="In [172]"
+df.reindex(df.index.difference(["a", "d"]))
+```
+
+```text title="Out[172]"
+        one       two     three
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+```
+
+### ラベルの名前の変更と対応付け {/* #renaming-mapping-labels */}
+
+[`rename()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rename.html)メソッドを使うと、対応付け（辞書やSeries）や任意の関数に基づいて、軸のラベルを変えられます。
+
+```python title="In [173]"
+s
+```
+
+```text title="Out[173]"
+a   -0.186646
+b   -1.692424
+c   -0.303893
+d   -1.425662
+e    1.114285
+dtype: float64
+```
+
+```python title="In [174]"
+s.rename(str.upper)
+```
+
+```text title="Out[174]"
+A   -0.186646
+B   -1.692424
+C   -0.303893
+D   -1.425662
+E    1.114285
+dtype: float64
+```
+
+関数を渡す場合は、どのラベルで呼び出しても値を返さなければなりません（また、重複しない値の集まりを作らなければなりません）。辞書やSeriesも使えます。
+
+```python title="In [175]"
+df.rename(
+    columns={"one": "foo", "two": "bar"},
+    index={"a": "apple", "b": "banana", "d": "durian"},
+)
+```
+
+```text title="Out[175]"
+             foo       bar     three
+apple   1.394981  1.772517       NaN
+banana  0.343054  1.912123 -0.050390
+c       0.695246  1.478369  1.227435
+durian       NaN  0.279344 -0.613172
+```
+
+対応付けに含まれない列やインデックスのラベルは、名前が変わりません。対応付けに余分なラベルがあっても、エラーにはなりません。
+
+[`DataFrame.rename()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rename.html)は、1つの`mapper`と、その対応付けを適用する`axis`を指定する「軸の形式」の呼び出し方にも対応しています。
+
+```python title="In [176]"
+df.rename({"one": "foo", "two": "bar"}, axis="columns")
+```
+
+```text title="Out[176]"
+        foo       bar     three
+a  1.394981  1.772517       NaN
+b  0.343054  1.912123 -0.050390
+c  0.695246  1.478369  1.227435
+d       NaN  0.279344 -0.613172
+```
+
+```python title="In [177]"
+df.rename({"a": "apple", "b": "banana", "d": "durian"}, axis="index")
+```
+
+```text title="Out[177]"
+             one       two     three
+apple   1.394981  1.772517       NaN
+banana  0.343054  1.912123 -0.050390
+c       0.695246  1.478369  1.227435
+durian       NaN  0.279344 -0.613172
+```
+
+最後に、[`rename()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.rename.html)にスカラーやリストのようなものを渡すと、`Series.name`属性を変更できます。
+
+```python title="In [178]"
+s.rename("scalar-name")
+```
+
+```text title="Out[178]"
+a   -0.186646
+b   -1.692424
+c   -0.303893
+d   -1.425662
+e    1.114285
+Name: scalar-name, dtype: float64
+```
+
+[`DataFrame.rename_axis()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rename_axis.html)メソッドと[`Series.rename_axis()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.rename_axis.html)メソッドを使うと、（ラベルではなく）`MultiIndex`の特定の名前を変更できます。
+
+```python title="In [179]"
+df = pd.DataFrame(
+    {"x": [1, 2, 3, 4, 5, 6], "y": [10, 20, 30, 40, 50, 60]},
+    index=pd.MultiIndex.from_product(
+        [["a", "b", "c"], [1, 2]], names=["let", "num"]
+    ),
+)
+df
+```
+
+```text title="Out[179]"
+         x   y
+let num
+a   1    1  10
+    2    2  20
+b   1    3  30
+    2    4  40
+c   1    5  50
+    2    6  60
+```
+
+```python title="In [180]"
+df.rename_axis(index={"let": "abc"})
+```
+
+```text title="Out[180]"
+         x   y
+abc num
+a   1    1  10
+    2    2  20
+b   1    3  30
+    2    4  40
+c   1    5  50
+    2    6  60
+```
+
+```python title="In [181]"
+df.rename_axis(index=str.upper)
+```
+
+```text title="Out[181]"
+         x   y
+LET NUM
+a   1    1  10
+    2    2  20
+b   1    3  30
+    2    4  40
+c   1    5  50
+    2    6  60
+```
+
+## 反復 {/* #iteration */}
+
+pandasのオブジェクトに対する基本的な反復の動作は、型によって異なります。Seriesを反復すると、配列のようなものとみなされ、値が得られます。DataFrameは、辞書のように、オブジェクトの「キー」を反復します。
+
+簡単に言うと、基本的な反復（`for i in object`）で得られるものは次のとおりです。
+
+- **Series**：値
+- **DataFrame**：列のラベル
+
+そのため、たとえばDataFrameを反復すると、列名が得られます。
+
+```python title="In [182]"
+df = pd.DataFrame(
+    {"col1": np.random.randn(3), "col2": np.random.randn(3)}, index=["a", "b", "c"]
+)
+for col in df:
+    print(col)
+```
+
+```text title="Out[182]"
+col1
+col2
+```
+
+pandasのオブジェクトには、（キー、値）の組を反復する、辞書のような[`items()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.items.html)メソッドもあります。
+
+DataFrameの行を反復するには、次のメソッドを使えます。
+
+- [`iterrows()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iterrows.html)：DataFrameの行を、（インデックス、Series）の組として反復します。行をSeriesオブジェクトに変換するので、dtypeが変わることがあり、性能にも影響します。
+- [`itertuples()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.itertuples.html)：DataFrameの行を、値の名前付きタプルとして反復します。[`iterrows()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iterrows.html)よりずっと高速で、DataFrameの値を反復するには、ほとんどの場合こちらを使うのが望ましいです。
+
+:::warning
+
+pandasのオブジェクトの反復は、一般に**低速**です。多くの場合、行を手作業で反復する必要はなく、次のどれかの方法で避けられます。
+
+- *ベクトル化された*方法を探す。多くの操作は、組み込みのメソッドやNumPyの関数、（ブール）インデックスなどで行える
+- 一度にDataFrameやSeriesの全体を処理できない関数がある場合は、値を反復する代わりに[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)を使うほうがよい。[関数の適用](#function-application)のドキュメントを参照
+- 値を反復しながら操作する必要があり、性能が重要な場合は、内側のループをcythonやnumbaで書くことを検討する。この方法の例は、[性能の向上](https://pandas.pydata.org/docs/user_guide/enhancingperf.html#enhancingperf)の節を参照
+
+:::
+
+:::warning
+
+反復しているものを**決して変更しないでください**。すべての場合に機能するとは限りません。データ型によっては、イテレーターがビューではなくコピーを返すので、書き込んでも効果がありません！
+
+たとえば、次の場合、値を設定しても効果がありません。
+
+```python title="In [183]"
+df = pd.DataFrame({"a": [1, 2, 3], "b": ["a", "b", "c"]})
+for index, row in df.iterrows():
+    row["a"] = 10
+df
+```
+
+```text title="Out[183]"
+   a  b
+0  1  a
+1  2  b
+2  3  c
+```
+
+:::
+
+### items {/* #items */}
+
+辞書のようなインターフェースに合わせて、[`items()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.items.html)はキーと値の組を反復します。
+
+- **Series**：（インデックス、スカラー値）の組
+- **DataFrame**：（列、Series）の組
+
+例を示します。
+
+```python title="In [184]"
+for label, ser in df.items():
+    print(label)
+    print(ser)
+```
+
+```text title="Out[184]"
+a
+0    1
+1    2
+2    3
+Name: a, dtype: int64
+b
+0    a
+1    b
+2    c
+Name: b, dtype: str
+```
+
+### iterrows {/* #iterrows */}
+
+[`iterrows()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iterrows.html)を使うと、DataFrameの行をSeriesオブジェクトとして反復できます。インデックスの各値と、各行のデータを含むSeriesを返すイテレーターが返ります。
+
+```python title="In [185]"
+for row_index, row in df.iterrows():
+    print(row_index, row, sep="\n")
+```
+
+```text title="Out[185]"
+0
+a    1
+b    a
+Name: 0, dtype: object
+1
+a    2
+b    b
+Name: 1, dtype: object
+2
+a    3
+b    c
+Name: 2, dtype: object
+```
+
+:::note
+
+[`iterrows()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iterrows.html)は行ごとにSeriesを返すので、行の中でdtypeを保ち**ません**（DataFrameのdtypeは列ごとに保たれます）。例を示します。
+
+```python title="In [186]"
+df_orig = pd.DataFrame([[1, 1.5]], columns=["int", "float"])
+df_orig.dtypes
+```
+
+```text title="Out[186]"
+int        int64
+float    float64
+dtype: object
+```
+
+```python title="In [187]"
+row = next(df_orig.iterrows())[1]
+row
+```
+
+```text title="Out[187]"
+int      1.0
+float    1.5
+Name: 0, dtype: float64
+```
+
+Seriesとして返された`row`の値は、すべて浮動小数点数に変換されています。列`int`の元の整数の値も同じです。
+
+```python title="In [188]"
+row["int"].dtype
+```
+
+```text title="Out[188]"
+dtype('float64')
+```
+
+```python title="In [189]"
+df_orig["int"].dtype
+```
+
+```text title="Out[189]"
+dtype('int64')
+```
+
+行を反復しながらdtypeを保つには、[`itertuples()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.itertuples.html)を使うほうがよいです。値の名前付きタプルを返し、一般に[`iterrows()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iterrows.html)よりずっと高速です。
+
+:::
+
+たとえば、不自然な方法ですが、DataFrameを次のように転置できます。
+
+```python title="In [190]"
+df2 = pd.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6]})
+print(df2)
+```
+
+```text title="Out[190]"
+   x  y
+0  1  4
+1  2  5
+2  3  6
+```
+
+```python title="In [191]"
+print(df2.T)
+```
+
+```text title="Out[191]"
+   0  1  2
+x  1  2  3
+y  4  5  6
+```
+
+```python title="In [192]"
+df2_t = pd.DataFrame({idx: values for idx, values in df2.iterrows()})
+print(df2_t)
+```
+
+```text title="Out[192]"
+   0  1  2
+x  1  2  3
+y  4  5  6
+```
+
+### itertuples {/* #itertuples */}
+
+[`itertuples()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.itertuples.html)メソッドは、DataFrameの行ごとに名前付きタプルを返すイテレーターを返します。タプルの最初の要素は行に対応するインデックスの値で、残りの値は行の値です。
+
+例を示します。
+
+```python title="In [193]"
+for row in df.itertuples():
+    print(row)
+```
+
+```text title="Out[193]"
+Pandas(Index=0, a=1, b='a')
+Pandas(Index=1, a=2, b='b')
+Pandas(Index=2, a=3, b='c')
+```
+
+このメソッドは、行をSeriesオブジェクトに変換せず、単に値を名前付きタプルに入れて返します。そのため、[`itertuples()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.itertuples.html)は値のデータ型を保ち、一般に[`iterrows()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iterrows.html)より高速です。
+
+:::note
+
+列名がPythonの識別子として無効な場合、重複している場合、アンダースコアで始まる場合は、位置による名前に変えられます。列の数が多い場合（255より多い場合）は、通常のタプルが返ります。
+
+:::
+
+## .dtアクセサー {/* #dt-accessor */}
+
+`Series`には、日時や期間のようなSeriesの場合に、Seriesの*値*の日時のようなプロパティを簡潔に返すアクセサーがあります。既存のSeriesと同じインデックスを持つSeriesが返ります。
+
+```python title="In [194]"
+# datetime
+s = pd.Series(pd.date_range("20130101 09:10:12", periods=4))
+s
+```
+
+```text title="Out[194]"
+0   2013-01-01 09:10:12
+1   2013-01-02 09:10:12
+2   2013-01-03 09:10:12
+3   2013-01-04 09:10:12
+dtype: datetime64[us]
+```
+
+```python title="In [195]"
+s.dt.hour
+```
+
+```text title="Out[195]"
+0    9
+1    9
+2    9
+3    9
+dtype: int32
+```
+
+```python title="In [196]"
+s.dt.second
+```
+
+```text title="Out[196]"
+0    12
+1    12
+2    12
+3    12
+dtype: int32
+```
+
+```python title="In [197]"
+s.dt.day
+```
+
+```text title="Out[197]"
+0    1
+1    2
+2    3
+3    4
+dtype: int32
+```
+
+これにより、次のような便利な式を書けます。
+
+```python title="In [198]"
+s[s.dt.day == 2]
+```
+
+```text title="Out[198]"
+1   2013-01-02 09:10:12
+dtype: datetime64[us]
+```
+
+タイムゾーン付きへの変換も簡単です。
+
+```python title="In [199]"
+stz = s.dt.tz_localize("US/Eastern")
+stz
+```
+
+```text title="Out[199]"
+0   2013-01-01 09:10:12-05:00
+1   2013-01-02 09:10:12-05:00
+2   2013-01-03 09:10:12-05:00
+3   2013-01-04 09:10:12-05:00
+dtype: datetime64[us, US/Eastern]
+```
+
+```python title="In [200]"
+stz.dt.tz
+```
+
+```text title="Out[200]"
+zoneinfo.ZoneInfo(key='US/Eastern')
+```
+
+この種の操作をつなげることもできます。
+
+```python title="In [201]"
+s.dt.tz_localize("UTC").dt.tz_convert("US/Eastern")
+```
+
+```text title="Out[201]"
+0   2013-01-01 04:10:12-05:00
+1   2013-01-02 04:10:12-05:00
+2   2013-01-03 04:10:12-05:00
+3   2013-01-04 04:10:12-05:00
+dtype: datetime64[us, US/Eastern]
+```
+
+[`Series.dt.strftime()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.dt.strftime.html)を使うと、日時の値を文字列に書式化できます。標準の[`strftime()`](https://docs.python.org/ja/3/library/datetime.html#datetime.datetime.strftime)と同じ書式に対応しています。
+
+```python title="In [202]"
+# DatetimeIndex
+s = pd.Series(pd.date_range("20130101", periods=4))
+s
+```
+
+```text title="Out[202]"
+0   2013-01-01
+1   2013-01-02
+2   2013-01-03
+3   2013-01-04
+dtype: datetime64[us]
+```
+
+```python title="In [203]"
+s.dt.strftime("%Y/%m/%d")
+```
+
+```text title="Out[203]"
+0    2013/01/01
+1    2013/01/02
+2    2013/01/03
+3    2013/01/04
+dtype: str
+```
+
+```python title="In [204]"
+# PeriodIndex
+s = pd.Series(pd.period_range("20130101", periods=4))
+s
+```
+
+```text title="Out[204]"
+0    2013-01-01
+1    2013-01-02
+2    2013-01-03
+3    2013-01-04
+dtype: period[D]
+```
+
+```python title="In [205]"
+s.dt.strftime("%Y/%m/%d")
+```
+
+```text title="Out[205]"
+0    2013/01/01
+1    2013/01/02
+2    2013/01/03
+3    2013/01/04
+dtype: str
+```
+
+`.dt`アクセサーは、期間と時間差のdtypeでも使えます。
+
+```python title="In [206]"
+# period
+s = pd.Series(pd.period_range("20130101", periods=4, freq="D"))
+s
+```
+
+```text title="Out[206]"
+0    2013-01-01
+1    2013-01-02
+2    2013-01-03
+3    2013-01-04
+dtype: period[D]
+```
+
+```python title="In [207]"
+s.dt.year
+```
+
+```text title="Out[207]"
+0    2013
+1    2013
+2    2013
+3    2013
+dtype: int64
+```
+
+```python title="In [208]"
+s.dt.day
+```
+
+```text title="Out[208]"
+0    1
+1    2
+2    3
+3    4
+dtype: int64
+```
+
+```python title="In [209]"
+# timedelta
+s = pd.Series(pd.timedelta_range("1 day 00:00:05", periods=4, freq="s"))
+s
+```
+
+```text title="Out[209]"
+0   1 days 00:00:05
+1   1 days 00:00:06
+2   1 days 00:00:07
+3   1 days 00:00:08
+dtype: timedelta64[us]
+```
+
+```python title="In [210]"
+s.dt.days
+```
+
+```text title="Out[210]"
+0    1
+1    1
+2    1
+3    1
+dtype: int64
+```
+
+```python title="In [211]"
+s.dt.seconds
+```
+
+```text title="Out[211]"
+0    5
+1    6
+2    7
+3    8
+dtype: int32
+```
+
+```python title="In [212]"
+s.dt.components
+```
+
+```text title="Out[212]"
+   days  hours  minutes  seconds  milliseconds  microseconds  nanoseconds
+0     1      0        0        5             0             0            0
+1     1      0        0        6             0             0            0
+2     1      0        0        7             0             0            0
+3     1      0        0        8             0             0            0
+```
+
+:::note
+
+日時のようなものでない値に対して`Series.dt`にアクセスすると、`TypeError`が送出されます。
+
+:::
+
+## ベクトル化された文字列メソッド {/* #vectorized-string-methods */}
+
+Seriesには、配列の各要素を簡単に操作できる、文字列処理のメソッドがそろっています。おそらく最も重要なのは、これらのメソッドが欠損値/NAの値を自動的に除外することです。Seriesの`str`属性からアクセスでき、一般に、対応する（スカラーの）組み込みの文字列メソッドと同じ名前が付いています。例を示します。
+
+```python title="In [213]"
+s = pd.Series(
+    ["A", "B", "C", "Aaba", "Baca", np.nan, "CABA", "dog", "cat"], dtype="string"
+)
+s.str.lower()
+```
+
+```text title="Out[213]"
+0       a
+1       b
+2       c
+3    aaba
+4    baca
+5    <NA>
+6    caba
+7     dog
+8     cat
+dtype: string
+```
+
+強力なパターンマッチのメソッドも用意されています。ただし、パターンマッチは一般に、デフォルトで[正規表現](https://docs.python.org/ja/3/library/re.html)を使う（場合によっては必ず使う）ことに注意してください。
+
+:::note
+
+pandas 1.0より前は、文字列メソッドを使えるのは`object` dtypeの`Series`だけでした。pandas 1.0では、文字列専用の[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)が追加されました。詳しくは[テキストのデータ型](./text.mdx#text-data-types)を参照してください。
+
+:::
+
+完全な説明は、[ベクトル化された文字列メソッド](./text.mdx#string-methods)を参照してください。
+
+## 並べ替え {/* #sorting */}
+
+pandasは、インデックスのラベルによる並べ替え、列の値による並べ替え、両方の組み合わせによる並べ替えの3種類に対応しています。
+
+### インデックスによる並べ替え {/* #by-index */}
+
+[`Series.sort_index()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.sort_index.html)メソッドと[`DataFrame.sort_index()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.sort_index.html)メソッドは、pandasのオブジェクトをインデックスのレベルで並べ替えます。
+
+```python title="In [214]"
+df = pd.DataFrame(
+    {
+        "one": pd.Series(np.random.randn(3), index=["a", "b", "c"]),
+        "two": pd.Series(np.random.randn(4), index=["a", "b", "c", "d"]),
+        "three": pd.Series(np.random.randn(3), index=["b", "c", "d"]),
+    }
+)
+unsorted_df = df.reindex(
+    index=["a", "d", "c", "b"], columns=["three", "two", "one"]
+)
+unsorted_df
+```
+
+```text title="Out[214]"
+      three       two       one
+a       NaN -1.152244  0.562973
+d -0.252916 -0.109597       NaN
+c  1.273388 -0.167123  0.640382
+b -0.098217  0.009797 -1.299504
+```
+
+```python title="In [215]"
+# DataFrame
+unsorted_df.sort_index()
+```
+
+```text title="Out[215]"
+      three       two       one
+a       NaN -1.152244  0.562973
+b -0.098217  0.009797 -1.299504
+c  1.273388 -0.167123  0.640382
+d -0.252916 -0.109597       NaN
+```
+
+```python title="In [216]"
+unsorted_df.sort_index(ascending=False)
+```
+
+```text title="Out[216]"
+      three       two       one
+d -0.252916 -0.109597       NaN
+c  1.273388 -0.167123  0.640382
+b -0.098217  0.009797 -1.299504
+a       NaN -1.152244  0.562973
+```
+
+```python title="In [217]"
+unsorted_df.sort_index(axis=1)
+```
+
+```text title="Out[217]"
+        one     three       two
+a  0.562973       NaN -1.152244
+d       NaN -0.252916 -0.109597
+c  0.640382  1.273388 -0.167123
+b -1.299504 -0.098217  0.009797
+```
+
+```python title="In [218]"
+# Series
+unsorted_df["three"].sort_index()
+```
+
+```text title="Out[218]"
+a         NaN
+b   -0.098217
+c    1.273388
+d   -0.252916
+Name: three, dtype: float64
+```
+
+インデックスによる並べ替えでは、`key`引数も使えます。並べ替えるインデックスに適用する、呼び出し可能な関数を渡します。`MultiIndex`オブジェクトの場合、keyは、`level`で指定したレベルに、レベルごとに適用されます。
+
+```python title="In [219]"
+s1 = pd.DataFrame({"a": ["B", "a", "C"], "b": [1, 2, 3], "c": [2, 3, 4]}).set_index(
+    list("ab")
+)
+s1
+```
+
+```text title="Out[219]"
+     c
+a b
+B 1  2
+a 2  3
+C 3  4
+```
+
+```python title="In [220]"
+s1.sort_index(level="a")
+```
+
+```text title="Out[220]"
+     c
+a b
+B 1  2
+C 3  4
+a 2  3
+```
+
+```python title="In [221]"
+s1.sort_index(level="a", key=lambda idx: idx.str.lower())
+```
+
+```text title="Out[221]"
+     c
+a b
+a 2  3
+B 1  2
+C 3  4
+```
+
+値による並べ替えでのkeyについては、[値による並べ替え](#by-values)を参照してください。
+
+### 値による並べ替え {/* #by-values */}
+
+[`Series.sort_values()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.sort_values.html)メソッドは、`Series`を値で並べ替えます。[`DataFrame.sort_values()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.sort_values.html)メソッドは、`DataFrame`を列または行の値で並べ替えます。[`DataFrame.sort_values()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.sort_values.html)の省略可能な`by`引数を使うと、順序を決めるために使う列を1つ以上指定できます。
+
+```python title="In [222]"
+df1 = pd.DataFrame(
+    {"one": [2, 1, 1, 1], "two": [1, 3, 2, 4], "three": [5, 4, 3, 2]}
+)
+df1.sort_values(by="two")
+```
+
+```text title="Out[222]"
+   one  two  three
+0    2    1      5
+2    1    2      3
+1    1    3      4
+3    1    4      2
+```
+
+`by`引数には、列名のリストを渡せます。例を示します。
+
+```python title="In [223]"
+df1[["one", "two", "three"]].sort_values(by=["one", "two"])
+```
+
+```text title="Out[223]"
+   one  two  three
+2    1    2      3
+1    1    3      4
+3    1    4      2
+0    2    1      5
+```
+
+これらのメソッドでは、`na_position`引数でNAの値の扱いを指定できます。
+
+```python title="In [224]"
+s[2] = np.nan
+s.sort_values()
+```
+
+```text title="Out[224]"
+0       A
+3    Aaba
+1       B
+4    Baca
+6    CABA
+8     cat
+7     dog
+2    <NA>
+5    <NA>
+dtype: string
+```
+
+```python title="In [225]"
+s.sort_values(na_position="first")
+```
+
+```text title="Out[225]"
+2    <NA>
+5    <NA>
+0       A
+3    Aaba
+1       B
+4    Baca
+6    CABA
+8     cat
+7     dog
+dtype: string
+```
+
+並べ替えでは、`key`引数も使えます。並べ替える値に適用する、呼び出し可能な関数を渡します。
+
+```python title="In [226]"
+s1 = pd.Series(["B", "a", "C"])
+```
+
+```python title="In [227]"
+s1.sort_values()
+```
+
+```text title="Out[227]"
+0    B
+2    C
+1    a
+dtype: str
+```
+
+```python title="In [228]"
+s1.sort_values(key=lambda x: x.str.lower())
+```
+
+```text title="Out[228]"
+1    a
+0    B
+2    C
+dtype: str
+```
+
+`key`には値の[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)が渡されます。変換した値を持つ、同じ形状の`Series`または配列を返さなければなりません。`DataFrame`オブジェクトの場合、keyは列ごとに適用されるので、この場合もkeyはSeriesを受け取り、Seriesを返すものにします。例を示します。
+
+```python title="In [229]"
+df = pd.DataFrame({"a": ["B", "a", "C"], "b": [1, 2, 3]})
+```
+
+```python title="In [230]"
+df.sort_values(by="a")
+```
+
+```text title="Out[230]"
+   a  b
+0  B  1
+2  C  3
+1  a  2
+```
+
+```python title="In [231]"
+df.sort_values(by="a", key=lambda col: col.str.lower())
+```
+
+```text title="Out[231]"
+   a  b
+1  a  2
+0  B  1
+2  C  3
+```
+
+各列の名前や型を使って、列ごとに異なる関数を適用できます。
+
+### インデックスと値による並べ替え {/* #by-indexes-and-values */}
+
+[`DataFrame.sort_values()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.sort_values.html)の`by`引数に渡す文字列は、列とインデックスのレベル名のどちらでもかまいません。
+
+```python title="In [232]"
+# Build MultiIndex
+idx = pd.MultiIndex.from_tuples(
+    [("a", 1), ("a", 2), ("a", 2), ("b", 2), ("b", 1), ("b", 1)]
+)
+idx.names = ["first", "second"]
+# Build DataFrame
+df_multi = pd.DataFrame({"A": np.arange(6, 0, -1)}, index=idx)
+df_multi
+```
+
+```text title="Out[232]"
+              A
+first second
+a     1       6
+      2       5
+      2       4
+b     2       3
+      1       2
+      1       1
+```
+
+「second」（インデックス）と「A」（列）で並べ替えます。
+
+```python title="In [233]"
+df_multi.sort_values(by=["second", "A"])
+```
+
+```text title="Out[233]"
+              A
+first second
+b     1       1
+      1       2
+a     1       6
+b     2       3
+a     2       4
+      2       5
+```
+
+:::note
+
+文字列が列名とインデックスのレベル名の両方に一致する場合は、警告が出て、列が優先されます。将来のバージョンでは、曖昧さのエラーになります。
+
+:::
+
+### searchsorted {/* #searchsorted */}
+
+Seriesには[`searchsorted()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.searchsorted.html)メソッドがあり、[`numpy.ndarray.searchsorted()`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.searchsorted.html)と同じように働きます。
+
+```python title="In [234]"
+ser = pd.Series([1, 2, 3])
+ser.searchsorted([0, 3])
+```
+
+```text title="Out[234]"
+array([0, 2])
+```
+
+```python title="In [235]"
+ser.searchsorted([0, 4])
+```
+
+```text title="Out[235]"
+array([0, 3])
+```
+
+```python title="In [236]"
+ser.searchsorted([1, 3], side="right")
+```
+
+```text title="Out[236]"
+array([1, 3])
+```
+
+```python title="In [237]"
+ser.searchsorted([1, 3], side="left")
+```
+
+```text title="Out[237]"
+array([0, 2])
+```
+
+```python title="In [238]"
+ser = pd.Series([3, 1, 2])
+ser.searchsorted([0, 3], sorter=np.argsort(ser))
+```
+
+```text title="Out[238]"
+array([0, 2])
+```
+
+### 最小の値と最大の値 {/* #smallest-largest-values */}
+
+`Series`には、小さいほうまたは大きいほうから`n`個の値を返す[`nsmallest()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.nsmallest.html)メソッドと[`nlargest()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.nlargest.html)メソッドがあります。大きな`Series`では、Series全体を並べ替えて結果に`head(n)`を呼び出すより、ずっと高速なことがあります。
+
+```python title="In [239]"
+s = pd.Series(np.random.permutation(10))
+s
+```
+
+```text title="Out[239]"
+0    2
+1    0
+2    3
+3    7
+4    1
+5    5
+6    9
+7    6
+8    8
+9    4
+dtype: int32
+```
+
+```python title="In [240]"
+s.sort_values()
+```
+
+```text title="Out[240]"
+1    0
+4    1
+0    2
+2    3
+9    4
+5    5
+7    6
+3    7
+8    8
+6    9
+dtype: int32
+```
+
+```python title="In [241]"
+s.nsmallest(3)
+```
+
+```text title="Out[241]"
+1    0
+4    1
+0    2
+dtype: int32
+```
+
+```python title="In [242]"
+s.nlargest(3)
+```
+
+```text title="Out[242]"
+6    9
+8    8
+3    7
+dtype: int32
+```
+
+`DataFrame`にも`nlargest`メソッドと`nsmallest`メソッドがあります。
+
+```python title="In [243]"
+df = pd.DataFrame(
+    {
+        "a": [-2, -1, 1, 10, 8, 11, -1],
+        "b": list("abdceff"),
+        "c": [1.0, 2.0, 4.0, 3.2, np.nan, 3.0, 4.0],
+    }
+)
+df.nlargest(3, "a")
+```
+
+```text title="Out[243]"
+    a  b    c
+5  11  f  3.0
+3  10  c  3.2
+4   8  e  NaN
+```
+
+```python title="In [244]"
+df.nlargest(5, ["a", "c"])
+```
+
+```text title="Out[244]"
+    a  b    c
+5  11  f  3.0
+3  10  c  3.2
+4   8  e  NaN
+2   1  d  4.0
+6  -1  f  4.0
+```
+
+```python title="In [245]"
+df.nsmallest(3, "a")
+```
+
+```text title="Out[245]"
+   a  b    c
+0 -2  a  1.0
+1 -1  b  2.0
+6 -1  f  4.0
+```
+
+```python title="In [246]"
+df.nsmallest(5, ["a", "c"])
+```
+
+```text title="Out[246]"
+   a  b    c
+0 -2  a  1.0
+1 -1  b  2.0
+6 -1  f  4.0
+2  1  d  4.0
+4  8  e  NaN
+```
+
+### MultiIndexの列による並べ替え {/* #sorting-by-a-multiindex-column */}
+
+列がMultiIndexの場合は、並べ替えを明示的に指定し、`by`にすべてのレベルを指定しなければなりません。
+
+```python title="In [247]"
+df1.columns = pd.MultiIndex.from_tuples(
+    [("a", "one"), ("a", "two"), ("b", "three")]
+)
+df1.sort_values(by=("a", "two"))
+```
+
+```text title="Out[247]"
+    a         b
+  one two three
+0   2   1     5
+2   1   2     3
+1   1   3     4
+3   1   4     2
+```
+
+## コピー {/* #copying */}
+
+pandasのオブジェクトの[`copy()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.copy.html)メソッドは、元のデータをコピーし（軸のインデックスは不変なのでコピーしません）、新しいオブジェクトを返します。**オブジェクトをコピーする必要はめったにない**ことに注意してください。たとえば、DataFrameを*その場で*変更する方法はわずかしかありません。
+
+- 列の挿入、削除、変更
+- `index`属性や`columns`属性への代入
+- 型がすべて同じデータでは、`values`属性や高度なインデックス指定による値の直接の変更
+
+はっきりさせておくと、データを変更する副作用を持つpandasのメソッドはありません。ほとんどすべてのメソッドは新しいオブジェクトを返し、元のオブジェクトはそのまま残ります。データが変更されたなら、それは明示的に変更したからです。
+
+## dtype {/* #dtypes */}
+
+pandasは、ほとんどの場合、SeriesやDataFrameの個々の列にNumPyの配列とdtypeを使います。NumPyは、`float`、`int`、`bool`、`timedelta64[ns]`、`datetime64[ns]`に対応しています（NumPyは、タイムゾーンを意識した日時には対応していません）。
+
+pandasとサードパーティーのライブラリは、NumPyの型システムをいくつかの点で*拡張*しています。この節では、pandasが内部で行った拡張を説明します。pandasで使える独自の拡張を書く方法は、[拡張型](https://pandas.pydata.org/docs/development/extending.html#extending-extension-types)を参照してください。拡張を実装したサードパーティーのライブラリの一覧は、[エコシステムのページ](https://pandas.pydata.org/community/ecosystem.html)を参照してください。
+
+次の表は、pandasのすべての拡張型の一覧です。`dtype`引数が必要なメソッドでは、表に示した文字列を指定できます。各型について詳しくは、それぞれのドキュメントの節を参照してください。
+
+| データの種類 | データ型 | スカラー | 配列 | 文字列の別名 |
+| --- | --- | --- | --- | --- |
+| [タイムゾーンを意識した日時](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-timezone) | [`DatetimeTZDtype`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeTZDtype.html) | [`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html) | [`arrays.DatetimeArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.DatetimeArray.html) | `'datetime64[ns, <tz>]'` |
+| [カテゴリカル](https://pandas.pydata.org/docs/user_guide/categorical.html#categorical) | [`CategoricalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.CategoricalDtype.html) | （なし） | [`Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html) | `'category'` |
+| [期間](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-periods) | [`PeriodDtype`](https://pandas.pydata.org/docs/reference/api/pandas.PeriodDtype.html) | [`Period`](https://pandas.pydata.org/docs/reference/api/pandas.Period.html) | [`arrays.PeriodArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.PeriodArray.html) | `'period[<freq>]'`、`'Period[<freq>]'` |
+| [疎](https://pandas.pydata.org/docs/user_guide/sparse.html#sparse) | [`SparseDtype`](https://pandas.pydata.org/docs/reference/api/pandas.SparseDtype.html) | （なし） | [`arrays.SparseArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.SparseArray.html) | `'Sparse'`、`'Sparse[int]'`、`'Sparse[float]'` |
+| [区間](./advanced.mdx#intervals) | [`IntervalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.IntervalDtype.html) | [`Interval`](https://pandas.pydata.org/docs/reference/api/pandas.Interval.html) | [`arrays.IntervalArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.IntervalArray.html) | `'interval'`、`'Interval'`、`'Interval[<numpy_dtype>]'`、`'Interval[datetime64[ns, <tz>]]'`、`'Interval[timedelta64[<freq>]]'` |
+| [NULL許容整数](https://pandas.pydata.org/docs/user_guide/integer_na.html#integer-na) | [`Int64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int64Dtype.html)など | （なし） | [`arrays.IntegerArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.IntegerArray.html) | `'Int8'`、`'Int16'`、`'Int32'`、`'Int64'`、`'UInt8'`、`'UInt16'`、`'UInt32'`、`'UInt64'` |
+| [NULL許容浮動小数点数](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-float-na) | [`Float64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Float64Dtype.html)など | （なし） | [`arrays.FloatingArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.FloatingArray.html) | `'Float32'`、`'Float64'` |
+| [文字列](./text.mdx) | [`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html) | [`str`](https://docs.python.org/ja/3/library/stdtypes.html#str) | [`arrays.StringArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.StringArray.html) | `'string'` |
+| [ブール値（NAあり）](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-bool) | [`BooleanDtype`](https://pandas.pydata.org/docs/reference/api/pandas.BooleanDtype.html) | [`bool`](https://docs.python.org/ja/3/library/functions.html#bool) | [`arrays.BooleanArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.BooleanArray.html) | `'boolean'` |
+
+pandasには、文字列を保存する方法が2つあります。
+
+1. `object` dtype。文字列を含む、任意のPythonオブジェクトを保持できる
+2. [`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)。文字列専用
+
+一般に、[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)を使うことをおすすめします。詳しくは[テキストのデータ型](./text.mdx#text-data-types)を参照してください。
+
+最後に、任意のオブジェクトは`object` dtypeを使って保存できますが、できるだけ避けてください（性能のためと、ほかのライブラリやメソッドとの相互運用性のためです。[objectの変換](#object-conversion)を参照してください）。
+
+DataFrameの便利な[`dtypes`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.dtypes.html)属性は、各列のデータ型を持つSeriesを返します。
+
+```python title="In [248]"
+dft = pd.DataFrame(
+    {
+        "A": np.random.rand(3),
+        "B": 1,
+        "C": "foo",
+        "D": pd.Timestamp("20010102"),
+        "E": pd.Series([1.0] * 3).astype("float32"),
+        "F": False,
+        "G": pd.Series([1] * 3, dtype="int8"),
+    }
+)
+dft
+```
+
+```text title="Out[248]"
+          A  B    C          D    E      F  G
+0  0.035962  1  foo 2001-01-02  1.0  False  1
+1  0.701379  1  foo 2001-01-02  1.0  False  1
+2  0.281885  1  foo 2001-01-02  1.0  False  1
+```
+
+```python title="In [249]"
+dft.dtypes
+```
+
+```text title="Out[249]"
+A           float64
+B             int64
+C               str
+D    datetime64[us]
+E           float32
+F              bool
+G              int8
+dtype: object
+```
+
+`Series`オブジェクトでは、[`dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Series.dtype.html)属性を使います。
+
+```python title="In [250]"
+dft["A"].dtype
+```
+
+```text title="Out[250]"
+dtype('float64')
+```
+
+pandasのオブジェクトの*1つの列*に複数のdtypeのデータが含まれる場合、列のdtypeは、すべてのデータ型を収められるように選ばれます（`object`が最も一般的です）。
+
+```python title="In [251]"
+# these ints are coerced to floats
+pd.Series([1, 2, 3, 4, 5, 6.0])
+```
+
+```text title="Out[251]"
+0    1.0
+1    2.0
+2    3.0
+3    4.0
+4    5.0
+5    6.0
+dtype: float64
+```
+
+```python title="In [252]"
+# string data forces an ``object`` dtype
+pd.Series([1, 2, 3, 6.0, "foo"])
+```
+
+```text title="Out[252]"
+0      1
+1      2
+2      3
+3    6.0
+4    foo
+dtype: object
+```
+
+`DataFrame`の中の各型の列の数は、`DataFrame.dtypes.value_counts()`を呼び出して調べられます。
+
+```python title="In [253]"
+dft.dtypes.value_counts()
+```
+
+```text title="Out[253]"
+float64           1
+int64             1
+str               1
+datetime64[us]    1
+float32           1
+bool              1
+int8              1
+Name: count, dtype: int64
+```
+
+数値のdtypeは伝わり、DataFrameの中で共存できます。（`dtype`キーワードで直接、または渡した`ndarray`や`Series`を通して）dtypeを渡すと、DataFrameの操作の中で保たれます。さらに、異なる数値のdtypeが1つにまとめられることは**ありません**。次の例で、その様子を見てみましょう。
+
+```python title="In [254]"
+df1 = pd.DataFrame(np.random.randn(8, 1), columns=["A"], dtype="float64")
+df1
+```
+
+```text title="Out[254]"
+          A
+0  0.224364
+1  1.890546
+2  0.182879
+3  0.787847
+4 -0.188449
+5  0.667715
+6 -0.011736
+7 -0.399073
+```
+
+```python title="In [255]"
+df1.dtypes
+```
+
+```text title="Out[255]"
+A    float64
+dtype: object
+```
+
+```python title="In [256]"
+df2 = pd.DataFrame(
+    {
+        "A": pd.Series(np.random.randn(8), dtype="float32"),
+        "B": pd.Series(np.random.randn(8)),
+        "C": pd.Series(np.random.randint(0, 255, size=8), dtype="uint8"),  # [0,255] (range of uint8)
+    }
+)
+df2
+```
+
+```text title="Out[256]"
+          A         B    C
+0  0.823270  0.256090   26
+1  1.607861  1.426469   86
+2 -0.333669 -0.416203   46
+3 -0.063467  1.139976  212
+4 -1.014637 -1.193477   26
+5  0.678758  0.096706    7
+6 -0.040865 -1.956850  184
+7 -0.357346 -0.714337  206
+```
+
+```python title="In [257]"
+df2.dtypes
+```
+
+```text title="Out[257]"
+A    float32
+B    float64
+C      uint8
+dtype: object
+```
+
+### デフォルト {/* #defaults */}
+
+デフォルトでは、プラットフォーム（32ビットか64ビットか）に*関係なく*、整数型は`int64`、浮動小数点数型は`float64`です。次の例はすべて`int64` dtypeになります。
+
+```python title="In [258]"
+pd.DataFrame([1, 2], columns=["a"]).dtypes
+```
+
+```text title="Out[258]"
+a    int64
+dtype: object
+```
+
+```python title="In [259]"
+pd.DataFrame({"a": [1, 2]}).dtypes
+```
+
+```text title="Out[259]"
+a    int64
+dtype: object
+```
+
+```python title="In [260]"
+pd.DataFrame({"a": 1}, index=list(range(2))).dtypes
+```
+
+```text title="Out[260]"
+a    int64
+dtype: object
+```
+
+NumPyは、配列を作るときに*プラットフォームに依存する*型を選ぶことに注意してください。次の例は、32ビットのプラットフォームでは`int32`に**なります**。
+
+```python title="In [261]"
+frame = pd.DataFrame(np.array([1, 2]))
+```
+
+### アップキャスト {/* #upcasting */}
+
+型は、ほかの型と組み合わせると、*アップキャスト*されることがあります。つまり、現在の型から昇格します（たとえば`int`から`float`へ）。
+
+```python title="In [262]"
+df3 = df1.reindex_like(df2).fillna(value=0.0) + df2
+df3
+```
+
+```text title="Out[262]"
+          A         B      C
+0  1.047634  0.256090   26.0
+1  3.498407  1.426469   86.0
+2 -0.150790 -0.416203   46.0
+3  0.724380  1.139976  212.0
+4 -1.203087 -1.193477   26.0
+5  1.346474  0.096706    7.0
+6 -0.052601 -1.956850  184.0
+7 -0.756419 -0.714337  206.0
+```
+
+```python title="In [263]"
+df3.dtypes
+```
+
+```text title="Out[263]"
+A    float64
+B    float64
+C    float64
+dtype: object
+```
+
+[`DataFrame.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_numpy.html)は、dtypeの*最小公分母*を返します。つまり、結果の型がそろったNumPy配列で、**すべて**の型を収められるdtypeです。これにより、*アップキャスト*が強制されることがあります。
+
+```python title="In [264]"
+df3.to_numpy().dtype
+```
+
+```text title="Out[264]"
+dtype('float64')
+```
+
+### astype {/* #astype */}
+
+[`astype()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.astype.html)メソッドを使うと、dtypeを明示的に別のものに変換できます。デフォルトでは、dtypeが変わらない場合でもコピーを返します（この動作を変えるには`copy=False`を渡します）。また、astypeの操作が無効な場合は、例外を送出します。
+
+アップキャストは、必ず**NumPy**の規則に従います。操作に2つの異なるdtypeが含まれる場合は、より*一般的*なほうが、操作の結果として使われます。
+
+```python title="In [265]"
+df3
+```
+
+```text title="Out[265]"
+          A         B      C
+0  1.047634  0.256090   26.0
+1  3.498407  1.426469   86.0
+2 -0.150790 -0.416203   46.0
+3  0.724380  1.139976  212.0
+4 -1.203087 -1.193477   26.0
+5  1.346474  0.096706    7.0
+6 -0.052601 -1.956850  184.0
+7 -0.756419 -0.714337  206.0
+```
+
+```python title="In [266]"
+df3.dtypes
+```
+
+```text title="Out[266]"
+A    float64
+B    float64
+C    float64
+dtype: object
+```
+
+```python title="In [267]"
+# conversion of dtypes
+df3.astype("float32").dtypes
+```
+
+```text title="Out[267]"
+A    float32
+B    float32
+C    float32
+dtype: object
+```
+
+[`astype()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.astype.html)を使って、列の一部を指定した型に変換します。
+
+```python title="In [268]"
+dft = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6], "c": [7, 8, 9]})
+dft[["a", "b"]] = dft[["a", "b"]].astype(np.uint8)
+dft
+```
+
+```text title="Out[268]"
+   a  b  c
+0  1  4  7
+1  2  5  8
+2  3  6  9
+```
+
+```python title="In [269]"
+dft.dtypes
+```
+
+```text title="Out[269]"
+a    uint8
+b    uint8
+c    int64
+dtype: object
+```
+
+[`astype()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.astype.html)に辞書を渡して、特定の列を特定のdtypeに変換します。
+
+```python title="In [270]"
+dft1 = pd.DataFrame({"a": [1, 0, 1], "b": [4, 5, 6], "c": [7, 8, 9]})
+dft1 = dft1.astype({"a": np.bool_, "c": np.float64})
+dft1
+```
+
+```text title="Out[270]"
+       a  b    c
+0   True  4  7.0
+1  False  5  8.0
+2   True  6  9.0
+```
+
+```python title="In [271]"
+dft1.dtypes
+```
+
+```text title="Out[271]"
+a       bool
+b      int64
+c    float64
+dtype: object
+```
+
+:::note
+
+[`astype()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.astype.html)と[`loc`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.loc.html)を使って、列の一部を指定した型に変換しようとすると、アップキャストが行われます。
+
+[`loc`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.loc.html)は、代入するものを現在のdtypeに合わせようとしますが、`[]`は、右辺のdtypeを使って上書きします。そのため、次のコードは意図しない結果になります。
+
+```python title="In [272]"
+dft = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6], "c": [7, 8, 9]})
+dft.loc[:, ["a", "b"]].astype(np.uint8).dtypes
+```
+
+```text title="Out[272]"
+a    uint8
+b    uint8
+dtype: object
+```
+
+```python title="In [273]"
+dft.loc[:, ["a", "b"]] = dft.loc[:, ["a", "b"]].astype(np.uint8)
+dft.dtypes
+```
+
+```text title="Out[273]"
+a    int64
+b    int64
+c    int64
+dtype: object
+```
+
+:::
+
+### objectの変換 {/* #object-conversion */}
+
+pandasには、`object` dtypeからほかの型への変換を強制するための、さまざまな関数があります。データがすでに正しい型でありながら、`object`配列に保存されている場合は、[`DataFrame.infer_objects()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.infer_objects.html)メソッドと[`Series.infer_objects()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.infer_objects.html)メソッドを使って、正しい型に緩やかに変換できます。
+
+```python title="In [274]"
+import datetime
+df = pd.DataFrame(
+    [
+        [1, 2],
+        ["a", "b"],
+        [datetime.datetime(2016, 3, 2), datetime.datetime(2016, 3, 2)],
+    ]
+)
+df = df.T
+df
+```
+
+```text title="Out[274]"
+   0  1                    2
+0  1  a  2016-03-02 00:00:00
+1  2  b  2016-03-02 00:00:00
+```
+
+```python title="In [275]"
+df.dtypes
+```
+
+```text title="Out[275]"
+0    object
+1    object
+2    object
+dtype: object
+```
+
+データを転置したため、最初の推測ではすべての列がobjectとして保存されましたが、`infer_objects`がそれを修正します。
+
+```python title="In [276]"
+df.infer_objects().dtypes
+```
+
+```text title="Out[276]"
+0             int64
+1               str
+2    datetime64[us]
+dtype: object
+```
+
+次の関数は、1次元のobject配列やスカラーに使え、オブジェクトを指定した型に強制的に変換します。
+
+- [`to_numeric()`](https://pandas.pydata.org/docs/reference/api/pandas.to_numeric.html)（数値のdtypeへの変換）
+
+  ```python title="In [277]"
+  m = ["1.1", 2, 3]
+  pd.to_numeric(m)
+  ```
+
+  ```text title="Out[277]"
+  array([1.1, 2. , 3. ])
+  ```
+
+- [`to_datetime()`](https://pandas.pydata.org/docs/reference/api/pandas.to_datetime.html)（日時オブジェクトへの変換）
+
+  ```python title="In [278]"
+  import datetime
+  m = ["2016-07-09", datetime.datetime(2016, 3, 2)]
+  pd.to_datetime(m)
+  ```
+
+  ```text title="Out[278]"
+  DatetimeIndex(['2016-07-09', '2016-03-02'], dtype='datetime64[us]', freq=None)
+  ```
+
+- [`to_timedelta()`](https://pandas.pydata.org/docs/reference/api/pandas.to_timedelta.html)（時間差オブジェクトへの変換）
+
+  ```python title="In [279]"
+  m = ["5us", pd.Timedelta("1day")]
+  pd.to_timedelta(m)
+  ```
+
+  ```text title="Out[279]"
+  TimedeltaIndex(['0 days 00:00:00.000005', '1 days 00:00:00.000000'],
+                 dtype='timedelta64[us]', freq=None)
+  ```
+
+変換を強制するには、`errors`引数を渡します。これは、目的のdtypeやオブジェクトに変換できない要素をpandasがどう扱うかを指定します。デフォルトは`errors='raise'`で、変換の途中で見つかったエラーがすべて送出されます。しかし、`errors='coerce'`の場合、エラーは無視され、pandasは問題のある要素を（日時と時間差の場合は）`pd.NaT`、（数値の場合は）`np.nan`に変換します。これは、読み込むデータのほとんどが目的のdtype（数値や日時など）でありながら、ときどき合わない要素が混ざっていて、それを欠損値として表したい場合に役立ちます。
+
+```python title="In [280]"
+import datetime
+m = ["apple", datetime.datetime(2016, 3, 2)]
+pd.to_datetime(m, errors="coerce")
+```
+
+```text title="Out[280]"
+DatetimeIndex(['NaT', '2016-03-02'], dtype='datetime64[us]', freq=None)
+```
+
+```python title="In [281]"
+m = ["apple", 2, 3]
+pd.to_numeric(m, errors="coerce")
+```
+
+```text title="Out[281]"
+array([nan,  2.,  3.])
+```
+
+```python title="In [282]"
+m = ["apple", pd.Timedelta("1day")]
+pd.to_timedelta(m, errors="coerce")
+```
+
+```text title="Out[282]"
+TimedeltaIndex([NaT, '1 days'], dtype='timedelta64[us]', freq=None)
+```
+
+オブジェクトの変換のほかに、[`to_numeric()`](https://pandas.pydata.org/docs/reference/api/pandas.to_numeric.html)には`downcast`引数があります。これを使うと、新しく（またはもとから）数値になっているデータを、より小さいdtypeにダウンキャストでき、メモリを節約できます。
+
+```python title="In [283]"
+m = ["1", 2, 3]
+pd.to_numeric(m, downcast="integer")  # smallest signed int dtype
+```
+
+```text title="Out[283]"
+array([1, 2, 3], dtype=int8)
+```
+
+```python title="In [284]"
+pd.to_numeric(m, downcast="signed")  # same as 'integer'
+```
+
+```text title="Out[284]"
+array([1, 2, 3], dtype=int8)
+```
+
+```python title="In [285]"
+pd.to_numeric(m, downcast="unsigned")  # smallest unsigned int dtype
+```
+
+```text title="Out[285]"
+array([1, 2, 3], dtype=uint8)
+```
+
+```python title="In [286]"
+pd.to_numeric(m, downcast="float")  # smallest float dtype
+```
+
+```text title="Out[286]"
+array([1., 2., 3.], dtype=float32)
+```
+
+これらのメソッドは、1次元の配列、リスト、スカラーだけに適用できるので、DataFrameのような多次元のオブジェクトに直接使うことはできません。しかし、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)を使うと、関数を各列に効率的に「適用」できます。
+
+```python title="In [287]"
+import datetime
+df = pd.DataFrame([["2016-07-09", datetime.datetime(2016, 3, 2)]] * 2, dtype="O")
+df
+```
+
+```text title="Out[287]"
+            0                    1
+0  2016-07-09  2016-03-02 00:00:00
+1  2016-07-09  2016-03-02 00:00:00
+```
+
+```python title="In [288]"
+df.apply(pd.to_datetime)
+```
+
+```text title="Out[288]"
+           0          1
+0 2016-07-09 2016-03-02
+1 2016-07-09 2016-03-02
+```
+
+```python title="In [289]"
+df = pd.DataFrame([["1.1", 2, 3]] * 2, dtype="O")
+df
+```
+
+```text title="Out[289]"
+     0  1  2
+0  1.1  2  3
+1  1.1  2  3
+```
+
+```python title="In [290]"
+df.apply(pd.to_numeric)
+```
+
+```text title="Out[290]"
+     0  1  2
+0  1.1  2  3
+1  1.1  2  3
+```
+
+```python title="In [291]"
+df = pd.DataFrame([["5us", pd.Timedelta("1day")]] * 2, dtype="O")
+df
+```
+
+```text title="Out[291]"
+     0                1
+0  5us  1 days 00:00:00
+1  5us  1 days 00:00:00
+```
+
+```python title="In [292]"
+df.apply(pd.to_timedelta)
+```
+
+```text title="Out[292]"
+                       0      1
+0 0 days 00:00:00.000005 1 days
+1 0 days 00:00:00.000005 1 days
+```
+
+### 注意点 {/* #gotchas */}
+
+`integer`型のデータに選択の操作を行うと、データが簡単に`floating`へアップキャストされることがあります。`nan`が生じない場合は、入力データのdtypeが保たれます。[整数のNAへの対応](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-intna)も参照してください。
+
+```python title="In [293]"
+dfi = df3.astype("int32")
+dfi["E"] = 1
+dfi
+```
+
+```text title="Out[293]"
+   A  B    C  E
+0  1  0   26  1
+1  3  1   86  1
+2  0  0   46  1
+3  0  1  212  1
+4 -1 -1   26  1
+5  1  0    7  1
+6  0 -1  184  1
+7  0  0  206  1
+```
+
+```python title="In [294]"
+dfi.dtypes
+```
+
+```text title="Out[294]"
+A    int32
+B    int32
+C    int32
+E    int64
+dtype: object
+```
+
+```python title="In [295]"
+casted = dfi[dfi > 0]
+casted
+```
+
+```text title="Out[295]"
+     A    B    C  E
+0  1.0  NaN   26  1
+1  3.0  1.0   86  1
+2  NaN  NaN   46  1
+3  NaN  1.0  212  1
+4  NaN  NaN   26  1
+5  1.0  NaN    7  1
+6  NaN  NaN  184  1
+7  NaN  NaN  206  1
+```
+
+```python title="In [296]"
+casted.dtypes
+```
+
+```text title="Out[296]"
+A    float64
+B    float64
+C      int32
+E      int64
+dtype: object
+```
+
+一方、浮動小数点数のdtypeは変わりません。
+
+```python title="In [297]"
+dfa = df3.copy()
+dfa["A"] = dfa["A"].astype("float32")
+dfa.dtypes
+```
+
+```text title="Out[297]"
+A    float32
+B    float64
+C    float64
+dtype: object
+```
+
+```python title="In [298]"
+casted = dfa[df2 > 0]
+casted
+```
+
+```text title="Out[298]"
+          A         B      C
+0  1.047634  0.256090   26.0
+1  3.498407  1.426469   86.0
+2       NaN       NaN   46.0
+3       NaN  1.139976  212.0
+4       NaN       NaN   26.0
+5  1.346474  0.096706    7.0
+6       NaN       NaN  184.0
+7       NaN       NaN  206.0
+```
+
+```python title="In [299]"
+casted.dtypes
+```
+
+```text title="Out[299]"
+A    float32
+B    float64
+C    float64
+dtype: object
+```
+
+## `dtype`に基づく列の選択 {/* #selecting-columns-based-on-dtype */}
+
+[`select_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.select_dtypes.html)メソッドは、`dtype`に基づいて列の部分集合を取り出します。
+
+まず、さまざまなdtypeを持つ[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)を作りましょう。
+
+```python title="In [300]"
+df = pd.DataFrame(
+    {
+        "string": list("abc"),
+        "int64": list(range(1, 4)),
+        "uint8": np.arange(3, 6).astype("u1"),
+        "float64": np.arange(4.0, 7.0),
+        "bool1": [True, False, True],
+        "bool2": [False, True, False],
+        "dates": pd.date_range("now", periods=3),
+        "category": pd.Series(list("ABC")).astype("category"),
+    }
+)
+df["tdeltas"] = df.dates.diff()
+df["uint64"] = np.arange(3, 6).astype("u8")
+df["other_dates"] = pd.date_range("20130101", periods=3)
+df["tz_aware_dates"] = pd.date_range("20130101", periods=3, tz="US/Eastern")
+df
+```
+
+```text title="Out[300]"
+  string  int64  uint8  ...  uint64 other_dates            tz_aware_dates
+0      a      1      3  ...       3  2013-01-01 2013-01-01 00:00:00-05:00
+1      b      2      4  ...       4  2013-01-02 2013-01-02 00:00:00-05:00
+2      c      3      5  ...       5  2013-01-03 2013-01-03 00:00:00-05:00
+
+[3 rows x 12 columns]
+```
+
+dtypeは次のとおりです。
+
+```python title="In [301]"
+df.dtypes
+```
+
+```text title="Out[301]"
+string                                   str
+int64                                  int64
+uint8                                  uint8
+float64                              float64
+bool1                                   bool
+bool2                                   bool
+dates                         datetime64[us]
+category                            category
+tdeltas                      timedelta64[us]
+uint64                                uint64
+other_dates                   datetime64[us]
+tz_aware_dates    datetime64[us, US/Eastern]
+dtype: object
+```
+
+[`select_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.select_dtypes.html)には`include`と`exclude`の2つの引数があり、「これらのdtypeを*持つ*列がほしい」（`include`）、「これらのdtypeを*持たない*列がほしい」（`exclude`）と指定できます。
+
+たとえば、`bool`の列を選択するには、次のようにします。
+
+```python title="In [302]"
+df.select_dtypes(include=[bool])
+```
+
+```text title="Out[302]"
+   bool1  bool2
+0   True  False
+1  False   True
+2   True  False
+```
+
+[NumPyのdtypeの階層](https://numpy.org/doc/stable/reference/arrays.scalars.html)にあるdtypeの名前を渡すこともできます。
+
+```python title="In [303]"
+df.select_dtypes(include=["bool"])
+```
+
+```text title="Out[303]"
+   bool1  bool2
+0   True  False
+1  False   True
+2   True  False
+```
+
+[`select_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.select_dtypes.html)は、総称的なdtypeでも使えます。
+
+たとえば、符号なし整数を除外して、すべての数値とブール値の列を選択するには、次のようにします。
+
+```python title="In [304]"
+df.select_dtypes(include=["number", "bool"], exclude=["unsignedinteger"])
+```
+
+```text title="Out[304]"
+   int64  float64  bool1  bool2 tdeltas
+0      1      4.0   True  False     NaT
+1      2      5.0  False   True  1 days
+2      3      6.0   True  False  1 days
+```
+
+文字列の列を選択するには、`str`を含めます。
+
+```python title="In [305]"
+df.select_dtypes(include=[str])
+```
+
+```text title="Out[305]"
+  string
+0      a
+1      b
+2      c
+```
+
+:::note
+
+これはpandas 3.0での変更です。以前は、文字列は`object` dtypeの列に保存されていたので、`include=[object]`で選択されました。両方のバージョンで動くコードの書き方について詳しくは、[移行ガイド](https://pandas.pydata.org/docs/user_guide/migration.html#string-migration-select-dtypes)を参照してください。
+
+:::
+
+`numpy.number`のような総称的な`dtype`の子のdtypeをすべて見るには、子のdtypeの木を返す関数を定義します。
+
+```python title="In [306]"
+def subdtypes(dtype):
+    subs = dtype.__subclasses__()
+    if not subs:
+        return dtype
+    return [dtype, [subdtypes(dt) for dt in subs]]
+```
+
+NumPyのdtypeは、すべて`numpy.generic`のサブクラスです。
+
+```python title="In [307]"
+subdtypes(np.generic)
+```
+
+```text title="Out[307]"
+[<class 'numpy.generic'>, [[<class 'numpy.number'>, [[<class 'numpy.integer'>, [[<class 'numpy.signedinteger'>, [<class 'numpy.int8'>, <class 'numpy.int16'>, <class 'numpy.intc'>, <class 'numpy.int32'>, <class 'numpy.int64'>, <class 'numpy.timedelta64'>]], [<class 'numpy.unsignedinteger'>, [<class 'numpy.uint8'>, <class 'numpy.uint16'>, <class 'numpy.uintc'>, <class 'numpy.uint32'>, <class 'numpy.uint64'>]]]], [<class 'numpy.inexact'>, [[<class 'numpy.floating'>, [<class 'numpy.float16'>, <class 'numpy.float32'>, <class 'numpy.float64'>, <class 'numpy.longdouble'>]], [<class 'numpy.complexfloating'>, [<class 'numpy.complex64'>, <class 'numpy.complex128'>, <class 'numpy.clongdouble'>]]]]]], [<class 'numpy.flexible'>, [[<class 'numpy.character'>, [<class 'numpy.bytes_'>, <class 'numpy.str_'>]], [<class 'numpy.void'>, [<class 'numpy.record'>]]]], <class 'numpy.bool'>, <class 'numpy.datetime64'>, <class 'numpy.object_'>]]
+```
+
+:::note
+
+pandasは、`category`型と`datetime64[ns, tz]`型も定義しています。これらは通常のNumPyの階層に組み込まれていないので、上の関数では表示されません。
+
+:::

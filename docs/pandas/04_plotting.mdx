@@ -1,0 +1,211 @@
+---
+title: "pandasでグラフを作る"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/04_plotting.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/getting_started/intro_tutorials/04_plotting.html" />
+
+![DataFrameの.plot.*メソッドで、さまざまなグラフを作れる](./img/04_plot_overview.svg)
+
+```python title="In [1]"
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+<details>
+<summary>このチュートリアルで使うデータ：大気質のデータ</summary>
+
+NO<sub>2</sub>についての大気質データを使います。[OpenAQ](https://openaq.org)が公開しているもので、[py-openaq](http://dhhagan.github.io/py-openaq/index.html)パッケージを使って取得しました。`air_quality_no2.csv`データセットには、パリ、アントワープ、ロンドンの測定局*FR04014*、*BETR801*、*London Westminster*のNO<sub>2</sub>の値が入っています。
+
+[元データ](https://github.com/pandas-dev/pandas/tree/main/doc/data/air_quality_no2.csv)
+
+</details>
+
+```python title="In [2]"
+air_quality = pd.read_csv("data/air_quality_no2.csv", index_col=0, parse_dates=True)
+air_quality.head()
+```
+
+```text title="Out[2]"
+                     station_antwerp  station_paris  station_london
+datetime
+2019-05-07 02:00:00              NaN            NaN            23.0
+2019-05-07 03:00:00             50.5           25.0            19.0
+2019-05-07 04:00:00             45.0           27.7            19.0
+2019-05-07 05:00:00              NaN           50.4            16.0
+2019-05-07 06:00:00              NaN           61.9             NaN
+```
+
+:::note
+
+`read_csv`関数に渡した`index_col=0`は、最初の（0番目の）列を`DataFrame`のインデックスにします。`parse_dates=True`は、その列の日付を[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)オブジェクトに変換します。
+
+:::
+
+> データをすばやく目で確かめたい。
+
+```python title="In [3]"
+air_quality.plot()
+```
+
+```text title="Out[3]"
+<Axes: xlabel='datetime'>
+```
+
+![How do I create plots in pandas?：図1](./img/04_plotting-01.png)
+
+```python title="In [4]"
+plt.show()
+```
+
+`DataFrame`では、pandasはデフォルトで、数値データの列ごとに1本の折れ線を描きます。
+
+> 表の列のうち、パリのデータだけをグラフにしたい。
+
+```python title="In [5]"
+air_quality["station_paris"].plot()
+```
+
+```text title="Out[5]"
+<Axes: xlabel='datetime'>
+```
+
+![How do I create plots in pandas?：図2](./img/04_plotting-02.png)
+
+```python title="In [6]"
+plt.show()
+```
+
+特定の列をグラフにするには、[データの選択のチュートリアル](./03_subset_data.mdx)の選択方法と、[`plot()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.plot.html)メソッドを組み合わせます。このように、[`plot()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.plot.html)メソッドは`Series`と`DataFrame`のどちらでも使えます。
+
+> ロンドンとパリで測定されたNO<sub>2</sub>の値を、グラフで比べたい。
+
+```python title="In [7]"
+air_quality.plot.scatter(x="station_london", y="station_paris", alpha=0.5)
+```
+
+```text title="Out[7]"
+<Axes: xlabel='station_london', ylabel='station_paris'>
+```
+
+![How do I create plots in pandas?：図3](./img/04_plotting-03.png)
+
+```python title="In [8]"
+plt.show()
+```
+
+`plot`関数を使うと、デフォルトの`line`（折れ線）のほかにも、さまざまな種類のグラフでデータを描けます。標準的なPythonのコードで、使えるグラフのメソッドの一覧を見てみましょう。
+
+```python title="In [9]"
+[
+    method_name
+    for method_name in dir(air_quality.plot)
+    if not method_name.startswith("_")
+]
+```
+
+```text title="Out[9]"
+['area', 'bar', 'barh', 'box', 'density', 'hexbin', 'hist', 'kde', 'line', 'pie', 'scatter']
+```
+
+:::note
+
+IPythonやJupyter Notebookなど、多くの開発環境では、TABキーで使えるメソッドの一覧を表示できます。たとえば、`air_quality.plot.`に続けてTABを押します。
+
+:::
+
+その1つが[`DataFrame.plot.box()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.plot.box.html)で、[箱ひげ図](https://ja.wikipedia.org/wiki/箱ひげ図)を描きます。`box`メソッドは、大気質の例のデータに適用できます。
+
+```python title="In [10]"
+air_quality.plot.box()
+```
+
+```text title="Out[10]"
+<Axes: >
+```
+
+![How do I create plots in pandas?：図4](./img/04_plotting-04.png)
+
+```python title="In [11]"
+plt.show()
+```
+
+:::info[ユーザーガイド]
+
+デフォルトの折れ線グラフ以外のグラフについては、[対応しているグラフの種類](https://pandas.pydata.org/docs/user_guide/visualization.html#visualization-other)の節を参照してください。
+
+:::
+
+> 列ごとに別々のサブプロットに描きたい。
+
+```python title="In [12]"
+axs = air_quality.plot.area(figsize=(12, 4), subplots=True)
+```
+
+![How do I create plots in pandas?：図5](./img/04_plotting-05.png)
+
+```python title="In [13]"
+plt.show()
+```
+
+`plot`関数の`subplots`引数を使うと、データの列ごとに別々のサブプロットを作れます。pandasの各グラフ関数で使える組み込みのオプションは、一度見ておく価値があります。
+
+:::info[ユーザーガイド]
+
+そのほかの書式のオプションは、[グラフの書式](https://pandas.pydata.org/docs/user_guide/visualization.html#visualization-formatting)の節で説明しています。
+
+:::
+
+> できたグラフをさらに調整、拡張したり、保存したりしたい。
+
+```python title="In [14]"
+fig, axs = plt.subplots(figsize=(12, 4))
+air_quality.plot.area(ax=axs)
+```
+
+```text title="Out[14]"
+<Axes: xlabel='datetime'>
+```
+
+```python title="In [15]"
+axs.set_ylabel("NO$_2$ concentration")
+```
+
+```text title="Out[15]"
+Text(0, 0.5, 'NO$_2$ concentration')
+```
+
+```python title="In [16]"
+fig.savefig("no2_concentrations.png")
+```
+
+![How do I create plots in pandas?：図6](./img/04_plotting-06.png)
+
+```python title="In [17]"
+plt.show()
+```
+
+pandasが作るグラフのオブジェクトは、どれも[Matplotlib](https://matplotlib.org/)のオブジェクトです。Matplotlibにはグラフを調整するオプションがたくさんあります。pandasとMatplotlibのつながりを明示すると、Matplotlibのすべての機能をグラフに使えます。前の例では、この方法を使っています。
+
+```python
+fig, axs = plt.subplots(figsize=(12, 4))        # Create an empty Matplotlib Figure and Axes
+air_quality.plot.area(ax=axs)                   # Use pandas to put the area plot on the prepared Figure/Axes
+axs.set_ylabel("NO$_2$ concentration")          # Do any Matplotlib customization you like
+fig.savefig("no2_concentrations.png")           # Save the Figure/Axes using the existing Matplotlib method.
+plt.show()                                      # Display the plot
+```
+
+:::tip[覚えておくこと]
+
+- `.plot.*`メソッドは、SeriesとDataFrameのどちらにも使える
+- デフォルトでは、各列が別々の要素（折れ線、箱ひげ図など）として描かれる
+- pandasで作ったグラフは、どれもMatplotlibのオブジェクトである
+
+:::
+
+:::info[ユーザーガイド]
+
+pandasでのグラフ作成の全体像は、[可視化のページ](https://pandas.pydata.org/docs/user_guide/visualization.html#visualization)にあります。
+
+:::

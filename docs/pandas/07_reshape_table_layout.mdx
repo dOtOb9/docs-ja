@@ -1,0 +1,368 @@
+---
+title: "表の形を変える"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/07_reshape_table_layout.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/getting_started/intro_tutorials/07_reshape_table_layout.html" />
+
+```python title="In [1]"
+import pandas as pd
+```
+
+<details>
+<summary>このチュートリアルで使うデータ：タイタニック号のデータ</summary>
+
+CSVとして保存されたタイタニック号のデータセットを使います。データは次の列からなります。
+
+- PassengerId：乗客のID
+- Survived：乗客が生存したかどうか。`0`はいいえ、`1`ははい
+- Pclass：3つのチケットの等級（`1`等、`2`等、`3`等）のどれか
+- Name：乗客の名前
+- Sex：乗客の性別
+- Age：乗客の年齢
+- SibSp：同乗している兄弟姉妹または配偶者の数
+- Parch：同乗している親または子の数
+- Ticket：乗客のチケット番号
+- Fare：運賃
+- Cabin：乗客の客室番号
+- Embarked：乗船した港
+
+[元データ](https://github.com/pandas-dev/pandas/raw/main/doc/data/titanic.csv)
+
+</details>
+
+```python title="In [2]"
+titanic = pd.read_csv("data/titanic.csv")
+titanic.head()
+```
+
+```text title="Out[2]"
+   PassengerId  Survived  Pclass  ...     Fare Cabin Embarked
+0            1         0       3  ...   7.2500   NaN        S
+1            2         1       1  ...  71.2833   C85        C
+2            3         1       3  ...   7.9250   NaN        S
+3            4         1       1  ...  53.1000  C123        S
+4            5         0       3  ...   8.0500   NaN        S
+
+[5 rows x 12 columns]
+```
+
+<details>
+<summary>このチュートリアルで使うデータ：大気質のデータ</summary>
+
+NO<sub>2</sub>と、2.5マイクロメートル未満の粒子状物質についての大気質データを使います。[OpenAQ](https://openaq.org)が公開しているもので、[py-openaq](http://dhhagan.github.io/py-openaq/index.html)パッケージを使って取得しました。`air_quality_long.csv`データセットには、パリ、アントワープ、ロンドンの測定局*FR04014*、*BETR801*、*London Westminster*のNO<sub>2</sub>とPM<sub>2.5</sub>の値が入っています。
+
+大気質データセットには次の列があります。
+
+- city：センサーがある都市。Paris、Antwerp、Londonのどれか
+- country：センサーがある国。FR、BE、GBのどれか
+- location：センサーのID。*FR04014*、*BETR801*、*London Westminster*のどれか
+- parameter：センサーが測定する項目。NO<sub>2</sub>または粒子状物質
+- value：測定値
+- unit：測定項目の単位。ここでは「µg/m³」
+
+`DataFrame`のインデックスは`datetime`、つまり測定の日時です。
+
+:::note
+
+大気質データは、いわゆる*縦長形式*（long format）で表されています。観測ごとに別々の行、変数ごとに別々の列になっています。縦長形式は、[整然データ（tidy data）](https://www.jstatsoft.org/article/view/v059i10)としても知られています。
+
+:::
+
+[元データ](https://github.com/pandas-dev/pandas/tree/main/doc/data/air_quality_long.csv)
+
+</details>
+
+```python title="In [3]"
+air_quality = pd.read_csv(
+    "data/air_quality_long.csv", index_col="date.utc", parse_dates=True
+)
+air_quality.head()
+```
+
+```text title="Out[3]"
+                                city country location parameter  value   unit
+date.utc
+2019-06-18 06:00:00+00:00  Antwerpen      BE  BETR801      pm25   18.0  µg/m³
+2019-06-17 08:00:00+00:00  Antwerpen      BE  BETR801      pm25    6.5  µg/m³
+2019-06-17 07:00:00+00:00  Antwerpen      BE  BETR801      pm25   18.5  µg/m³
+2019-06-17 06:00:00+00:00  Antwerpen      BE  BETR801      pm25   16.0  µg/m³
+2019-06-17 05:00:00+00:00  Antwerpen      BE  BETR801      pm25    7.5  µg/m³
+```
+
+## 表の行を並べ替える {/* #sort-table-rows */}
+
+> タイタニック号のデータを、乗客の年齢の順に並べ替えたい。
+
+```python title="In [4]"
+titanic.sort_values(by="Age").head()
+```
+
+```text title="Out[4]"
+     PassengerId  Survived  Pclass  ...     Fare Cabin Embarked
+803          804         1       3  ...   8.5167   NaN        C
+755          756         1       2  ...  14.5000   NaN        S
+644          645         1       3  ...  19.2583   NaN        C
+469          470         1       3  ...  19.2583   NaN        C
+78            79         1       2  ...  29.0000   NaN        S
+
+[5 rows x 12 columns]
+```
+
+> タイタニック号のデータを、客室等級と年齢の降順に並べ替えたい。
+
+```python title="In [5]"
+titanic.sort_values(by=['Pclass', 'Age'], ascending=False).head()
+```
+
+```text title="Out[5]"
+     PassengerId  Survived  Pclass  ...    Fare Cabin Embarked
+851          852         0       3  ...  7.7750   NaN        S
+116          117         0       3  ...  7.7500   NaN        Q
+280          281         0       3  ...  7.7500   NaN        Q
+483          484         1       3  ...  9.5875   NaN        S
+326          327         0       3  ...  6.2375   NaN        S
+
+[5 rows x 12 columns]
+```
+
+[`DataFrame.sort_values()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.sort_values.html)を使うと、指定した列をもとに表の行が並べ替えられます。インデックスも行の順序に従います。
+
+:::info[ユーザーガイド]
+
+表の並べ替えについて詳しくは、[データの並べ替え](https://pandas.pydata.org/docs/user_guide/basics.html#basics-sorting)の節を参照してください。
+
+:::
+
+## 縦長形式から横長形式へ {/* #long-to-wide-table-format */}
+
+大気質データセットの小さな一部を使いましょう。NO<sub>2</sub>のデータだけに絞り、各測定局の最初の2つの測定値（各グループの先頭）だけを使います。このデータを`no2_subset`と呼びます。
+
+```python title="In [6]"
+# filter for no2 data only
+no2 = air_quality[air_quality["parameter"] == "no2"]
+```
+
+```python title="In [7]"
+# use 2 measurements (head) for each location (groupby)
+no2_subset = no2.sort_index().groupby(["location"]).head(2)
+no2_subset
+```
+
+```text title="Out[7]"
+                                city country  ...  value   unit
+date.utc                                      ...
+2019-04-09 01:00:00+00:00  Antwerpen      BE  ...   22.5  µg/m³
+2019-04-09 01:00:00+00:00      Paris      FR  ...   24.4  µg/m³
+2019-04-09 02:00:00+00:00     London      GB  ...   67.0  µg/m³
+2019-04-09 02:00:00+00:00  Antwerpen      BE  ...   53.5  µg/m³
+2019-04-09 02:00:00+00:00      Paris      FR  ...   27.4  µg/m³
+2019-04-09 03:00:00+00:00     London      GB  ...   67.0  µg/m³
+
+[6 rows x 6 columns]
+```
+
+![縦長の表を、列の値ごとに横に並べた表に変える](./img/07_pivot.svg)
+
+> 3つの測定局の値を、別々の列として横に並べたい。
+
+```python title="In [8]"
+no2_subset.pivot(columns="location", values="value")
+```
+
+```text title="Out[8]"
+location                   BETR801  FR04014  London Westminster
+date.utc
+2019-04-09 01:00:00+00:00     22.5     24.4                 NaN
+2019-04-09 02:00:00+00:00     53.5     27.4                67.0
+2019-04-09 03:00:00+00:00      NaN      NaN                67.0
+```
+
+[`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.pivot.html)関数は、データの形を変えるだけです。インデックスと列の組み合わせごとに、値が1つだけ必要です。
+
+pandasは標準で複数の列をグラフにできるので（[グラフ作成のチュートリアル](./04_plotting.mdx)を参照）、*縦長*から*横長*の表に変換すると、異なる時系列を同時に描けます。
+
+```python title="In [9]"
+no2.head()
+```
+
+```text title="Out[9]"
+                            city country location parameter  value   unit
+date.utc
+2019-06-21 00:00:00+00:00  Paris      FR  FR04014       no2   20.0  µg/m³
+2019-06-20 23:00:00+00:00  Paris      FR  FR04014       no2   21.8  µg/m³
+2019-06-20 22:00:00+00:00  Paris      FR  FR04014       no2   26.5  µg/m³
+2019-06-20 21:00:00+00:00  Paris      FR  FR04014       no2   24.9  µg/m³
+2019-06-20 20:00:00+00:00  Paris      FR  FR04014       no2   21.4  µg/m³
+```
+
+```python title="In [10]"
+no2.pivot(columns="location", values="value").plot()
+```
+
+```text title="Out[10]"
+<Axes: xlabel='date.utc'>
+```
+
+![How to reshape the layout of tables：図1](./img/07_reshape_table_layout-01.png)
+
+:::note
+
+`index`引数を指定しないと、既存のインデックス（行ラベル）が使われます。
+
+:::
+
+:::info[ユーザーガイド]
+
+[`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot.html)について詳しくは、[DataFrameオブジェクトのピボット](https://pandas.pydata.org/docs/user_guide/reshaping.html#reshaping-reshaping)の節を参照してください。
+
+:::
+
+## ピボットテーブル {/* #pivot-table */}
+
+![複数の値を集約しながら表の形を変える](./img/07_pivot_table.svg)
+
+> 各測定局のNO<sub>2</sub>とPM<sub>2.5</sub>の平均濃度を、表の形で見たい。
+
+```python title="In [11]"
+air_quality.pivot_table(
+    values="value", index="location", columns="parameter", aggfunc="mean"
+)
+```
+
+```text title="Out[11]"
+parameter                 no2       pm25
+location
+BETR801             26.950920  23.169492
+FR04014             29.374284        NaN
+London Westminster  29.740050  13.443568
+```
+
+[`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot.html)では、データの並べ方が変わるだけです。複数の値を集約する必要がある場合（ここでは異なる時刻の値）は、[`pivot_table()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot_table.html)を使い、値をまとめる集約関数（平均など）を渡します。
+
+ピボットテーブルは、表計算ソフトでよく知られた考え方です。変数ごとの行や列の小計が必要な場合は、`margins`引数を`True`に設定します。
+
+```python title="In [12]"
+air_quality.pivot_table(
+    values="value",
+    index="location",
+    columns="parameter",
+    aggfunc="mean",
+    margins=True,
+)
+```
+
+```text title="Out[12]"
+parameter                 no2       pm25        All
+location
+BETR801             26.950920  23.169492  24.982353
+FR04014             29.374284        NaN  29.374284
+London Westminster  29.740050  13.443568  21.491708
+All                 29.430316  14.386849  24.222743
+```
+
+:::info[ユーザーガイド]
+
+[`pivot_table()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot_table.html)について詳しくは、[ピボットテーブル](https://pandas.pydata.org/docs/user_guide/reshaping.html#reshaping-pivot)の節を参照してください。
+
+:::
+
+:::note
+
+[`pivot_table()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot_table.html)は、実は[`groupby()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html)と直接つながっています。`parameter`と`location`の両方でグループ化すると、同じ結果が得られます。
+
+```python
+air_quality.groupby(["parameter", "location"])[["value"]].mean()
+```
+
+:::
+
+## 横長形式から縦長形式へ {/* #wide-to-long-format */}
+
+前の節で作った横長形式の表から始め、[`reset_index()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.reset_index.html)で`DataFrame`に新しいインデックスを追加します。
+
+```python title="In [13]"
+no2_pivoted = no2.pivot(columns="location", values="value").reset_index()
+no2_pivoted.head()
+```
+
+```text title="Out[13]"
+location                  date.utc  BETR801  FR04014  London Westminster
+0        2019-04-09 01:00:00+00:00     22.5     24.4                 NaN
+1        2019-04-09 02:00:00+00:00     53.5     27.4                67.0
+2        2019-04-09 03:00:00+00:00     54.5     34.2                67.0
+3        2019-04-09 04:00:00+00:00     34.5     48.5                41.0
+4        2019-04-09 05:00:00+00:00     46.5     59.5                41.0
+```
+
+![横に並んだ列を、1つの値の列にまとめる](./img/07_melt.svg)
+
+> 大気質のNO<sub>2</sub>の測定値を、すべて1つの列に集めたい（縦長形式）。
+
+```python title="In [14]"
+no_2 = no2_pivoted.melt(id_vars="date.utc")
+no_2.head()
+```
+
+```text title="Out[14]"
+                   date.utc location  value
+0 2019-04-09 01:00:00+00:00  BETR801   22.5
+1 2019-04-09 02:00:00+00:00  BETR801   53.5
+2 2019-04-09 03:00:00+00:00  BETR801   54.5
+3 2019-04-09 04:00:00+00:00  BETR801   34.5
+4 2019-04-09 05:00:00+00:00  BETR801   46.5
+```
+
+`DataFrame`の[`pandas.melt()`](https://pandas.pydata.org/docs/reference/api/pandas.melt.html)メソッドは、データ表を横長形式から縦長形式に変換します。列の見出しは、新しく作られる列の中の変数名になります。
+
+これは、[`pandas.melt()`](https://pandas.pydata.org/docs/reference/api/pandas.melt.html)を使う短い書き方です。このメソッドは、`id_vars`に指定*していない*すべての列を、列見出しの名前の列と、値そのものの列の2つに*まとめます*（melt）。値の列の名前は、デフォルトで`value`になります。
+
+[`pandas.melt()`](https://pandas.pydata.org/docs/reference/api/pandas.melt.html)に渡す引数は、もっと詳しく指定できます。
+
+```python title="In [15]"
+no_2 = no2_pivoted.melt(
+    id_vars="date.utc",
+    value_vars=["BETR801", "FR04014", "London Westminster"],
+    value_name="NO_2",
+    var_name="id_location",
+)
+no_2.head()
+```
+
+```text title="Out[15]"
+                   date.utc id_location  NO_2
+0 2019-04-09 01:00:00+00:00     BETR801  22.5
+1 2019-04-09 02:00:00+00:00     BETR801  53.5
+2 2019-04-09 03:00:00+00:00     BETR801  54.5
+3 2019-04-09 04:00:00+00:00     BETR801  34.5
+4 2019-04-09 05:00:00+00:00     BETR801  46.5
+```
+
+追加した引数の働きは次のとおりです。
+
+- `value_vars`は、どの列をまとめるかを指定する
+- `value_name`は、値の列の名前を、デフォルトの`value`の代わりに指定する
+- `var_name`は、列見出しの名前を集めた列の名前を指定する。指定しないと、インデックスの名前か、デフォルトの`variable`になる
+
+つまり、引数`value_name`と`var_name`は、作られる2つの列にユーザーが付ける名前にすぎません。まとめる列は、`id_vars`と`value_vars`で決まります。
+
+:::info[ユーザーガイド]
+
+[`pandas.melt()`](https://pandas.pydata.org/docs/reference/api/pandas.melt.html)による横長形式から縦長形式への変換は、[meltによる形状の変更](https://pandas.pydata.org/docs/user_guide/reshaping.html#reshaping-melt)の節で説明しています。
+
+:::
+
+:::tip[覚えておくこと]
+
+- 1つ以上の列による並べ替えには、`sort_values`を使う
+- `pivot`関数はデータの構造を変えるだけで、`pivot_table`は集約もできる
+- `pivot`（縦長から横長へ）の逆は、`melt`（横長から縦長へ）である
+
+:::
+
+:::info[ユーザーガイド]
+
+全体像は、[形状の変更とピボット](https://pandas.pydata.org/docs/user_guide/reshaping.html#reshaping)のページにあります。
+
+:::

@@ -4,3 +4,17 @@ matplotlib==3.11.2
 openpyxl
 pyarrow
 jinja2
+scipy
+numexpr
+bottleneck
+numba
+Cython
+setuptools
+lxml
+sqlalchemy
+tabulate
+tables
+xlsxwriter
+beautifulsoup4
+html5lib
+pytz

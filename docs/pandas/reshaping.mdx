@@ -1,0 +1,1296 @@
+---
+title: "形状の変更とピボットテーブル"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/reshaping.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/reshaping.html" />
+
+pandasには、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)を操作してデータの表現を変え、その後のデータ処理や要約に使えるようにするメソッドがあります。
+
+- [`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.pivot.html)と[`pivot_table()`](https://pandas.pydata.org/docs/reference/api/pandas.pivot_table.html)：1つ以上の離散的なカテゴリーの中で、重複しない値をグループ化する
+- [`stack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.stack.html)と[`unstack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.unstack.html)：それぞれ、列または行のレベルを反対側の軸へ移す
+- [`melt()`](https://pandas.pydata.org/docs/reference/api/pandas.melt.html)と[`wide_to_long()`](https://pandas.pydata.org/docs/reference/api/pandas.wide_to_long.html)：横長の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)を縦長の形式に変える
+- [`get_dummies()`](https://pandas.pydata.org/docs/reference/api/pandas.get_dummies.html)と[`from_dummies()`](https://pandas.pydata.org/docs/reference/api/pandas.from_dummies.html)：指示変数との相互変換を行う
+- [`explode()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.explode.html)：リストのような値の列を、個々の行に変換する
+- [`crosstab()`](https://pandas.pydata.org/docs/reference/api/pandas.crosstab.html)：複数の1次元の因子の配列のクロス集計を計算する
+- [`cut()`](https://pandas.pydata.org/docs/reference/api/pandas.cut.html)：連続変数を離散的なカテゴリカルの値に変換する
+- [`factorize()`](https://pandas.pydata.org/docs/reference/api/pandas.factorize.html)：1次元の変数を整数のラベルに符号化する
+
+## `pivot()`と`pivot_table()` {/* #pivot-and-pivot-table */}
+
+![pivotの図。foo、bar、baz、zooの列を持つ縦長の表で、fooを行、barを列、bazを値に指定し、one・twoを行、A・B・Cを列とする表に変える](./img/reshaping_pivot.png)
+
+### `pivot()` {/* #pivot */}
+
+データは、いわゆる「積み重ねた（stacked）」形式や「レコード」形式で保存されていることがよくあります。「レコード」形式、つまり「横長（wide）」の形式では、普通は対象ごとに1行になります。「積み重ねた」形式、つまり「縦長（long）」の形式では、該当する場合、対象ごとに複数の行があります。
+
+```python title="In [1]"
+data = {
+   "value": range(12),
+   "variable": ["A"] * 3 + ["B"] * 3 + ["C"] * 3 + ["D"] * 3,
+   "date": pd.to_datetime(["2020-01-03", "2020-01-04", "2020-01-05"] * 4)
+}
+df = pd.DataFrame(data)
+```
+
+重複しない変数のそれぞれに時系列の操作を行うには、重複しない変数を`columns`とし、日付の`index`で個々の観測を識別する表現のほうが適しています。データをこの形に変えるには、[`DataFrame.pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot.html)メソッドを使います（トップレベルの関数[`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.pivot.html)としても実装されています）。
+
+```python title="In [2]"
+pivoted = df.pivot(index="date", columns="variable", values="value")
+pivoted
+```
+
+```text title="Out[2]"
+variable    A  B  C   D
+date
+2020-01-03  0  3  6   9
+2020-01-04  1  4  7  10
+2020-01-05  2  5  8  11
+```
+
+`values`引数を省略し、入力の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)に、[`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot.html)の列やインデックスの入力として使われない値の列が2つ以上ある場合、結果の「ピボットした」[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)は[階層的な列](./advanced.mdx#hierarchical-indexing-multiindex)を持ちます。その最上位のレベルは、対応する値の列を示します。
+
+```python title="In [3]"
+df["value2"] = df["value"] * 2
+pivoted = df.pivot(index="date", columns="variable")
+pivoted
+```
+
+```text title="Out[3]"
+           value           value2
+variable       A  B  C   D      A   B   C   D
+date
+2020-01-03     0  3  6   9      0   6  12  18
+2020-01-04     1  4  7  10      2   8  14  20
+2020-01-05     2  5  8  11      4  10  16  22
+```
+
+ピボットした[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)から、部分集合を選択できます。
+
+```python title="In [4]"
+pivoted["value2"]
+```
+
+```text title="Out[4]"
+variable    A   B   C   D
+date
+2020-01-03  0   6  12  18
+2020-01-04  2   8  14  20
+2020-01-05  4  10  16  22
+```
+
+データの型がすべて同じ場合、これは元のデータのビューを返すことに注意してください。
+
+:::note
+
+[`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.pivot.html)が扱えるのは、`index`と`columns`で指定した行に重複がない場合だけです。データに重複が含まれる場合は、[`pivot_table()`](https://pandas.pydata.org/docs/reference/api/pandas.pivot_table.html)を使ってください。
+
+:::
+
+### `pivot_table()` {/* #pivot-table */}
+
+[`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot.html)はさまざまなデータ型に対する汎用のピボットを提供しますが、pandasには、数値データを集約しながらピボットする[`pivot_table()`](https://pandas.pydata.org/docs/reference/api/pandas.pivot_table.html)や[`pivot_table()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot_table.html)もあります。
+
+[`pivot_table()`](https://pandas.pydata.org/docs/reference/api/pandas.pivot_table.html)関数を使うと、スプレッドシートのようなピボットテーブルを作れます。いくつかの高度な使い方は、[クックブック](https://pandas.pydata.org/docs/user_guide/cookbook.html#cookbook-pivot)を参照してください。
+
+```python title="In [5]"
+import datetime
+df = pd.DataFrame(
+    {
+        "A": ["one", "one", "two", "three"] * 6,
+        "B": ["A", "B", "C"] * 8,
+        "C": ["foo", "foo", "foo", "bar", "bar", "bar"] * 4,
+        "D": np.random.randn(24),
+        "E": np.random.randn(24),
+        "F": [datetime.datetime(2013, i, 1) for i in range(1, 13)]
+        + [datetime.datetime(2013, i, 15) for i in range(1, 13)],
+    }
+)
+df
+```
+
+```text title="Out[5]"
+        A  B    C         D         E          F
+0     one  A  foo  0.469112  0.404705 2013-01-01
+1     one  B  foo -0.282863  0.577046 2013-02-01
+2     two  C  foo -1.509059 -1.715002 2013-03-01
+3   three  A  bar -1.135632 -1.039268 2013-04-01
+4     one  B  bar  1.212112 -0.370647 2013-05-01
+..    ... ..  ...       ...       ...        ...
+19  three  B  foo -1.087401 -0.472035 2013-08-15
+20    one  C  foo -0.673690 -0.013960 2013-09-15
+21    one  A  bar  0.113648 -0.362543 2013-10-15
+22    two  B  bar -1.478427 -0.006154 2013-11-15
+23  three  C  bar  0.524988 -0.923061 2013-12-15
+
+[24 rows x 6 columns]
+```
+
+```python title="In [6]"
+pd.pivot_table(df, values="D", index=["A", "B"], columns=["C"])
+```
+
+```text title="Out[6]"
+C             bar       foo
+A     B
+one   A -0.995460  0.595334
+      B  0.393570 -0.494817
+      C  0.196903 -0.767769
+three A -0.431886       NaN
+      B       NaN -1.065818
+      C  0.798396       NaN
+two   A       NaN  0.197720
+      B -0.986678       NaN
+      C       NaN -1.274317
+```
+
+```python title="In [7]"
+pd.pivot_table(
+    df, values=["D", "E"],
+    index=["B"],
+    columns=["A", "C"],
+    aggfunc="sum",
+)
+```
+
+```text title="Out[7]"
+          D                      ...
+A       one               three  ...                two
+C       bar       foo       bar  ...       foo      bar       foo
+B                                ...
+A -1.990921  1.190667 -0.863772  ...       NaN      NaN -1.067650
+B  0.787140 -0.989634       NaN  ...  0.372851  1.63741       NaN
+C  0.393806 -1.535539  1.596791  ...       NaN      NaN -3.491906
+
+[3 rows x 12 columns]
+```
+
+```python title="In [8]"
+pd.pivot_table(
+    df, values="E",
+    index=["B", "C"],
+    columns=["A"],
+    aggfunc=["sum", "mean"],
+)
+```
+
+```text title="Out[8]"
+            sum                          mean
+A           one     three       two       one     three       two
+B C
+A bar -0.471593 -2.008182       NaN -0.235796 -1.004091       NaN
+  foo  0.761726       NaN -1.067650  0.380863       NaN -0.533825
+B bar -1.665170       NaN  1.637410 -0.832585       NaN  0.818705
+  foo -0.097554  0.372851       NaN -0.048777  0.186425       NaN
+C bar -0.744154 -2.392449       NaN -0.372077 -1.196224       NaN
+  foo  1.061810       NaN -3.491906  0.530905       NaN -1.745953
+```
+
+結果は、インデックスや列に[`MultiIndex`](https://pandas.pydata.org/docs/reference/api/pandas.MultiIndex.html)を持つことがある[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)です。`values`の列名を指定しない場合、ピボットテーブルには、列の階層に追加されたレベルとして、すべてのデータが含まれます。
+
+```python title="In [9]"
+pd.pivot_table(df[["A", "B", "C", "D", "E"]], index=["A", "B"], columns=["C"])
+```
+
+```text title="Out[9]"
+                D                   E
+C             bar       foo       bar       foo
+A     B
+one   A -0.995460  0.595334 -0.235796  0.380863
+      B  0.393570 -0.494817 -0.832585 -0.048777
+      C  0.196903 -0.767769 -0.372077  0.530905
+three A -0.431886       NaN -1.004091       NaN
+      B       NaN -1.065818       NaN  0.186425
+      C  0.798396       NaN -1.196224       NaN
+two   A       NaN  0.197720       NaN -0.533825
+      B -0.986678       NaN  0.818705       NaN
+      C       NaN -1.274317       NaN -1.745953
+```
+
+また、`index`キーワードと`columns`キーワードには[`Grouper`](https://pandas.pydata.org/docs/reference/api/pandas.Grouper.html)を使えます。[`Grouper`](https://pandas.pydata.org/docs/reference/api/pandas.Grouper.html)について詳しくは、[グループ化の仕様を使ったグループ化](./groupby.mdx#grouping-with-a-grouper-specification)を参照してください。
+
+```python title="In [10]"
+pd.pivot_table(df, values="D", index=pd.Grouper(freq="ME", key="F"), columns="C")
+```
+
+```text title="Out[10]"
+C                bar       foo
+F
+2013-01-31       NaN  0.595334
+2013-02-28       NaN -0.494817
+2013-03-31       NaN -1.274317
+2013-04-30 -0.431886       NaN
+2013-05-31  0.393570       NaN
+2013-06-30  0.196903       NaN
+2013-07-31       NaN  0.197720
+2013-08-31       NaN -1.065818
+2013-09-30       NaN -0.767769
+2013-10-31 -0.995460       NaN
+2013-11-30 -0.986678       NaN
+2013-12-31  0.798396       NaN
+```
+
+#### 周辺合計の追加 {/* #adding-margins */}
+
+[`pivot_table()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot_table.html)に`margins=True`を渡すと、`All`というラベルの行と列が追加されます。行と列のカテゴリーにわたる、部分的なグループの集約が入ります。
+
+```python title="In [11]"
+table = df.pivot_table(
+    index=["A", "B"],
+    columns="C",
+    values=["D", "E"],
+    margins=True,
+    aggfunc="std"
+)
+table
+```
+
+```text title="Out[11]"
+                D                             E
+C             bar       foo       All       bar       foo       All
+A     B
+one   A  1.568517  0.178504  1.293926  0.179247  0.033718  0.371275
+      B  1.157593  0.299748  0.860059  0.653280  0.885047  0.779837
+      C  0.523425  0.133049  0.638297  1.111310  0.770555  0.938819
+three A  0.995247       NaN  0.995247  0.049748       NaN  0.049748
+      B       NaN  0.030522  0.030522       NaN  0.931203  0.931203
+      C  0.386657       NaN  0.386657  0.386312       NaN  0.386312
+two   A       NaN  0.111032  0.111032       NaN  1.146201  1.146201
+      B  0.695438       NaN  0.695438  1.166526       NaN  1.166526
+      C       NaN  0.331975  0.331975       NaN  0.043771  0.043771
+All      1.014073  0.713941  0.871016  0.881376  0.984017  0.923568
+```
+
+さらに、[`DataFrame.stack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.stack.html)を呼び出すと、ピボットしたDataFrameをマルチレベルのインデックスを持つものとして表示できます。
+
+```python title="In [12]"
+table.stack()
+```
+
+```text title="Out[12]"
+                  D         E
+A   B C
+one A bar  1.568517  0.179247
+      foo  0.178504  0.033718
+      All  1.293926  0.371275
+    B bar  1.157593  0.653280
+      foo  0.299748  0.885047
+...             ...       ...
+two C foo  0.331975  0.043771
+      All  0.331975  0.043771
+All   bar  1.014073  0.881376
+      foo  0.713941  0.984017
+      All  0.871016  0.923568
+
+[30 rows x 2 columns]
+```
+
+## `stack()`と`unstack()` {/* #stack-and-unstack */}
+
+![stackの図。列AとBを持つdf2にstackを使うと、AとBがインデックスのいちばん内側のレベルに移り、値が1列に並ぶ](./img/reshaping_stack.png)
+
+[`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.pivot.html)メソッドと密接に関係するものに、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)で使える[`stack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.stack.html)メソッドと[`unstack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.unstack.html)メソッドがあります。これらは、[`MultiIndex`](https://pandas.pydata.org/docs/reference/api/pandas.MultiIndex.html)オブジェクトと一緒に使うように作られています（[階層的インデックス](./advanced.mdx#hierarchical-indexing-multiindex)の節を参照してください）。
+
+- [`stack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.stack.html)：（階層的なこともある）列ラベルのレベルを「ピボット」し、行ラベルのいちばん内側に新しいレベルを持つインデックスの[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)を返す
+- [`unstack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.unstack.html)：（[`stack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.stack.html)の逆の操作）（階層的なこともある）行のインデックスのレベルを列の軸に「ピボット」し、列ラベルのいちばん内側に新しいレベルを持つ、形状を変えた[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)を作る
+
+![unstackの図。stackedにunstackを使うと、インデックスのいちばん内側のレベルにあるAとBが列に移る](./img/reshaping_unstack.png)
+
+```python title="In [13]"
+tuples = [
+   ["bar", "bar", "baz", "baz", "foo", "foo", "qux", "qux"],
+   ["one", "two", "one", "two", "one", "two", "one", "two"],
+]
+index = pd.MultiIndex.from_arrays(tuples, names=["first", "second"])
+df = pd.DataFrame(np.random.randn(8, 2), index=index, columns=["A", "B"])
+df2 = df[:4]
+df2
+```
+
+```text title="Out[13]"
+                     A         B
+first second
+bar   one     0.895717  0.805244
+      two    -1.206412  2.565646
+baz   one     1.431256  1.340309
+      two    -1.170299 -0.226169
+```
+
+[`stack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.stack.html)関数は、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列のレベルを「圧縮」し、次のどちらかを作ります。
+
+- 列が[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)の場合は[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)
+- 列が[`MultiIndex`](https://pandas.pydata.org/docs/reference/api/pandas.MultiIndex.html)の場合は[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)
+
+列が[`MultiIndex`](https://pandas.pydata.org/docs/reference/api/pandas.MultiIndex.html)の場合は、どのレベルを積み重ねるかを選べます。積み重ねたレベルは、[`MultiIndex`](https://pandas.pydata.org/docs/reference/api/pandas.MultiIndex.html)の新しい最も低いレベルになります。
+
+```python title="In [14]"
+stacked = df2.stack()
+stacked
+```
+
+```text title="Out[14]"
+first  second
+bar    one     A    0.895717
+               B    0.805244
+       two     A   -1.206412
+               B    2.565646
+baz    one     A    1.431256
+               B    1.340309
+       two     A   -1.170299
+               B   -0.226169
+dtype: float64
+```
+
+（`index`が[`MultiIndex`](https://pandas.pydata.org/docs/reference/api/pandas.MultiIndex.html)の）「積み重ねた」[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)や[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)では、[`stack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.stack.html)の逆の操作は[`unstack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.unstack.html)です。デフォルトでは、**最後のレベル**を元に戻します。
+
+```python title="In [15]"
+stacked.unstack()
+```
+
+```text title="Out[15]"
+                     A         B
+first second
+bar   one     0.895717  0.805244
+      two    -1.206412  2.565646
+baz   one     1.431256  1.340309
+      two    -1.170299 -0.226169
+```
+
+```python title="In [16]"
+stacked.unstack(1)
+```
+
+```text title="Out[16]"
+second        one       two
+first
+bar   A  0.895717 -1.206412
+      B  0.805244  2.565646
+baz   A  1.431256 -1.170299
+      B  1.340309 -0.226169
+```
+
+```python title="In [17]"
+stacked.unstack(0)
+```
+
+```text title="Out[17]"
+first          bar       baz
+second
+one    A  0.895717  1.431256
+       B  0.805244  1.340309
+two    A -1.206412 -1.170299
+       B  2.565646 -0.226169
+```
+
+![unstack(1)の図。インデックスの2番目のレベルsecondのoneとtwoが列に移る](./img/reshaping_unstack_1.png)
+
+インデックスに名前があれば、レベルの番号を指定する代わりに、レベルの名前を使えます。
+
+```python title="In [18]"
+stacked.unstack("second")
+```
+
+```text title="Out[18]"
+second        one       two
+first
+bar   A  0.895717 -1.206412
+      B  0.805244  2.565646
+baz   A  1.431256 -1.170299
+      B  1.340309 -0.226169
+```
+
+![unstack(0)の図。インデックスの最初のレベルfirstのbarとbazが列に移る](./img/reshaping_unstack_0.png)
+
+[`unstack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.unstack.html)メソッドは、対象のインデックスのレベルを暗黙に並べ替えますが、[`stack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.stack.html)は積み重ねた列のレベルの順序を保つことに注意してください。[`unstack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.unstack.html)が並べ替えを行うので、[`stack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.stack.html)を呼び出してから[`unstack()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.unstack.html)を呼び出すと（またはその逆にすると）、元の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)や[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)を**並べ替えた**コピーになります。ここでの「並べ替え」は、[`MultiIndex.levels`](https://pandas.pydata.org/docs/reference/api/pandas.MultiIndex.levels.html)の順序に従います。一般的な[`MultiIndex`](https://pandas.pydata.org/docs/reference/api/pandas.MultiIndex.html)では、これは値による並べ替えと一致します。
+
+```python title="In [19]"
+index = pd.MultiIndex.from_product([[2, 1], ["a", "b"]])
+df = pd.DataFrame(np.random.randn(4), index=index, columns=["A"])
+df
+```
+
+```text title="Out[19]"
+            A
+2 a -1.413681
+  b  1.607920
+1 a  1.024180
+  b  0.569605
+```
+
+```python title="In [20]"
+all(df.unstack().stack() == df.sort_index())
+```
+
+```text title="Out[20]"
+True
+```
+
+### 複数のレベル {/* #multiple-levels */}
+
+レベルのリストを渡して、一度に2つ以上のレベルを積み重ねたり、元に戻したりすることもできます。この場合の最終的な結果は、リストの各レベルを個別に処理したのと同じになります。
+
+```python title="In [21]"
+columns = pd.MultiIndex.from_tuples(
+    [
+        ("A", "cat", "long"),
+        ("B", "cat", "long"),
+        ("A", "dog", "short"),
+        ("B", "dog", "short"),
+    ],
+    names=["exp", "animal", "hair_length"],
+)
+df = pd.DataFrame(np.random.randn(4, 4), columns=columns)
+df
+```
+
+```text title="Out[21]"
+exp                 A         B         A         B
+animal            cat       cat       dog       dog
+hair_length      long      long     short     short
+0            0.875906 -2.211372  0.974466 -2.006747
+1           -0.410001 -0.078638  0.545952 -1.219217
+2           -1.226825  0.769804 -1.281247 -0.727707
+3           -0.121306 -0.097883  0.695775  0.341734
+```
+
+```python title="In [22]"
+df.stack(level=["animal", "hair_length"])
+```
+
+```text title="Out[22]"
+exp                          A         B
+  animal hair_length
+0 cat    long         0.875906 -2.211372
+  dog    short        0.974466 -2.006747
+1 cat    long        -0.410001 -0.078638
+  dog    short        0.545952 -1.219217
+2 cat    long        -1.226825  0.769804
+  dog    short       -1.281247 -0.727707
+3 cat    long        -0.121306 -0.097883
+  dog    short        0.695775  0.341734
+```
+
+レベルのリストには、レベルの名前と番号のどちらかを入れられますが、混ぜることはできません。
+
+```python title="In [23]"
+# df.stack(level=['animal', 'hair_length'])
+# from above is equivalent to:
+df.stack(level=[1, 2])
+```
+
+```text title="Out[23]"
+exp                          A         B
+  animal hair_length
+0 cat    long         0.875906 -2.211372
+  dog    short        0.974466 -2.006747
+1 cat    long        -0.410001 -0.078638
+  dog    short        0.545952 -1.219217
+2 cat    long        -1.226825  0.769804
+  dog    short       -1.281247 -0.727707
+3 cat    long        -0.121306 -0.097883
+  dog    short        0.695775  0.341734
+```
+
+### 欠損データ {/* #missing-data */}
+
+部分的なグループどうしでラベルの集まりが異なる場合、unstackによって欠損値が生じることがあります。デフォルトでは、欠損値は、そのデータ型の、埋めるためのデフォルト値に置き換えられます。
+
+```python title="In [24]"
+columns = pd.MultiIndex.from_tuples(
+    [
+        ("A", "cat"),
+        ("B", "dog"),
+        ("B", "cat"),
+        ("A", "dog"),
+    ],
+    names=["exp", "animal"],
+)
+index = pd.MultiIndex.from_product(
+    [("bar", "baz", "foo", "qux"), ("one", "two")], names=["first", "second"]
+)
+df = pd.DataFrame(np.random.randn(8, 4), index=index, columns=columns)
+df3 = df.iloc[[0, 1, 4, 7], [1, 2]]
+df3
+```
+
+```text title="Out[24]"
+exp                  B
+animal             dog       cat
+first second
+bar   one    -1.110336 -0.619976
+      two     0.687738  0.176444
+foo   one     1.314232  0.690579
+qux   two     0.380396  0.084844
+```
+
+```python title="In [25]"
+df3.unstack()
+```
+
+```text title="Out[25]"
+exp            B
+animal       dog                 cat
+second       one       two       one       two
+first
+bar    -1.110336  0.687738 -0.619976  0.176444
+foo     1.314232       NaN  0.690579       NaN
+qux          NaN  0.380396       NaN  0.084844
+```
+
+`fill_value`引数を使うと、欠損値を特定の値で埋められます。
+
+```python title="In [26]"
+df3.unstack(fill_value=-1e9)
+```
+
+```text title="Out[26]"
+exp                B
+animal           dog                         cat
+second           one           two           one           two
+first
+bar    -1.110336e+00  6.877384e-01 -6.199759e-01  1.764443e-01
+foo     1.314232e+00 -1.000000e+09  6.905793e-01 -1.000000e+09
+qux    -1.000000e+09  3.803956e-01 -1.000000e+09  8.484421e-02
+```
+
+## `melt()`と`wide_to_long()` {/* #melt-and-wide-to-long */}
+
+![meltの図。first、last、height、weightの列を持つ表で、heightとweightがvariable列とvalue列に展開され、縦長の表になる](./img/reshaping_melt.png)
+
+トップレベルの[`melt()`](https://pandas.pydata.org/docs/reference/api/pandas.melt.html)関数と、対応する[`DataFrame.melt()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.melt.html)は、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の形状を変えるのに役立ちます。1つ以上の列を*識別変数*とし、そのほかの列をすべて*測定変数*とみなして行の軸へ「ピボット解除」し、識別変数でない2つの列「variable」と「value」だけを残す形式にします。これらの列の名前は、`var_name`引数と`value_name`引数で変えられます。
+
+```python title="In [27]"
+cheese = pd.DataFrame(
+    {
+        "first": ["John", "Mary"],
+        "last": ["Doe", "Bo"],
+        "height": [5.5, 6.0],
+        "weight": [130, 150],
+    }
+)
+cheese
+```
+
+```text title="Out[27]"
+  first last  height  weight
+0  John  Doe     5.5     130
+1  Mary   Bo     6.0     150
+```
+
+```python title="In [28]"
+cheese.melt(id_vars=["first", "last"])
+```
+
+```text title="Out[28]"
+  first last variable  value
+0  John  Doe   height    5.5
+1  Mary   Bo   height    6.0
+2  John  Doe   weight  130.0
+3  Mary   Bo   weight  150.0
+```
+
+```python title="In [29]"
+cheese.melt(id_vars=["first", "last"], var_name="quantity")
+```
+
+```text title="Out[29]"
+  first last quantity  value
+0  John  Doe   height    5.5
+1  Mary   Bo   height    6.0
+2  John  Doe   weight  130.0
+3  Mary   Bo   weight  150.0
+```
+
+[`melt()`](https://pandas.pydata.org/docs/reference/api/pandas.melt.html)を使ってDataFrameを変換すると、インデックスは無視されます。`ignore_index`引数を`False`（デフォルトは`True`）に設定すると、元のインデックスの値を残せます。ただし、`ignore_index=False`では、インデックスの値が重複します。
+
+```python title="In [30]"
+index = pd.MultiIndex.from_tuples([("person", "A"), ("person", "B")])
+cheese = pd.DataFrame(
+    {
+        "first": ["John", "Mary"],
+        "last": ["Doe", "Bo"],
+        "height": [5.5, 6.0],
+        "weight": [130, 150],
+    },
+    index=index,
+)
+cheese
+```
+
+```text title="Out[30]"
+         first last  height  weight
+person A  John  Doe     5.5     130
+       B  Mary   Bo     6.0     150
+```
+
+```python title="In [31]"
+cheese.melt(id_vars=["first", "last"])
+```
+
+```text title="Out[31]"
+  first last variable  value
+0  John  Doe   height    5.5
+1  Mary   Bo   height    6.0
+2  John  Doe   weight  130.0
+3  Mary   Bo   weight  150.0
+```
+
+```python title="In [32]"
+cheese.melt(id_vars=["first", "last"], ignore_index=False)
+```
+
+```text title="Out[32]"
+         first last variable  value
+person A  John  Doe   height    5.5
+       B  Mary   Bo   height    6.0
+       A  John  Doe   weight  130.0
+       B  Mary   Bo   weight  150.0
+```
+
+[`wide_to_long()`](https://pandas.pydata.org/docs/reference/api/pandas.wide_to_long.html)は[`melt()`](https://pandas.pydata.org/docs/reference/api/pandas.melt.html)に似ていますが、列の対応付けをより細かく指定できます。
+
+```python title="In [33]"
+dft = pd.DataFrame(
+    {
+        "A1970": {0: "a", 1: "b", 2: "c"},
+        "A1980": {0: "d", 1: "e", 2: "f"},
+        "B1970": {0: 2.5, 1: 1.2, 2: 0.7},
+        "B1980": {0: 3.2, 1: 1.3, 2: 0.1},
+        "X": dict(zip(range(3), np.random.randn(3))),
+    }
+)
+dft["id"] = dft.index
+dft
+```
+
+```text title="Out[33]"
+  A1970 A1980  B1970  B1980         X  id
+0     a     d    2.5    3.2  1.519970   0
+1     b     e    1.2    1.3 -0.493662   1
+2     c     f    0.7    0.1  0.600178   2
+```
+
+```python title="In [34]"
+pd.wide_to_long(dft, ["A", "B"], i="id", j="year")
+```
+
+```text title="Out[34]"
+                X  A    B
+id year
+0  1970  1.519970  a  2.5
+1  1970 -0.493662  b  1.2
+2  1970  0.600178  c  0.7
+0  1980  1.519970  d  3.2
+1  1980 -0.493662  e  1.3
+2  1980  0.600178  f  0.1
+```
+
+## `get_dummies()`と`from_dummies()` {/* #get-dummies-and-from-dummies */}
+
+[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)のカテゴリカル変数を「ダミー」または「指示変数」に変換するには、[`get_dummies()`](https://pandas.pydata.org/docs/reference/api/pandas.get_dummies.html)を使います。重複しない変数を列とし、各行にその変数があるかどうかを値で表す、新しい[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)が作られます。
+
+```python title="In [35]"
+df = pd.DataFrame({"key": list("bbacab"), "data1": range(6)})
+pd.get_dummies(df["key"])
+```
+
+```text title="Out[35]"
+       a      b      c
+0  False   True  False
+1  False   True  False
+2   True  False  False
+3  False  False   True
+4   True  False  False
+5  False   True  False
+```
+
+```python title="In [36]"
+df["key"].str.get_dummies()
+```
+
+```text title="Out[36]"
+   a  b  c
+0  0  1  0
+1  0  1  0
+2  1  0  0
+3  0  0  1
+4  1  0  0
+5  0  1  0
+```
+
+`prefix`は、列名に接頭辞を付けます。結果を元の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)とマージするときに役立ちます。
+
+```python title="In [37]"
+dummies = pd.get_dummies(df["key"], prefix="key")
+dummies
+```
+
+```text title="Out[37]"
+   key_a  key_b  key_c
+0  False   True  False
+1  False   True  False
+2   True  False  False
+3  False  False   True
+4   True  False  False
+5  False   True  False
+```
+
+```python title="In [38]"
+df[["data1"]].join(dummies)
+```
+
+```text title="Out[38]"
+   data1  key_a  key_b  key_c
+0      0  False   True  False
+1      1  False   True  False
+2      2   True  False  False
+3      3  False  False   True
+4      4   True  False  False
+5      5  False   True  False
+```
+
+この関数は、[`cut()`](https://pandas.pydata.org/docs/reference/api/pandas.cut.html)のような離散化の関数とよく一緒に使われます。
+
+```python title="In [39]"
+values = np.random.randn(10)
+values
+```
+
+```text title="Out[39]"
+array([ 0.2742,  0.1329, -0.0237,  2.4102,  1.4505,  0.2061, -0.2519,
+       -2.2136,  1.0633,  1.2661])
+```
+
+```python title="In [40]"
+bins = [0, 0.2, 0.4, 0.6, 0.8, 1]
+pd.get_dummies(pd.cut(values, bins))
+```
+
+```text title="Out[40]"
+   (0.0, 0.2]  (0.2, 0.4]  (0.4, 0.6]  (0.6, 0.8]  (0.8, 1.0]
+0       False        True       False       False       False
+1        True       False       False       False       False
+2       False       False       False       False       False
+3       False       False       False       False       False
+4       False       False       False       False       False
+5       False        True       False       False       False
+6       False       False       False       False       False
+7       False       False       False       False       False
+8       False       False       False       False       False
+9       False       False       False       False       False
+```
+
+[`get_dummies()`](https://pandas.pydata.org/docs/reference/api/pandas.get_dummies.html)には[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)も渡せます。デフォルトでは、`object`型、`string`型、`categorical`型の列がダミー変数に符号化され、ほかの列は変わりません。
+
+```python title="In [41]"
+df = pd.DataFrame({"A": ["a", "b", "a"], "B": ["c", "c", "b"], "C": [1, 2, 3]})
+pd.get_dummies(df)
+```
+
+```text title="Out[41]"
+   C    A_a    A_b    B_b    B_c
+0  1   True  False  False   True
+1  2  False   True  False   True
+2  3   True  False   True  False
+```
+
+`columns`キーワードを指定すると、どんな型の列でも符号化されます。
+
+```python title="In [42]"
+pd.get_dummies(df, columns=["A"])
+```
+
+```text title="Out[42]"
+   B  C    A_a    A_b
+0  c  1   True  False
+1  c  2  False   True
+2  b  3   True  False
+```
+
+[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)の場合と同じように、`prefix`と`prefix_sep`に値を渡せます。デフォルトでは、列名が接頭辞として、`_`が接頭辞の区切り文字として使われます。`prefix`と`prefix_sep`は、次の3つの方法で指定できます。
+
+- 文字列：符号化するすべての列で、`prefix`または`prefix_sep`に同じ値を使う
+- リスト：符号化する列の数と同じ長さでなければならない
+- 辞書：列名を接頭辞に対応付ける
+
+```python title="In [43]"
+simple = pd.get_dummies(df, prefix="new_prefix")
+simple
+```
+
+```text title="Out[43]"
+   C  new_prefix_a  new_prefix_b  new_prefix_b  new_prefix_c
+0  1          True         False         False          True
+1  2         False          True         False          True
+2  3          True         False          True         False
+```
+
+```python title="In [44]"
+from_list = pd.get_dummies(df, prefix=["from_A", "from_B"])
+from_list
+```
+
+```text title="Out[44]"
+   C  from_A_a  from_A_b  from_B_b  from_B_c
+0  1      True     False     False      True
+1  2     False      True     False      True
+2  3      True     False      True     False
+```
+
+```python title="In [45]"
+from_dict = pd.get_dummies(df, prefix={"B": "from_B", "A": "from_A"})
+from_dict
+```
+
+```text title="Out[45]"
+   C  from_A_a  from_A_b  from_B_b  from_B_c
+0  1      True     False     False      True
+1  2     False      True     False      True
+2  3      True     False      True     False
+```
+
+結果を統計モデルに渡すときに多重共線性を避けるには、`drop_first=True`を指定します。
+
+```python title="In [46]"
+s = pd.Series(list("abcaa"))
+pd.get_dummies(s)
+```
+
+```text title="Out[46]"
+       a      b      c
+0   True  False  False
+1  False   True  False
+2  False  False   True
+3   True  False  False
+4   True  False  False
+```
+
+```python title="In [47]"
+pd.get_dummies(s, drop_first=True)
+```
+
+```text title="Out[47]"
+       b      c
+0  False  False
+1   True  False
+2  False   True
+3  False  False
+4  False  False
+```
+
+列に水準が1つしかない場合、結果からは省かれます。
+
+```python title="In [48]"
+df = pd.DataFrame({"A": list("aaaaa"), "B": list("ababc")})
+pd.get_dummies(df)
+```
+
+```text title="Out[48]"
+    A_a    B_a    B_b    B_c
+0  True   True  False  False
+1  True  False   True  False
+2  True   True  False  False
+3  True  False   True  False
+4  True  False  False   True
+```
+
+```python title="In [49]"
+pd.get_dummies(df, drop_first=True)
+```
+
+```text title="Out[49]"
+     B_b    B_c
+0  False  False
+1   True  False
+2  False  False
+3   True  False
+4  False   True
+```
+
+`dtype`引数を使うと、値を別の型に変換できます。
+
+```python title="In [50]"
+df = pd.DataFrame({"A": list("abc"), "B": [1.1, 2.2, 3.3]})
+pd.get_dummies(df, dtype=np.float32).dtypes
+```
+
+```text title="Out[50]"
+B      float64
+A_a    float32
+A_b    float32
+A_c    float32
+dtype: object
+```
+
+[`from_dummies()`](https://pandas.pydata.org/docs/reference/api/pandas.from_dummies.html)は、[`get_dummies()`](https://pandas.pydata.org/docs/reference/api/pandas.get_dummies.html)の出力を、指示変数の値からカテゴリカルな値の[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)に戻します。
+
+```python title="In [51]"
+df = pd.DataFrame({"prefix_a": [0, 1, 0], "prefix_b": [1, 0, 1]})
+df
+```
+
+```text title="Out[51]"
+   prefix_a  prefix_b
+0         0         1
+1         1         0
+2         0         1
+```
+
+```python title="In [52]"
+pd.from_dummies(df, sep="_")
+```
+
+```text title="Out[52]"
+  prefix
+0      b
+1      a
+2      b
+```
+
+ダミー符号化したデータに含める必要があるのは、`k - 1`個のカテゴリーだけです。この場合、最後のカテゴリーがデフォルトのカテゴリーになります。デフォルトのカテゴリーは、`default_category`で変更できます。
+
+```python title="In [53]"
+df = pd.DataFrame({"prefix_a": [0, 1, 0]})
+df
+```
+
+```text title="Out[53]"
+   prefix_a
+0         0
+1         1
+2         0
+```
+
+```python title="In [54]"
+pd.from_dummies(df, sep="_", default_category="b")
+```
+
+```text title="Out[54]"
+  prefix
+0      b
+1      a
+2      b
+```
+
+## `explode()` {/* #explode */}
+
+リストのような入れ子の値を持つ[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列では、[`explode()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.explode.html)を使うと、リストのような各値を別々の行に変換できます。結果の[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)では、元の行のインデックスのラベルが重複します。
+
+```python title="In [55]"
+keys = ["panda1", "panda2", "panda3"]
+values = [["eats", "shoots"], ["shoots", "leaves"], ["eats", "leaves"]]
+df = pd.DataFrame({"keys": keys, "values": values})
+df
+```
+
+```text title="Out[55]"
+     keys            values
+0  panda1    [eats, shoots]
+1  panda2  [shoots, leaves]
+2  panda3    [eats, leaves]
+```
+
+```python title="In [56]"
+df["values"].explode()
+```
+
+```text title="Out[56]"
+0      eats
+0    shoots
+1    shoots
+1    leaves
+2      eats
+2    leaves
+Name: values, dtype: str
+```
+
+[`DataFrame.explode()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.explode.html)を使って、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列を展開することもできます。
+
+```python title="In [57]"
+df.explode("values")
+```
+
+```text title="Out[57]"
+     keys  values
+0  panda1    eats
+0  panda1  shoots
+1  panda2  shoots
+1  panda2  leaves
+2  panda3    eats
+2  panda3  leaves
+```
+
+[`Series.explode()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.explode.html)は、空のリストを欠損値の印に置き換え、スカラーの要素はそのまま残します。
+
+```python title="In [58]"
+s = pd.Series([[1, 2, 3], "foo", [], ["a", "b"]])
+s
+```
+
+```text title="Out[58]"
+0    [1, 2, 3]
+1          foo
+2           []
+3       [a, b]
+dtype: object
+```
+
+```python title="In [59]"
+s.explode()
+```
+
+```text title="Out[59]"
+0      1
+0      2
+0      3
+1    foo
+2    NaN
+3      a
+3      b
+dtype: object
+```
+
+カンマ区切りの文字列の値を、リストの個々の値に分割してから、新しい行に展開できます。
+
+```python title="In [60]"
+df = pd.DataFrame([{"var1": "a,b,c", "var2": 1}, {"var1": "d,e,f", "var2": 2}])
+df.assign(var1=df.var1.str.split(",")).explode("var1")
+```
+
+```text title="Out[60]"
+  var1  var2
+0    a     1
+0    b     1
+0    c     1
+1    d     2
+1    e     2
+1    f     2
+```
+
+## `crosstab()` {/* #crosstab */}
+
+[`crosstab()`](https://pandas.pydata.org/docs/reference/api/pandas.crosstab.html)を使うと、2つ（以上）の因子のクロス集計を計算できます。値の配列と集約関数を渡さない限り、[`crosstab()`](https://pandas.pydata.org/docs/reference/api/pandas.crosstab.html)は、デフォルトで因子の度数表を計算します。
+
+渡した[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)では、クロス集計の行名や列名を指定しない限り、name属性が使われます。
+
+```python title="In [61]"
+a = np.array(["foo", "foo", "bar", "bar", "foo", "foo"], dtype=object)
+b = np.array(["one", "one", "two", "one", "two", "one"], dtype=object)
+c = np.array(["dull", "dull", "shiny", "dull", "dull", "shiny"], dtype=object)
+pd.crosstab(a, [b, c], rownames=["a"], colnames=["b", "c"])
+```
+
+```text title="Out[61]"
+b    one        two
+c   dull shiny dull shiny
+a
+bar    1     0    0     1
+foo    2     1    1     0
+```
+
+[`crosstab()`](https://pandas.pydata.org/docs/reference/api/pandas.crosstab.html)に2つの[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)だけを渡すと、度数表が得られます。
+
+```python title="In [62]"
+df = pd.DataFrame(
+    {"A": [1, 2, 2, 2, 2], "B": [3, 3, 4, 4, 4], "C": [1, 1, np.nan, 1, 1]}
+)
+df
+```
+
+```text title="Out[62]"
+   A  B    C
+0  1  3  1.0
+1  2  3  1.0
+2  2  4  NaN
+3  2  4  1.0
+4  2  4  1.0
+```
+
+```python title="In [63]"
+pd.crosstab(df["A"], df["B"])
+```
+
+```text title="Out[63]"
+B  3  4
+A
+1  1  0
+2  1  3
+```
+
+[`crosstab()`](https://pandas.pydata.org/docs/reference/api/pandas.crosstab.html)は、[`Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html)データも要約できます。
+
+```python title="In [64]"
+foo = pd.Categorical(["a", "b"], categories=["a", "b", "c"])
+bar = pd.Categorical(["d", "e"], categories=["d", "e", "f"])
+pd.crosstab(foo, bar)
+```
+
+```text title="Out[64]"
+col_0  d  e
+row_0
+a      1  0
+b      0  1
+```
+
+[`Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html)データで、実際のデータに特定のカテゴリーのものが1つもなくても**すべて**のカテゴリーを含めるには、`dropna=False`を使います。
+
+```python title="In [65]"
+pd.crosstab(foo, bar, dropna=False)
+```
+
+```text title="Out[65]"
+col_0  d  e  f
+row_0
+a      1  0  0
+b      0  1  0
+c      0  0  0
+```
+
+### 正規化 {/* #normalization */}
+
+`normalize`引数を使うと、度数表を正規化して、個数ではなく割合を表示することもできます。
+
+```python title="In [66]"
+pd.crosstab(df["A"], df["B"], normalize=True)
+```
+
+```text title="Out[66]"
+B    3    4
+A
+1  0.2  0.0
+2  0.2  0.6
+```
+
+`normalize`では、各行または各列の中で値を正規化することもできます。
+
+```python title="In [67]"
+pd.crosstab(df["A"], df["B"], normalize="columns")
+```
+
+```text title="Out[67]"
+B    3    4
+A
+1  0.5  0.0
+2  0.5  1.0
+```
+
+[`crosstab()`](https://pandas.pydata.org/docs/reference/api/pandas.crosstab.html)には、3番目の[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)と集約関数（`aggfunc`）も渡せます。集約関数は、最初の2つの[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)で定義される各グループの中で、3番目の[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)の値に適用されます。
+
+```python title="In [68]"
+pd.crosstab(df["A"], df["B"], values=df["C"], aggfunc="sum")
+```
+
+```text title="Out[68]"
+B    3    4
+A
+1  1.0  NaN
+2  1.0  2.0
+```
+
+### 周辺合計の追加 {/* #adding-margins-crosstab */}
+
+`margins=True`を渡すと、`All`というラベルの行と列が追加されます。行と列のカテゴリーにわたる、部分的なグループの集約が入ります。
+
+```python title="In [69]"
+pd.crosstab(
+    df["A"], df["B"], values=df["C"], aggfunc="sum", normalize=True, margins=True
+)
+```
+
+```text title="Out[69]"
+B       3    4   All
+A
+1    0.25  0.0  0.25
+2    0.25  0.5  0.75
+All  0.50  0.5  1.00
+```
+
+## `cut()` {/* #cut */}
+
+[`cut()`](https://pandas.pydata.org/docs/reference/api/pandas.cut.html)関数は、入力の配列の値のグループ分けを計算します。連続変数を離散的な変数やカテゴリカル変数に変換するためによく使われます。
+
+整数の`bins`を渡すと、同じ幅の区間が作られます。
+
+```python title="In [70]"
+ages = np.array([10, 15, 13, 12, 23, 25, 28, 59, 60])
+pd.cut(ages, bins=3)
+```
+
+```text title="Out[70]"
+[(9.95, 26.667], (9.95, 26.667], (9.95, 26.667], (9.95, 26.667], (9.95, 26.667],
+ (9.95, 26.667], (26.667, 43.333], (43.333, 60.0], (43.333, 60.0]]
+Categories (3, interval[float64, right]): [(9.95, 26.667] < (26.667, 43.333] <
+                                           (43.333, 60.0]]
+```
+
+並べ替えた区間の端のリストを渡すと、各変数に区間が割り当てられます。
+
+```python title="In [71]"
+pd.cut(ages, bins=[0, 18, 35, 70])
+```
+
+```text title="Out[71]"
+[(0, 18], (0, 18], (0, 18], (0, 18], (18, 35], (18, 35], (18, 35], (35, 70],
+ (35, 70]]
+Categories (3, interval[int64, right]): [(0, 18] < (18, 35] < (35, 70]]
+```
+
+`bins`キーワードが[`IntervalIndex`](https://pandas.pydata.org/docs/reference/api/pandas.IntervalIndex.html)の場合は、渡したデータを区間に分けるためにそれが使われます。
+
+```python title="In [72]"
+pd.cut(ages, bins=pd.IntervalIndex.from_breaks([0, 40, 70]))
+```
+
+```text title="Out[72]"
+[(0, 40], (0, 40], (0, 40], (0, 40], (0, 40], (0, 40], (0, 40], (40, 70],
+ (40, 70]]
+Categories (2, interval[int64, right]): [(0, 40] < (40, 70]]
+```
+
+## `factorize()` {/* #factorize */}
+
+[`factorize()`](https://pandas.pydata.org/docs/reference/api/pandas.factorize.html)は、1次元の値を整数のラベルに符号化します。欠損値は`-1`に符号化されます。
+
+```python title="In [73]"
+x = pd.Series(["A", "A", np.nan, "B", 3.14, np.inf])
+x
+```
+
+```text title="Out[73]"
+0       A
+1       A
+2     NaN
+3       B
+4    3.14
+5     inf
+dtype: object
+```
+
+```python title="In [74]"
+labels, uniques = pd.factorize(x)
+labels
+```
+
+```text title="Out[74]"
+array([ 0,  0, -1,  1,  2,  3])
+```
+
+```python title="In [75]"
+uniques
+```
+
+```text title="Out[75]"
+Index(['A', 'B', 3.14, inf], dtype='object')
+```
+
+[`Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html)も、同じように1次元の値を符号化し、その後のカテゴリカルの操作に使えるようにします。
+
+```python title="In [76]"
+pd.Categorical(x)
+```
+
+```text title="Out[76]"
+['A', 'A', NaN, 'B', 3.14, inf]
+Categories (4, object): [3.14, inf, 'A', 'B']
+```

@@ -1,0 +1,2996 @@
+---
+title: "group by：分割-適用-結合"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/groupby.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/groupby.html" />
+
+「group by」とは、次の段階を1つ以上含む処理のことです。
+
+- 何らかの条件に基づいて、データをグループに**分割**する
+- 各グループに独立して関数を**適用**する
+- 結果を1つのデータ構造に**結合**する
+
+このうち、最も単純なのは分割の段階です。適用の段階では、次のどれかを行うことが考えられます。
+
+- **集約**：グループごとに、1つ以上の要約統計量を計算する。例：
+
+  - グループごとの合計や平均を計算する
+  - グループごとの大きさや個数を計算する
+
+- **変換**：グループごとに計算を行い、同じインデックスを持つオブジェクトを返す。例：
+
+  - グループの中でデータを標準化（zスコア）する
+  - グループの中のNAを、各グループから求めた値で埋める
+
+- **絞り込み**：グループごとの計算がTrueかFalseかによって、一部のグループを捨てる。例：
+
+  - 要素が少ししかないグループのデータを捨てる
+  - グループの合計や平均に基づいてデータを絞り込む
+
+これらの操作の多くは、GroupByオブジェクトに定義されています。[集約のAPI](./basics.mdx#aggregation-api)、[ウィンドウのAPI](https://pandas.pydata.org/docs/user_guide/window.html#window-overview)、[リサンプリングのAPI](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-aggregate)の操作に似ています。
+
+操作によっては、これらの分類のどれにも当てはまらないことや、いくつかの組み合わせになることがあります。そのような場合は、GroupByの`apply`メソッドを使って計算できるかもしれません。このメソッドは、適用の段階の結果を調べ、上の3つの分類のどれにも当てはまらない場合は、結果を妥当な形で1つにまとめようとします。
+
+:::note
+
+GroupByの組み込みの操作を使って複数の段階に分けた操作は、ユーザー定義のPython関数を`apply`メソッドで使うより効率的です。
+
+:::
+
+GroupByという名前は、SQLに基づくツール（または`itertools`）を使ったことのある方にはなじみがあるでしょう。SQLでは、次のようなコードを書けます。
+
+```sql
+SELECT Column1, Column2, mean(Column3), sum(Column4)
+FROM SomeTable
+GROUP BY Column1, Column2
+```
+
+pandasは、このような操作を自然に、簡単に書けるようにすることを目指しています。GroupByの機能を分野ごとに説明した後、単純ではない例や使い道を紹介します。
+
+いくつかの高度な使い方は、[クックブック](https://pandas.pydata.org/docs/user_guide/cookbook.html#cookbook-grouping)を参照してください。
+
+## オブジェクトをグループに分割する {/* #splitting-an-object-into-groups */}
+
+グループ化の抽象的な定義は、ラベルからグループ名への対応付けを与えることです。GroupByオブジェクトを作るには、次のようにします（GroupByオブジェクトが何であるかは、後で詳しく説明します）。
+
+```python title="In [1]"
+speeds = pd.DataFrame(
+    [
+        ("bird", "Falconiformes", 389.0),
+        ("bird", "Psittaciformes", 24.0),
+        ("mammal", "Carnivora", 80.2),
+        ("mammal", "Primates", np.nan),
+        ("mammal", "Carnivora", 58),
+    ],
+    index=["falcon", "parrot", "lion", "monkey", "leopard"],
+    columns=("class", "order", "max_speed"),
+)
+speeds
+```
+
+```text title="Out[1]"
+          class           order  max_speed
+falcon     bird   Falconiformes      389.0
+parrot     bird  Psittaciformes       24.0
+lion     mammal       Carnivora       80.2
+monkey   mammal        Primates        NaN
+leopard  mammal       Carnivora       58.0
+```
+
+```python title="In [2]"
+grouped = speeds.groupby("class")
+grouped = speeds.groupby(["class", "order"])
+```
+
+対応付けは、さまざまな方法で指定できます。
+
+- インデックスの各ラベルに対して呼び出されるPython関数
+- インデックスと同じ長さのリストまたはNumPy配列
+- `ラベル -> グループ名`の対応付けを与える辞書または`Series`
+- `DataFrame`オブジェクトの場合は、グループ化に使う列名またはインデックスのレベル名を表す文字列
+- 上のもののリスト
+
+グループ化に使うこれらのオブジェクトを、まとめて**キー**と呼びます。たとえば、次の`DataFrame`を考えます。
+
+:::note
+
+`groupby`に渡す文字列は、列とインデックスのレベルのどちらでもかまいません。文字列が列名とインデックスのレベル名の両方に一致する場合は、`ValueError`が送出されます。
+
+:::
+
+```python title="In [3]"
+df = pd.DataFrame(
+    {
+        "A": ["foo", "bar", "foo", "bar", "foo", "bar", "foo", "foo"],
+        "B": ["one", "one", "two", "three", "two", "two", "one", "three"],
+        "C": np.random.randn(8),
+        "D": np.random.randn(8),
+    }
+)
+df
+```
+
+```text title="Out[3]"
+     A      B         C         D
+0  foo    one  0.469112 -0.861849
+1  bar    one -0.282863 -2.104569
+2  foo    two -1.509059 -0.494929
+3  bar  three -1.135632  1.071804
+4  foo    two  1.212112  0.721555
+5  bar    two -0.173215 -0.706771
+6  foo    one  0.119209 -1.039575
+7  foo  three -1.044236  0.271860
+```
+
+DataFrameでは、[`groupby()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html)を呼び出してGroupByオブジェクトを得ます。このメソッドは、`pandas.api.typing.DataFrameGroupBy`のインスタンスを返します。`A`列と`B`列のどちらか、または両方でグループ化できます。
+
+```python title="In [4]"
+grouped = df.groupby("A")
+grouped = df.groupby("B")
+grouped = df.groupby(["A", "B"])
+```
+
+:::note
+
+`df.groupby('A')`は、`df.groupby(df['A'])`の糖衣構文にすぎません。
+
+:::
+
+DataFrameのgroupbyは、必ず軸0（行）に沿って行われます。列で分割するには、先に転置します。
+
+```python title="In [5]"
+def get_letter_type(letter):
+    if letter.lower() in 'aeiou':
+        return 'vowel'
+    else:
+        return 'consonant'
+grouped = df.T.groupby(get_letter_type)
+```
+
+pandasの[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)オブジェクトは、重複する値に対応しています。groupby操作で、重複のあるインデックスをグループのキーとして使うと、同じインデックスの値に対応する値はすべて1つのグループに入るとみなされます。そのため、集約関数の出力には、重複のないインデックスの値だけが含まれます。
+
+```python title="In [6]"
+index = [1, 2, 3, 1, 2, 3]
+s = pd.Series([1, 2, 3, 10, 20, 30], index=index)
+s
+```
+
+```text title="Out[6]"
+1     1
+2     2
+3     3
+1    10
+2    20
+3    30
+dtype: int64
+```
+
+```python title="In [7]"
+grouped = s.groupby(level=0)
+grouped.first()
+```
+
+```text title="Out[7]"
+1    1
+2    2
+3    3
+dtype: int64
+```
+
+```python title="In [8]"
+grouped.last()
+```
+
+```text title="Out[8]"
+1    10
+2    20
+3    30
+dtype: int64
+```
+
+```python title="In [9]"
+grouped.sum()
+```
+
+```text title="Out[9]"
+1    11
+2    22
+3    33
+dtype: int64
+```
+
+必要になるまで、**分割は行われない**ことに注意してください。GroupByオブジェクトを作る時点では、渡した対応付けが有効かどうかだけが確認されます。
+
+:::note
+
+多くの複雑なデータ操作を、GroupByの操作で表せます（最も効率的な実装であるとは限りません）。ラベルを対応付ける関数を使って、いろいろな工夫ができます。
+
+:::
+
+### GroupByの並べ替え {/* #groupby-sorting */}
+
+デフォルトでは、`groupby`操作の間にグループのキーが並べ替えられます。`sort=False`を渡すと、速くなる可能性があります。`sort=False`では、グループのキーの順序は、元のデータフレームでキーが現れる順序に従います。
+
+```python title="In [10]"
+df2 = pd.DataFrame({"X": ["B", "B", "A", "A"], "Y": [1, 2, 3, 4]})
+df2.groupby(["X"]).sum()
+```
+
+```text title="Out[10]"
+   Y
+X
+A  7
+B  3
+```
+
+```python title="In [11]"
+df2.groupby(["X"], sort=False).sum()
+```
+
+```text title="Out[11]"
+   Y
+X
+B  3
+A  7
+```
+
+`groupby`は、各グループの*中*で*観測*が並ぶ順序を保つことに注意してください。たとえば、次の`groupby()`で作られるグループは、元の`DataFrame`に現れた順序のままです。
+
+```python title="In [12]"
+df3 = pd.DataFrame({"X": ["A", "B", "A", "B"], "Y": [1, 4, 3, 2]})
+df3.groupby("X").get_group("A")
+```
+
+```text title="Out[12]"
+   X  Y
+0  A  1
+2  A  3
+```
+
+```python title="In [13]"
+df3.groupby(["X"]).get_group(("B",))
+```
+
+```text title="Out[13]"
+   X  Y
+1  B  4
+3  B  2
+```
+
+#### GroupByのdropna {/* #groupby-dropna */}
+
+デフォルトでは、`groupby`操作の間、`NA`の値はグループのキーから除外されます。グループのキーに`NA`の値を含めたい場合は、`dropna=False`を渡します。
+
+```python title="In [14]"
+df_list = [[1, 2, 3], [1, None, 4], [2, 1, 3], [1, 2, 2]]
+df_dropna = pd.DataFrame(df_list, columns=["a", "b", "c"])
+df_dropna
+```
+
+```text title="Out[14]"
+   a    b  c
+0  1  2.0  3
+1  1  NaN  4
+2  2  1.0  3
+3  1  2.0  2
+```
+
+```python title="In [15]"
+# Default ``dropna`` is set to True, which will exclude NaNs in keys
+df_dropna.groupby(by=["b"], dropna=True).sum()
+```
+
+```text title="Out[15]"
+     a  c
+b
+1.0  2  3
+2.0  2  5
+```
+
+```python title="In [16]"
+# In order to allow NaN in keys, set ``dropna`` to False
+df_dropna.groupby(by=["b"], dropna=False).sum()
+```
+
+```text title="Out[16]"
+     a  c
+b
+1.0  2  3
+2.0  2  5
+NaN  1  4
+```
+
+`dropna`引数のデフォルトの設定は`True`で、`NA`はグループのキーに含まれません。
+
+### GroupByオブジェクトの属性 {/* #groupby-object-attributes */}
+
+GroupByオブジェクトの`groups`属性は、重複のない各グループのキーを、そのグループに属するインデックスのラベルに対応付ける辞書です。上の例では次のようになります。
+
+```python title="In [17]"
+df.groupby("A").groups
+```
+
+```text title="Out[17]"
+{'bar': [1, 3, 5], 'foo': [0, 2, 4, 6, 7]}
+```
+
+```python title="In [18]"
+df.T.groupby(get_letter_type).groups
+```
+
+```text title="Out[18]"
+{'consonant': ['B', 'C', 'D'], 'vowel': ['A']}
+```
+
+Pythonの標準の`len`関数をGroupByオブジェクトに対して呼び出すと、グループの数が返ります。これは`groups`辞書の長さと同じです。
+
+```python title="In [19]"
+grouped = df.groupby(["A", "B"])
+grouped.groups
+```
+
+```text title="Out[19]"
+{('bar', 'one'): RangeIndex(start=1, stop=2, step=1), ('bar', 'three'): RangeIndex(start=3, stop=4, step=1), ('bar', 'two'): RangeIndex(start=5, stop=6, step=1), ('foo', 'one'): RangeIndex(start=0, stop=12, step=6), ('foo', 'three'): RangeIndex(start=7, stop=8, step=1), ('foo', 'two'): RangeIndex(start=2, stop=6, step=2)}
+```
+
+```python title="In [20]"
+len(grouped)
+```
+
+```text title="Out[20]"
+6
+```
+
+`GroupBy`では、列名、GroupByの操作、そのほかの属性がタブ補完されます。
+
+```python title="In [21]"
+n = 10
+weight = np.random.normal(166, 20, size=n)
+height = np.random.normal(60, 10, size=n)
+time = pd.date_range("1/1/2000", periods=n)
+gender = np.random.choice(["male", "female"], size=n)
+df = pd.DataFrame(
+    {"height": height, "weight": weight, "gender": gender}, index=time
+)
+df
+```
+
+```text title="Out[21]"
+               height      weight  gender
+2000-01-01  42.849980  157.500553    male
+2000-01-02  49.607315  177.340407    male
+2000-01-03  56.293531  171.524640    male
+2000-01-04  48.421077  144.251986  female
+2000-01-05  46.556882  152.526206    male
+2000-01-06  68.448851  168.272968  female
+2000-01-07  70.757698  136.431469    male
+2000-01-08  58.909500  176.499753  female
+2000-01-09  76.435631  174.094104  female
+2000-01-10  45.306120  177.540920    male
+```
+
+```python title="In [22]"
+gb = df.groupby("gender")
+```
+
+```python title="In [23]"
+gb.<TAB>  # noqa: E225, E999
+```
+
+```text title="Out[23]"
+gb.agg        gb.boxplot    gb.cummin     gb.describe   gb.filter     gb.get_group  gb.height     gb.last       gb.median     gb.ngroups    gb.plot       gb.rank       gb.std        gb.transform
+gb.aggregate  gb.count      gb.cumprod    gb.dtype      gb.first      gb.groups     gb.hist       gb.max        gb.min        gb.nth        gb.prod       gb.resample   gb.sum        gb.var
+gb.apply      gb.cummax     gb.cumsum     gb.gender     gb.head       gb.indices    gb.mean       gb.name       gb.ohlc       gb.quantile   gb.size       gb.tail       gb.weight
+```
+
+### MultiIndexを使ったGroupBy {/* #groupby-with-multiindex */}
+
+[階層的インデックスを持つデータ](./advanced.mdx#hierarchical-indexing-multiindex)では、階層のレベルの1つでグループ化するのがとても自然です。
+
+2つのレベルの`MultiIndex`を持つSeriesを作りましょう。
+
+```python title="In [24]"
+arrays = [
+    ["bar", "bar", "baz", "baz", "foo", "foo", "qux", "qux"],
+    ["one", "two", "one", "two", "one", "two", "one", "two"],
+]
+index = pd.MultiIndex.from_arrays(arrays, names=["first", "second"])
+s = pd.Series(np.random.randn(8), index=index)
+s
+```
+
+```text title="Out[24]"
+first  second
+bar    one      -0.919854
+       two      -0.042379
+baz    one       1.247642
+       two      -0.009920
+foo    one       0.290213
+       two       0.495767
+qux    one       0.362949
+       two       1.548106
+dtype: float64
+```
+
+`s`のレベルの1つでグループ化できます。
+
+```python title="In [25]"
+grouped = s.groupby(level=0)
+grouped.sum()
+```
+
+```text title="Out[25]"
+first
+bar   -0.962232
+baz    1.237723
+foo    0.785980
+qux    1.911055
+dtype: float64
+```
+
+MultiIndexに名前が指定されていれば、レベルの番号の代わりに名前を渡せます。
+
+```python title="In [26]"
+s.groupby(level="second").sum()
+```
+
+```text title="Out[26]"
+second
+one    0.980950
+two    1.991575
+dtype: float64
+```
+
+複数のレベルでグループ化できます。
+
+```python title="In [27]"
+arrays = [
+    ["bar", "bar", "baz", "baz", "foo", "foo", "qux", "qux"],
+    ["doo", "doo", "bee", "bee", "bop", "bop", "bop", "bop"],
+    ["one", "two", "one", "two", "one", "two", "one", "two"],
+]
+index = pd.MultiIndex.from_arrays(arrays, names=["first", "second", "third"])
+s = pd.Series(np.random.randn(8), index=index)
+s
+```
+
+```text title="Out[27]"
+first  second  third
+bar    doo     one     -1.131345
+               two     -0.089329
+baz    bee     one      0.337863
+               two     -0.945867
+foo    bop     one     -0.932132
+               two      1.956030
+qux    bop     one      0.017587
+               two     -0.016692
+dtype: float64
+```
+
+```python title="In [28]"
+s.groupby(level=["first", "second"]).sum()
+```
+
+```text title="Out[28]"
+first  second
+bar    doo      -1.220674
+baz    bee      -0.608004
+foo    bop       1.023898
+qux    bop       0.000895
+dtype: float64
+```
+
+インデックスのレベル名をキーとして渡すこともできます。
+
+```python title="In [29]"
+s.groupby(["first", "second"]).sum()
+```
+
+```text title="Out[29]"
+first  second
+bar    doo      -1.220674
+baz    bee      -0.608004
+foo    bop       1.023898
+qux    bop       0.000895
+dtype: float64
+```
+
+`sum`関数と集約については、後で詳しく説明します。
+
+### インデックスのレベルと列によるDataFrameのグループ化 {/* #grouping-dataframe-with-index-levels-and-columns */}
+
+DataFrameは、列とインデックスのレベルの組み合わせでグループ化できます。列とインデックスの両方の名前を指定するか、[`Grouper`](https://pandas.pydata.org/docs/reference/api/pandas.Grouper.html)を使います。
+
+まず、MultiIndexを持つDataFrameを作りましょう。
+
+```python title="In [30]"
+arrays = [
+    ["bar", "bar", "baz", "baz", "foo", "foo", "qux", "qux"],
+    ["one", "two", "one", "two", "one", "two", "one", "two"],
+]
+index = pd.MultiIndex.from_arrays(arrays, names=["first", "second"])
+df = pd.DataFrame({"A": [1, 1, 1, 1, 2, 2, 3, 3], "B": np.arange(8)}, index=index)
+df
+```
+
+```text title="Out[30]"
+              A  B
+first second
+bar   one     1  0
+      two     1  1
+baz   one     1  2
+      two     1  3
+foo   one     2  4
+      two     2  5
+qux   one     3  6
+      two     3  7
+```
+
+次に、`df`を、インデックスのレベル`second`と`A`列でグループ化します。
+
+```python title="In [31]"
+df.groupby([pd.Grouper(level=1), "A"]).sum()
+```
+
+```text title="Out[31]"
+          B
+second A
+one    1  2
+       2  4
+       3  6
+two    1  4
+       2  5
+       3  7
+```
+
+インデックスのレベルは、名前でも指定できます。
+
+```python title="In [32]"
+df.groupby([pd.Grouper(level="second"), "A"]).sum()
+```
+
+```text title="Out[32]"
+          B
+second A
+one    1  2
+       2  4
+       3  6
+two    1  4
+       2  5
+       3  7
+```
+
+インデックスのレベル名は、キーとして直接`groupby`に指定できます。
+
+```python title="In [33]"
+df.groupby(["second", "A"]).sum()
+```
+
+```text title="Out[33]"
+          B
+second A
+one    1  2
+       2  4
+       3  6
+two    1  4
+       2  5
+       3  7
+```
+
+### GroupByでのDataFrameの列の選択 {/* #dataframe-column-selection-in-groupby */}
+
+DataFrameからGroupByオブジェクトを作った後、列ごとに異なる処理をしたいことがあります。DataFrameから列を取得するときと同じように、GroupByオブジェクトに`[]`を使います。
+
+```python title="In [34]"
+df = pd.DataFrame(
+    {
+        "A": ["foo", "bar", "foo", "bar", "foo", "bar", "foo", "foo"],
+        "B": ["one", "one", "two", "three", "two", "two", "one", "three"],
+        "C": np.random.randn(8),
+        "D": np.random.randn(8),
+    }
+)
+df
+```
+
+```text title="Out[34]"
+     A      B         C         D
+0  foo    one -0.575247  1.346061
+1  bar    one  0.254161  1.511763
+2  foo    two -1.143704  1.627081
+3  bar  three  0.215897 -0.990582
+4  foo    two  1.193555 -0.441652
+5  bar    two -0.077118  1.211526
+6  foo    one -0.408530  0.268520
+7  foo  three -0.862495  0.024580
+```
+
+```python title="In [35]"
+grouped = df.groupby(["A"])
+grouped_C = grouped["C"]
+grouped_D = grouped["D"]
+```
+
+これは主に、もっと長い次の書き方の糖衣構文です。
+
+```python title="In [36]"
+df["C"].groupby(df["A"])
+```
+
+```text title="Out[36]"
+<pandas.api.typing.SeriesGroupBy object at 0x000002210BE86250>
+```
+
+さらに、この方法では、渡したキーから求めた内部のグループ化情報を再計算せずに済みます。
+
+グループ化に使った列を操作したい場合は、それらを含めることもできます。
+
+```python title="In [37]"
+grouped[["A", "B"]].sum()
+```
+
+```text title="Out[37]"
+                   A                  B
+A
+bar        barbarbar        onethreetwo
+foo  foofoofoofoofoo  onetwotwoonethree
+```
+
+:::note
+
+pandasの`groupby`操作は、操作の後に、列のIndexオブジェクトの`name`フィールドを取り除きます。これにより、groupby操作の中での列の選択方法の間で、構文の一貫性が保たれます。
+
+:::
+
+## グループを反復する {/* #iterating-through-groups */}
+
+GroupByオブジェクトがあれば、グループ化したデータの反復はとても自然で、[`itertools.groupby()`](https://docs.python.org/ja/3/library/itertools.html#itertools.groupby)と同じように働きます。
+
+```python title="In [38]"
+grouped = df.groupby('A')
+for name, group in grouped:
+    print(name)
+    print(group)
+```
+
+```text title="Out[38]"
+bar
+     A      B         C         D
+1  bar    one  0.254161  1.511763
+3  bar  three  0.215897 -0.990582
+5  bar    two -0.077118  1.211526
+foo
+     A      B         C         D
+0  foo    one -0.575247  1.346061
+2  foo    two -1.143704  1.627081
+4  foo    two  1.193555 -0.441652
+6  foo    one -0.408530  0.268520
+7  foo  three -0.862495  0.024580
+```
+
+複数のキーでグループ化した場合、グループの名前はタプルになります。
+
+```python title="In [39]"
+for name, group in df.groupby(['A', 'B']):
+    print(name)
+    print(group)
+```
+
+```text title="Out[39]"
+('bar', 'one')
+     A    B         C         D
+1  bar  one  0.254161  1.511763
+('bar', 'three')
+     A      B         C         D
+3  bar  three  0.215897 -0.990582
+('bar', 'two')
+     A    B         C         D
+5  bar  two -0.077118  1.211526
+('foo', 'one')
+     A    B         C         D
+0  foo  one -0.575247  1.346061
+6  foo  one -0.408530  0.268520
+('foo', 'three')
+     A      B         C        D
+7  foo  three -0.862495  0.02458
+('foo', 'two')
+     A    B         C         D
+2  foo  two -1.143704  1.627081
+4  foo  two  1.193555 -0.441652
+```
+
+[リサンプリングしたグループの反復](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-iterating-label)も参照してください。
+
+## グループを選択する {/* #selecting-a-group */}
+
+[`DataFrameGroupBy.get_group()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.get_group.html)を使うと、1つのグループを選択できます。
+
+```python title="In [40]"
+grouped.get_group("bar")
+```
+
+```text title="Out[40]"
+     A      B         C         D
+1  bar    one  0.254161  1.511763
+3  bar  three  0.215897 -0.990582
+5  bar    two -0.077118  1.211526
+```
+
+複数の列でグループ化したオブジェクトの場合は、次のようにします。
+
+```python title="In [41]"
+df.groupby(["A", "B"]).get_group(("bar", "one"))
+```
+
+```text title="Out[41]"
+     A    B         C         D
+1  bar  one  0.254161  1.511763
+```
+
+## 集約 {/* #aggregation */}
+
+集約は、グループ化したオブジェクトの次元を減らすGroupBy操作です。集約の結果は、グループの各列に対するスカラー値になるか、少なくともスカラー値として扱われます。たとえば、値のグループの各列の合計を求めます。
+
+```python title="In [42]"
+animals = pd.DataFrame(
+    {
+        "kind": ["cat", "dog", "cat", "dog"],
+        "height": [9.1, 6.0, 9.5, 34.0],
+        "weight": [7.9, 7.5, 9.9, 198.0],
+    }
+)
+animals
+```
+
+```text title="Out[42]"
+  kind  height  weight
+0  cat     9.1     7.9
+1  dog     6.0     7.5
+2  cat     9.5     9.9
+3  dog    34.0   198.0
+```
+
+```python title="In [43]"
+animals.groupby("kind").sum()
+```
+
+```text title="Out[43]"
+      height  weight
+kind
+cat     18.6    17.8
+dog     40.0   205.5
+```
+
+結果では、デフォルトでグループのキーがインデックスに現れます。`as_index=False`を渡すと、代わりに列に含められます。
+
+```python title="In [44]"
+animals.groupby("kind", as_index=False).sum()
+```
+
+```text title="Out[44]"
+  kind  height  weight
+0  cat    18.6    17.8
+1  dog    40.0   205.5
+```
+
+### 組み込みの集約メソッド {/* #built-in-aggregation-methods */}
+
+一般的な集約の多くは、GroupByオブジェクトのメソッドとして組み込まれています。次の表のメソッドのうち、`*`の付いたものには、GroupBy専用の効率的な実装が*ありません*。
+
+| メソッド | 説明 |
+| --- | --- |
+| [`any()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.any.html) | グループの値に真とみなせるものがあるかどうかを調べる |
+| [`all()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.all.html) | グループの値がすべて真とみなせるかどうかを調べる |
+| [`count()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.count.html) | グループのNAでない値の数を計算する |
+| [`cov()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.cov.html) `*` | グループの共分散を計算する |
+| [`first()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.first.html) | 各グループで最初に現れる値を求める |
+| [`idxmax()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.idxmax.html) | 各グループの最大値のインデックスを求める |
+| [`idxmin()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.idxmin.html) | 各グループの最小値のインデックスを求める |
+| [`last()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.last.html) | 各グループで最後に現れる値を求める |
+| [`max()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.max.html) | 各グループの最大値を計算する |
+| [`mean()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.mean.html) | 各グループの平均を計算する |
+| [`median()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.median.html) | 各グループの中央値を計算する |
+| [`min()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.min.html) | 各グループの最小値を計算する |
+| [`nunique()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.nunique.html) | 各グループの重複しない値の数を計算する |
+| [`prod()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.prod.html) | 各グループの値の積を計算する |
+| [`quantile()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.quantile.html) | 各グループの値の、指定した分位数を計算する |
+| [`sem()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.sem.html) | 各グループの値の平均の標準誤差を計算する |
+| [`size()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.size.html) | 各グループの値の数を計算する |
+| [`skew()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.skew.html) `*` | 各グループの値の歪度を計算する |
+| [`std()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.std.html) | 各グループの値の標準偏差を計算する |
+| [`sum()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.sum.html) | 各グループの値の合計を計算する |
+| [`var()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.var.html) | 各グループの値の分散を計算する |
+
+例を示します。
+
+```python title="In [45]"
+df.groupby("A")[["C", "D"]].max()
+```
+
+```text title="Out[45]"
+            C         D
+A
+bar  0.254161  1.511763
+foo  1.193555  1.627081
+```
+
+```python title="In [46]"
+df.groupby(["A", "B"]).mean()
+```
+
+```text title="Out[46]"
+                  C         D
+A   B
+bar one    0.254161  1.511763
+    three  0.215897 -0.990582
+    two   -0.077118  1.211526
+foo one   -0.491888  0.807291
+    three -0.862495  0.024580
+    two    0.024925  0.592714
+```
+
+集約のもう1つの例は、各グループの大きさの計算です。これは、GroupByの`size`メソッドで行えます。グループ名をインデックス、各グループの大きさを値とするSeriesが返ります。
+
+```python title="In [47]"
+grouped = df.groupby(["A", "B"])
+grouped.size()
+```
+
+```text title="Out[47]"
+A    B
+bar  one      1
+     three    1
+     two      1
+foo  one      2
+     three    1
+     two      2
+dtype: int64
+```
+
+[`DataFrameGroupBy.describe()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.describe.html)メソッドは、それ自体は次元を減らすものではありませんが、各グループの要約統計量をまとめて求めるのに便利です。
+
+```python title="In [48]"
+grouped.describe()
+```
+
+```text title="Out[48]"
+              C                      ...
+          count      mean       std  ...       50%       75%       max
+A   B                                ...
+bar one     1.0  0.254161       NaN  ...  1.511763  1.511763  1.511763
+    three   1.0  0.215897       NaN  ... -0.990582 -0.990582 -0.990582
+    two     1.0 -0.077118       NaN  ...  1.211526  1.211526  1.211526
+foo one     2.0 -0.491888  0.117887  ...  0.807291  1.076676  1.346061
+    three   1.0 -0.862495       NaN  ...  0.024580  0.024580  0.024580
+    two     2.0  0.024925  1.652692  ...  0.592714  1.109898  1.627081
+
+[6 rows x 16 columns]
+```
+
+集約のもう1つの例は、各グループの重複しない値の数の計算です。[`DataFrameGroupBy.value_counts()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.value_counts.html)関数に似ていますが、重複しない値の数だけを数えます。
+
+```python title="In [49]"
+ll = [['foo', 1], ['foo', 2], ['foo', 2], ['bar', 1], ['bar', 1]]
+df4 = pd.DataFrame(ll, columns=["A", "B"])
+df4
+```
+
+```text title="Out[49]"
+     A  B
+0  foo  1
+1  foo  2
+2  foo  2
+3  bar  1
+4  bar  1
+```
+
+```python title="In [50]"
+df4.groupby("A")["B"].nunique()
+```
+
+```text title="Out[50]"
+A
+bar    1
+foo    2
+Name: B, dtype: int64
+```
+
+:::note
+
+デフォルトの`as_index=True`の場合、集約関数は、集約の単位となったグループを名前付きの*列*としては**返しません**。グループ化した列は、返されるオブジェクトの**インデックス**になります。
+
+`as_index=False`を渡すと、入力で名前付きの**インデックス**だったか*列*だったかに関係なく、集約の単位となったグループが名前付きの列として**返ります**。
+
+:::
+
+### `aggregate()`メソッド {/* #the-aggregate-method */}
+
+:::note
+
+[`aggregate()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.aggregate.html)メソッドは、さまざまな種類の入力を受け付けます。この節では、GroupByの各メソッドの文字列の別名を使う方法を説明します。ほかの入力については、以降の節で説明します。
+
+:::
+
+pandasが実装している、次元を減らすメソッドはどれも、文字列として[`aggregate()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.aggregate.html)に渡せます。短縮形の`agg`を使うことをおすすめします。対応するメソッドを呼び出した場合と同じように動作します。
+
+```python title="In [51]"
+grouped = df.groupby("A")
+grouped[["C", "D"]].aggregate("sum")
+```
+
+```text title="Out[51]"
+            C         D
+A
+bar  0.392940  1.732707
+foo -1.796421  2.824590
+```
+
+```python title="In [52]"
+grouped = df.groupby(["A", "B"])
+grouped.agg("sum")
+```
+
+```text title="Out[52]"
+                  C         D
+A   B
+bar one    0.254161  1.511763
+    three  0.215897 -0.990582
+    two   -0.077118  1.211526
+foo one   -0.983776  1.614581
+    three -0.862495  0.024580
+    two    0.049851  1.185429
+```
+
+集約の結果では、グループ名が新しいインデックスになります。複数のキーの場合、結果はデフォルトで[MultiIndex](./advanced.mdx#hierarchical-indexing-multiindex)になります。前に述べたように、これは`as_index`オプションで変えられます。
+
+```python title="In [53]"
+grouped = df.groupby(["A", "B"], as_index=False)
+grouped.agg("sum")
+```
+
+```text title="Out[53]"
+     A      B         C         D
+0  bar    one  0.254161  1.511763
+1  bar  three  0.215897 -0.990582
+2  bar    two -0.077118  1.211526
+3  foo    one -0.983776  1.614581
+4  foo  three -0.862495  0.024580
+5  foo    two  0.049851  1.185429
+```
+
+```python title="In [54]"
+df.groupby("A", as_index=False)[["C", "D"]].agg("sum")
+```
+
+```text title="Out[54]"
+     A         C         D
+0  bar  0.392940  1.732707
+1  foo -1.796421  2.824590
+```
+
+列名は結果の`MultiIndex`に保存されているので、DataFrameの関数[`DataFrame.reset_index()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.reset_index.html)を使っても同じ結果が得られます。ただし、余分なコピーが作られます。
+
+```python title="In [55]"
+df.groupby(["A", "B"]).agg("sum").reset_index()
+```
+
+```text title="Out[55]"
+     A      B         C         D
+0  bar    one  0.254161  1.511763
+1  bar  three  0.215897 -0.990582
+2  bar    two -0.077118  1.211526
+3  foo    one -0.983776  1.614581
+4  foo  three -0.862495  0.024580
+5  foo    two  0.049851  1.185429
+```
+
+### ユーザー定義関数による集約 {/* #aggregation-with-user-defined-functions */}
+
+独自の集約のために、ユーザー定義関数（UDF）を渡すこともできます。
+
+:::warning
+
+UDFで集約するとき、UDFは渡された`Series`を変更してはいけません。詳しくは[UDFによる変更](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-udf-mutation)を参照してください。
+
+:::
+
+:::note
+
+UDFによる集約は、GroupByのpandas組み込みメソッドを使うより性能が劣ることがよくあります。複雑な操作は、組み込みメソッドを使う操作のチェーンに分けることを検討してください。
+
+:::
+
+```python title="In [56]"
+animals
+```
+
+```text title="Out[56]"
+  kind  height  weight
+0  cat     9.1     7.9
+1  dog     6.0     7.5
+2  cat     9.5     9.9
+3  dog    34.0   198.0
+```
+
+```python title="In [57]"
+animals.groupby("kind")[["height"]].agg(lambda x: set(x))
+```
+
+```text title="Out[57]"
+           height
+kind
+cat    {9.1, 9.5}
+dog   {34.0, 6.0}
+```
+
+結果のdtypeは、集約関数のdtypeを反映します。グループによって結果のdtypeが異なる場合は、`DataFrame`を作るときと同じ方法で共通のdtypeが決まります。
+
+```python title="In [58]"
+animals.groupby("kind")[["height"]].agg(lambda x: x.astype(int).sum())
+```
+
+```text title="Out[58]"
+      height
+kind
+cat       18
+dog       40
+```
+
+### 複数の関数を一度に適用する {/* #applying-multiple-functions-at-once */}
+
+グループ化した`Series`では、関数のリストまたは辞書を[`SeriesGroupBy.agg()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.SeriesGroupBy.agg.html)に渡せます。出力はDataFrameになります。
+
+```python title="In [59]"
+grouped = df.groupby("A")
+grouped["C"].agg(["sum", "mean", "std"])
+```
+
+```text title="Out[59]"
+          sum      mean       std
+A
+bar  0.392940  0.130980  0.181231
+foo -1.796421 -0.359284  0.912265
+```
+
+グループ化した`DataFrame`では、関数のリストを[`DataFrameGroupBy.agg()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.agg.html)に渡して各列を集約できます。結果は、階層的な列インデックスを持ちます。
+
+```python title="In [60]"
+grouped[["C", "D"]].agg(["sum", "mean", "std"])
+```
+
+```text title="Out[60]"
+            C                             D
+          sum      mean       std       sum      mean       std
+A
+bar  0.392940  0.130980  0.181231  1.732707  0.577569  1.366330
+foo -1.796421 -0.359284  0.912265  2.824590  0.564918  0.884785
+```
+
+結果の集約には、関数自体の名前が付きます。
+
+`Series`で名前を変える必要がある場合は、次のように操作をつなげます。
+
+```python title="In [61]"
+(
+    grouped["C"]
+    .agg(["sum", "mean", "std"])
+    .rename(columns={"sum": "foo", "mean": "bar", "std": "baz"})
+)
+```
+
+```text title="Out[61]"
+          foo       bar       baz
+A
+bar  0.392940  0.130980  0.181231
+foo -1.796421 -0.359284  0.912265
+```
+
+または、新しい列の名前と集約関数からなるタプルのリストを渡すだけでもかまいません。
+
+```python title="In [62]"
+(
+   grouped["C"]
+   .agg([("foo", "sum"), ("bar", "mean"), ("baz", "std")])
+)
+```
+
+```text title="Out[62]"
+          foo       bar       baz
+A
+bar  0.392940  0.130980  0.181231
+foo -1.796421 -0.359284  0.912265
+```
+
+グループ化した`DataFrame`でも、同じように名前を変えられます。
+
+`rename`操作をつなげる方法は次のとおりです。
+
+```python title="In [63]"
+(
+    grouped[["C", "D"]].agg(["sum", "mean", "std"]).rename(
+        columns={"sum": "foo", "mean": "bar", "std": "baz"}
+    )
+)
+```
+
+```text title="Out[63]"
+            C                             D
+          foo       bar       baz       foo       bar       baz
+A
+bar  0.392940  0.130980  0.181231  1.732707  0.577569  1.366330
+foo -1.796421 -0.359284  0.912265  2.824590  0.564918  0.884785
+```
+
+タプルのリストを渡す方法は次のとおりです。
+
+```python title="In [64]"
+(
+   grouped[["C", "D"]].agg(
+      [("foo", "sum"), ("bar", "mean"), ("baz", "std")]
+   )
+)
+```
+
+```text title="Out[64]"
+            C                             D
+          foo       bar       baz       foo       bar       baz
+A
+bar  0.392940  0.130980  0.181231  1.732707  0.577569  1.366330
+foo -1.796421 -0.359284  0.912265  2.824590  0.564918  0.884785
+```
+
+:::note
+
+一般に、出力の列名は重複しないようにすべきですが、pandasでは、同じ関数（または同じ名前の2つの関数）を同じ列に適用できます。
+
+```python title="In [65]"
+grouped["C"].agg(["sum", "sum"])
+```
+
+```text title="Out[65]"
+          sum       sum
+A
+bar  0.392940  0.392940
+foo -1.796421 -1.796421
+```
+
+複数のラムダ式を渡すこともできます。この場合、pandasは（名前のない）ラムダ関数の名前を変え、2つ目以降のラムダ式に`_<i>`を付け加えます。
+
+```python title="In [66]"
+grouped["C"].agg([lambda x: x.max() - x.min(), lambda x: x.median() - x.mean()])
+```
+
+```text title="Out[66]"
+     <lambda_0>  <lambda_1>
+A
+bar    0.331279    0.084917
+foo    2.337259   -0.215962
+```
+
+:::
+
+### 名前付き集約 {/* #named-aggregation */}
+
+*出力の列名を制御しながら*列ごとの集約を行えるように、pandasは[`DataFrameGroupBy.agg()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.agg.html)と[`SeriesGroupBy.agg()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.SeriesGroupBy.agg.html)で、「名前付き集約」と呼ばれる特別な構文を受け付けます。
+
+- キーワードは*出力*の列名
+- 値は、最初の要素が選択する列、2番目の要素がその列に適用する集約のタプル。引数の意味をわかりやすくするために、pandasには`['column', 'aggfunc']`というフィールドを持つ名前付きタプル[`NamedAgg`](https://pandas.pydata.org/docs/reference/api/pandas.NamedAgg.html)がある。いつものように、集約には呼び出し可能オブジェクトか文字列の別名を使える
+
+```python title="In [67]"
+animals
+```
+
+```text title="Out[67]"
+  kind  height  weight
+0  cat     9.1     7.9
+1  dog     6.0     7.5
+2  cat     9.5     9.9
+3  dog    34.0   198.0
+```
+
+```python title="In [68]"
+animals.groupby("kind").agg(
+    min_height=pd.NamedAgg(column="height", aggfunc="min"),
+    max_height=pd.NamedAgg(column="height", aggfunc="max"),
+    average_weight=pd.NamedAgg(column="weight", aggfunc="mean"),
+)
+```
+
+```text title="Out[68]"
+      min_height  max_height  average_weight
+kind
+cat          9.1         9.5            8.90
+dog          6.0        34.0          102.75
+```
+
+[`NamedAgg`](https://pandas.pydata.org/docs/reference/api/pandas.NamedAgg.html)は単なる`namedtuple`です。普通のタプルも使えます。
+
+```python title="In [69]"
+animals.groupby("kind").agg(
+    min_height=("height", "min"),
+    max_height=("height", "max"),
+    average_weight=("weight", "mean"),
+)
+```
+
+```text title="Out[69]"
+      min_height  max_height  average_weight
+kind
+cat          9.1         9.5            8.90
+dog          6.0        34.0          102.75
+```
+
+必要な列名がPythonのキーワードとして有効でない場合は、辞書を作ってキーワード引数を展開します。
+
+```python title="In [70]"
+animals.groupby("kind").agg(
+    **{
+        "total weight": pd.NamedAgg(column="weight", aggfunc="sum")
+    }
+)
+```
+
+```text title="Out[70]"
+      total weight
+kind
+cat           17.8
+dog          205.5
+```
+
+名前付き集約を使うとき、追加のキーワード引数は集約関数に渡されません。`**kwargs`として渡せるのは、`(column, aggfunc)`の組だけです。集約関数に追加の引数が必要な場合は、[`functools.partial()`](https://docs.python.org/ja/3/library/functools.html#functools.partial)を使って部分適用してください。
+
+名前付き集約は、Seriesのgroupbyの集約でも使えます。この場合は列を選択しないので、値は関数だけです。
+
+```python title="In [71]"
+animals.groupby("kind").height.agg(
+    min_height="min",
+    max_height="max",
+)
+```
+
+```text title="Out[71]"
+      min_height  max_height
+kind
+cat          9.1         9.5
+dog          6.0        34.0
+```
+
+### DataFrameの列に異なる関数を適用する {/* #applying-different-functions-to-dataframe-columns */}
+
+`aggregate`に辞書を渡すと、DataFrameの列ごとに異なる集約を適用できます。
+
+```python title="In [72]"
+grouped.agg({"C": "sum", "D": lambda x: np.std(x, ddof=1)})
+```
+
+```text title="Out[72]"
+            C         D
+A
+bar  0.392940  1.366330
+foo -1.796421  0.884785
+```
+
+関数名は文字列でもかまいません。文字列が有効であるためには、GroupByに実装されている必要があります。
+
+```python title="In [73]"
+grouped.agg({"C": "sum", "D": "std"})
+```
+
+```text title="Out[73]"
+            C         D
+A
+bar  0.392940  1.366330
+foo -1.796421  0.884785
+```
+
+## 変換 {/* #transformation */}
+
+変換は、グループ化したオブジェクトと同じインデックスを持つ結果になるGroupBy操作です。一般的な例に、[`cumsum()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.cumsum.html)や[`diff()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.diff.html)があります。
+
+```python title="In [74]"
+speeds
+```
+
+```text title="Out[74]"
+          class           order  max_speed
+falcon     bird   Falconiformes      389.0
+parrot     bird  Psittaciformes       24.0
+lion     mammal       Carnivora       80.2
+monkey   mammal        Primates        NaN
+leopard  mammal       Carnivora       58.0
+```
+
+```python title="In [75]"
+grouped = speeds.groupby("class")["max_speed"]
+grouped.cumsum()
+```
+
+```text title="Out[75]"
+falcon     389.0
+parrot     413.0
+lion        80.2
+monkey       NaN
+leopard    138.2
+Name: max_speed, dtype: float64
+```
+
+```python title="In [76]"
+grouped.diff()
+```
+
+```text title="Out[76]"
+falcon       NaN
+parrot    -365.0
+lion         NaN
+monkey       NaN
+leopard      NaN
+Name: max_speed, dtype: float64
+```
+
+集約とは違い、元のオブジェクトを分割するのに使ったグループは、結果に含まれません。
+
+:::note
+
+変換の結果には、分割に使ったグループが含まれないので、[`DataFrame.groupby()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html)と[`Series.groupby()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.groupby.html)の`as_index`引数と`sort`引数は効果がありません。
+
+:::
+
+変換のよくある使い方は、結果を元のDataFrameに追加することです。
+
+```python title="In [77]"
+result = speeds.copy()
+result["cumsum"] = grouped.cumsum()
+result["diff"] = grouped.diff()
+result
+```
+
+```text title="Out[77]"
+          class           order  max_speed  cumsum   diff
+falcon     bird   Falconiformes      389.0   389.0    NaN
+parrot     bird  Psittaciformes       24.0   413.0 -365.0
+lion     mammal       Carnivora       80.2    80.2    NaN
+monkey   mammal        Primates        NaN     NaN    NaN
+leopard  mammal       Carnivora       58.0   138.2    NaN
+```
+
+### 組み込みの変換メソッド {/* #built-in-transformation-methods */}
+
+GroupByの次のメソッドは、変換として働きます。
+
+| メソッド | 説明 |
+| --- | --- |
+| [`bfill()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.bfill.html) | 各グループの中で、NAの値を後ろの値で埋める |
+| [`cumcount()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.cumcount.html) | 各グループの中で、累積の個数を計算する |
+| [`cummax()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.cummax.html) | 各グループの中で、累積の最大値を計算する |
+| [`cummin()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.cummin.html) | 各グループの中で、累積の最小値を計算する |
+| [`cumprod()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.cumprod.html) | 各グループの中で、累積の積を計算する |
+| [`cumsum()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.cumsum.html) | 各グループの中で、累積の合計を計算する |
+| [`diff()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.diff.html) | 各グループの中で、隣り合う値の差を計算する |
+| [`ffill()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.ffill.html) | 各グループの中で、NAの値を前の値で埋める |
+| [`pct_change()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.pct_change.html) | 各グループの中で、隣り合う値の変化率を計算する |
+| [`rank()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.rank.html) | 各グループの中で、それぞれの値の順位を計算する |
+| [`shift()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.shift.html) | 各グループの中で、値を上または下にずらす |
+
+さらに、組み込みの集約メソッドを文字列として[`transform()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.transform.html)に渡すと（次の節を参照）、結果がグループ全体にブロードキャストされ、変換した結果になります。集約メソッドに効率的な実装があれば、これも高速です。
+
+### `transform()`メソッド {/* #the-transform-method */}
+
+[集約メソッド](#the-aggregate-method)と同じように、[`transform()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.transform.html)メソッドには、前の節の組み込みの変換メソッドの文字列の別名を渡せます。組み込みの集約メソッドの文字列の別名*も*渡せます。集約メソッドを渡すと、結果がグループ全体にブロードキャストされます。
+
+```python title="In [78]"
+speeds
+```
+
+```text title="Out[78]"
+          class           order  max_speed
+falcon     bird   Falconiformes      389.0
+parrot     bird  Psittaciformes       24.0
+lion     mammal       Carnivora       80.2
+monkey   mammal        Primates        NaN
+leopard  mammal       Carnivora       58.0
+```
+
+```python title="In [79]"
+grouped = speeds.groupby("class")[["max_speed"]]
+grouped.transform("cumsum")
+```
+
+```text title="Out[79]"
+         max_speed
+falcon       389.0
+parrot       413.0
+lion          80.2
+monkey         NaN
+leopard      138.2
+```
+
+```python title="In [80]"
+grouped.transform("sum")
+```
+
+```text title="Out[80]"
+         max_speed
+falcon       413.0
+parrot       413.0
+lion         138.2
+monkey       138.2
+leopard      138.2
+```
+
+文字列の別名のほかに、[`transform()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.transform.html)メソッドにはユーザー定義関数（UDF）も渡せます。UDFは、次の条件を満たさなければなりません。
+
+- グループの塊と同じ大きさか、グループの塊の大きさにブロードキャスト可能な結果を返す（たとえばスカラー。`grouped.transform(lambda x: x.iloc[-1])`）
+- グループの塊に対して、列ごとに動作する。変換は、chunk.applyを使って最初のグループの塊に適用される
+- グループの塊に対して、その場での操作を行わない。グループの塊は不変なものとして扱うこと。グループの塊を変更すると、予期しない結果になることがある。詳しくは[UDFによる変更](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-udf-mutation)を参照
+- （省略可能）グループの塊全体のすべての列を一度に処理する。これに対応していれば、*2つ目*の塊から高速な処理が使われる
+
+:::note
+
+`transform`にUDFを渡す変換は、GroupByの組み込みメソッドを使うより性能が劣ることがよくあります。複雑な操作は、組み込みメソッドを使う操作のチェーンに分けることを検討してください。
+
+この節の例はすべて、UDFを使う代わりに組み込みメソッドを呼び出すと、もっと高速にできます。[後の例](#groupby-efficient-transforms)を参照してください。
+
+:::
+
+:::note[バージョン2.0.0で変更]
+
+グループ化したDataFrameに`.transform`を使い、変換関数がDataFrameを返す場合、pandasは結果のインデックスを入力のインデックスに整列するようになりました。変換関数の中で`.to_numpy()`を呼び出すと、整列を避けられます。
+
+:::
+
+[`aggregate()`メソッド](#the-aggregate-method)と同じように、結果のdtypeは変換関数のdtypeを反映します。グループによって結果のdtypeが異なる場合は、`DataFrame`を作るときと同じ方法で共通のdtypeが決まります。
+
+各グループの中でデータを標準化したいとします。
+
+```python title="In [81]"
+index = pd.date_range("10/1/1999", periods=1100)
+ts = pd.Series(np.random.normal(0.5, 2, 1100), index)
+ts = ts.rolling(window=100, min_periods=100).mean().dropna()
+ts.head()
+```
+
+```text title="Out[81]"
+2000-01-08    0.779333
+2000-01-09    0.778852
+2000-01-10    0.786476
+2000-01-11    0.782797
+2000-01-12    0.798110
+Freq: D, dtype: float64
+```
+
+```python title="In [82]"
+ts.tail()
+```
+
+```text title="Out[82]"
+2002-09-30    0.660294
+2002-10-01    0.631095
+2002-10-02    0.673601
+2002-10-03    0.709213
+2002-10-04    0.719369
+Freq: D, dtype: float64
+```
+
+```python title="In [83]"
+transformed = ts.groupby(lambda x: x.year).transform(
+    lambda x: (x - x.mean()) / x.std()
+)
+```
+
+結果は、各グループの中で（浮動小数点の誤差の範囲で）平均0、標準偏差1になるはずです。これは簡単に確かめられます。
+
+```python title="In [84]"
+# Original Data
+grouped = ts.groupby(lambda x: x.year)
+grouped.mean()
+```
+
+```text title="Out[84]"
+2000    0.442441
+2001    0.526246
+2002    0.459365
+dtype: float64
+```
+
+```python title="In [85]"
+grouped.std()
+```
+
+```text title="Out[85]"
+2000    0.131752
+2001    0.210945
+2002    0.128753
+dtype: float64
+```
+
+```python title="In [86]"
+# Transformed Data
+grouped_trans = transformed.groupby(lambda x: x.year)
+grouped_trans.mean()
+```
+
+```text title="Out[86]"
+2000   -4.960439e-16
+2001   -1.730731e-16
+2002    3.635279e-16
+dtype: float64
+```
+
+```python title="In [87]"
+grouped_trans.std()
+```
+
+```text title="Out[87]"
+2000    1.0
+2001    1.0
+2002    1.0
+dtype: float64
+```
+
+元のデータセットと変換したデータセットを、目で比べることもできます。
+
+```python title="In [88]"
+compare = pd.DataFrame({"Original": ts, "Transformed": transformed})
+compare.plot()
+```
+
+```text title="Out[88]"
+<Axes: >
+```
+
+![Group by: split-apply-combine：図1](./img/groupby-01.png)
+
+出力の次元がより低い変換関数の結果は、入力の配列の形状に合わせてブロードキャストされます。
+
+```python title="In [89]"
+ts.groupby(lambda x: x.year).transform(lambda x: x.max() - x.min())
+```
+
+```text title="Out[89]"
+2000-01-08    0.623893
+2000-01-09    0.623893
+2000-01-10    0.623893
+2000-01-11    0.623893
+2000-01-12    0.623893
+                ...
+2002-09-30    0.558275
+2002-10-01    0.558275
+2002-10-02    0.558275
+2002-10-03    0.558275
+2002-10-04    0.558275
+Freq: D, Length: 1001, dtype: float64
+```
+
+もう1つのよくあるデータ変換は、欠損データをグループの平均で置き換えることです。
+
+```python title="In [90]"
+cols = ["A", "B", "C"]
+values = np.random.randn(1000, 3)
+values[np.random.randint(0, 1000, 100), 0] = np.nan
+values[np.random.randint(0, 1000, 50), 1] = np.nan
+values[np.random.randint(0, 1000, 200), 2] = np.nan
+data_df = pd.DataFrame(values, columns=cols)
+data_df
+```
+
+```text title="Out[90]"
+            A         B         C
+0    1.539708 -1.166480  0.533026
+1    1.302092 -0.505754       NaN
+2   -0.371983  1.104803 -0.651520
+3   -1.309622  1.118697 -1.161657
+4   -1.924296  0.396437  0.812436
+..        ...       ...       ...
+995 -0.093110  0.683847 -0.774753
+996 -0.185043  1.438572       NaN
+997 -0.394469 -0.642343  0.011374
+998 -1.174126  1.857148       NaN
+999  0.234564  0.517098  0.393534
+
+[1000 rows x 3 columns]
+```
+
+```python title="In [91]"
+countries = np.array(["US", "UK", "GR", "JP"])
+key = countries[np.random.randint(0, 4, 1000)]
+grouped = data_df.groupby(key)
+# Non-NA count in each group
+grouped.count()
+```
+
+```text title="Out[91]"
+      A    B    C
+GR  209  217  189
+JP  240  255  217
+UK  216  231  193
+US  239  250  217
+```
+
+```python title="In [92]"
+transformed = grouped.transform(lambda x: x.fillna(x.mean()))
+```
+
+変換したデータでもグループの平均が変わっていないことと、変換したデータにNAが含まれていないことを確かめられます。
+
+```python title="In [93]"
+grouped_trans = transformed.groupby(key)
+grouped.mean()  # original group means
+```
+
+```text title="Out[93]"
+           A         B         C
+GR -0.098371 -0.015420  0.068053
+JP  0.069025  0.023100 -0.077324
+UK  0.034069 -0.052580 -0.116525
+US  0.058664 -0.020399  0.028603
+```
+
+```python title="In [94]"
+grouped_trans.mean()  # transformation did not change group means
+```
+
+```text title="Out[94]"
+           A         B         C
+GR -0.098371 -0.015420  0.068053
+JP  0.069025  0.023100 -0.077324
+UK  0.034069 -0.052580 -0.116525
+US  0.058664 -0.020399  0.028603
+```
+
+```python title="In [95]"
+grouped.count()  # original has some missing data points
+```
+
+```text title="Out[95]"
+      A    B    C
+GR  209  217  189
+JP  240  255  217
+UK  216  231  193
+US  239  250  217
+```
+
+```python title="In [96]"
+grouped_trans.count()  # counts after transformation
+```
+
+```text title="Out[96]"
+      A    B    C
+GR  228  228  228
+JP  267  267  267
+UK  247  247  247
+US  258  258  258
+```
+
+```python title="In [97]"
+grouped_trans.size()  # Verify non-NA count equals group size
+```
+
+```text title="Out[97]"
+GR    228
+JP    267
+UK    247
+US    258
+dtype: int64
+```
+
+<Anchor id="groupby-efficient-transforms" />
+
+前の注記で述べたように、この節のどの例も、組み込みメソッドを使うともっと効率的に計算できます。次のコードでは、UDFを使う非効率な方法をコメントアウトし、その下に高速な方法を示しています。
+
+```python title="In [98]"
+# result = ts.groupby(lambda x: x.year).transform(
+#     lambda x: (x - x.mean()) / x.std()
+# )
+grouped = ts.groupby(lambda x: x.year)
+result = (ts - grouped.transform("mean")) / grouped.transform("std")
+# result = ts.groupby(lambda x: x.year).transform(lambda x: x.max() - x.min())
+grouped = ts.groupby(lambda x: x.year)
+result = grouped.transform("max") - grouped.transform("min")
+# grouped = data_df.groupby(key)
+# result = grouped.transform(lambda x: x.fillna(x.mean()))
+grouped = data_df.groupby(key)
+result = data_df.fillna(grouped.transform("mean"))
+```
+
+### ウィンドウ操作とリサンプリング操作 {/* #window-and-resample-operations */}
+
+`resample()`、`expanding()`、`rolling()`を、groupbyのメソッドとして使えます。
+
+次の例では、A列のグループに基づいて、B列の標本に`rolling()`メソッドを適用します。
+
+```python title="In [99]"
+df_re = pd.DataFrame({"A": [1] * 10 + [5] * 10, "B": np.arange(20)})
+df_re
+```
+
+```text title="Out[99]"
+    A   B
+0   1   0
+1   1   1
+2   1   2
+3   1   3
+4   1   4
+.. ..  ..
+15  5  15
+16  5  16
+17  5  17
+18  5  18
+19  5  19
+
+[20 rows x 2 columns]
+```
+
+```python title="In [100]"
+df_re.groupby("A").rolling(4).B.mean()
+```
+
+```text title="Out[100]"
+A
+1  0      NaN
+   1      NaN
+   2      NaN
+   3      1.5
+   4      2.5
+         ...
+5  15    13.5
+   16    14.5
+   17    15.5
+   18    16.5
+   19    17.5
+Name: B, Length: 20, dtype: float64
+```
+
+`expanding()`メソッドは、各グループのすべての要素について、指定した操作（例では`sum()`）を累積します。
+
+```python title="In [101]"
+df_re.groupby("A").expanding().sum()
+```
+
+```text title="Out[101]"
+          B
+A
+1 0     0.0
+  1     1.0
+  2     3.0
+  3     6.0
+  4    10.0
+...     ...
+5 15   75.0
+  16   91.0
+  17  108.0
+  18  126.0
+  19  145.0
+
+[20 rows x 1 columns]
+```
+
+`resample()`メソッドを使って、データフレームの各グループを1日ごとの頻度にし、欠損値を`ffill()`メソッドで補いたいとします。
+
+```python title="In [102]"
+df_re = pd.DataFrame(
+    {
+        "date": pd.date_range(start="2016-01-01", periods=4, freq="W"),
+        "group": [1, 1, 2, 2],
+        "val": [5, 6, 7, 8],
+    }
+).set_index("date")
+df_re
+```
+
+```text title="Out[102]"
+            group  val
+date
+2016-01-03      1    5
+2016-01-10      1    6
+2016-01-17      2    7
+2016-01-24      2    8
+```
+
+```python title="In [103]"
+df_re.groupby("group").resample("1D").ffill()
+```
+
+```text title="Out[103]"
+                  val
+group date
+1     2016-01-03    5
+      2016-01-04    5
+      2016-01-05    5
+      2016-01-06    5
+      2016-01-07    5
+...               ...
+2     2016-01-20    7
+      2016-01-21    7
+      2016-01-22    7
+      2016-01-23    7
+      2016-01-24    8
+
+[16 rows x 1 columns]
+```
+
+## 絞り込み {/* #filtration */}
+
+絞り込みは、グループ化した元のオブジェクトの部分集合を取り出すGroupBy操作です。グループ全体、グループの一部、またはその両方を取り除けます。絞り込みは、呼び出し元のオブジェクトを絞り込んだものを返します。グループ化に使った列が渡されていれば、それも含まれます。次の例では、`class`が結果に含まれています。
+
+```python title="In [104]"
+speeds
+```
+
+```text title="Out[104]"
+          class           order  max_speed
+falcon     bird   Falconiformes      389.0
+parrot     bird  Psittaciformes       24.0
+lion     mammal       Carnivora       80.2
+monkey   mammal        Primates        NaN
+leopard  mammal       Carnivora       58.0
+```
+
+```python title="In [105]"
+speeds.groupby("class").nth(1)
+```
+
+```text title="Out[105]"
+         class           order  max_speed
+parrot    bird  Psittaciformes       24.0
+monkey  mammal        Primates        NaN
+```
+
+:::note
+
+集約とは違い、絞り込みは結果のインデックスにグループのキーを追加しません。そのため、`as_index=False`や`sort=True`を渡しても、これらのメソッドには影響しません。
+
+:::
+
+絞り込みは、GroupByオブジェクトの列の選択に従います。
+
+```python title="In [106]"
+speeds.groupby("class")[["order", "max_speed"]].nth(1)
+```
+
+```text title="Out[106]"
+                 order  max_speed
+parrot  Psittaciformes       24.0
+monkey        Primates        NaN
+```
+
+### 組み込みの絞り込み {/* #built-in-filtrations */}
+
+GroupByの次のメソッドは、絞り込みとして働きます。どれもGroupBy専用の効率的な実装があります。
+
+| メソッド | 説明 |
+| --- | --- |
+| [`head()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.head.html) | 各グループの先頭の行を選択する |
+| [`nth()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.nth.html) | 各グループのn番目の行を選択する |
+| [`tail()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.tail.html) | 各グループの末尾の行を選択する |
+
+変換とブールインデックスを組み合わせて、グループの中で複雑な絞り込みを行うこともできます。たとえば、製品のグループとその量が与えられていて、各グループの中で、合計の量の90%以下を占める最も大きい製品だけにデータを絞り込みたいとします。
+
+```python title="In [107]"
+product_volumes = pd.DataFrame(
+    {
+        "group": list("xxxxyyy"),
+        "product": list("abcdefg"),
+        "volume": [10, 30, 20, 15, 40, 10, 20],
+    }
+)
+product_volumes
+```
+
+```text title="Out[107]"
+  group product  volume
+0     x       a      10
+1     x       b      30
+2     x       c      20
+3     x       d      15
+4     y       e      40
+5     y       f      10
+6     y       g      20
+```
+
+```python title="In [108]"
+# Sort by volume to select the largest products first
+product_volumes = product_volumes.sort_values("volume", ascending=False)
+grouped = product_volumes.groupby("group")["volume"]
+cumpct = grouped.cumsum() / grouped.transform("sum")
+cumpct
+```
+
+```text title="Out[108]"
+4    0.571429
+1    0.400000
+2    0.666667
+6    0.857143
+3    0.866667
+0    1.000000
+5    1.000000
+Name: volume, dtype: float64
+```
+
+```python title="In [109]"
+significant_products = product_volumes[cumpct <= 0.9]
+significant_products.sort_values(["group", "product"])
+```
+
+```text title="Out[109]"
+  group product  volume
+1     x       b      30
+2     x       c      20
+3     x       d      15
+4     y       e      40
+6     y       g      20
+```
+
+### `filter`メソッド {/* #the-filter-method */}
+
+:::note
+
+`filter`にユーザー定義関数（UDF）を渡す絞り込みは、GroupByの組み込みメソッドを使うより性能が劣ることがよくあります。複雑な操作は、組み込みメソッドを使う操作のチェーンに分けることを検討してください。
+
+:::
+
+`filter`メソッドは、グループ全体に適用すると`True`か`False`を返すユーザー定義関数（UDF）を受け取ります。`filter`メソッドの結果は、UDFが`True`を返したグループの部分集合です。
+
+グループの合計が2より大きいグループに属する要素だけを取り出したいとします。
+
+```python title="In [110]"
+sf = pd.Series([1, 1, 2, 3, 3, 3])
+sf.groupby(sf).filter(lambda x: x.sum() > 2)
+```
+
+```text title="Out[110]"
+3    3
+4    3
+5    3
+dtype: int64
+```
+
+もう1つの便利な操作は、要素が2、3個しかないグループに属する要素を取り除くことです。
+
+```python title="In [111]"
+dff = pd.DataFrame({"A": np.arange(8), "B": list("aabbbbcc")})
+dff.groupby("B").filter(lambda x: len(x) > 2)
+```
+
+```text title="Out[111]"
+   A  B
+2  2  b
+3  3  b
+4  4  b
+5  5  b
+```
+
+または、条件に合わないグループを取り除く代わりに、同じインデックスを持ち、条件を満たさないグループがNaNで埋められたオブジェクトを返すこともできます。
+
+```python title="In [112]"
+dff.groupby("B").filter(lambda x: len(x) > 2, dropna=False)
+```
+
+```text title="Out[112]"
+     A    B
+0  NaN  NaN
+1  NaN  NaN
+2  2.0    b
+3  3.0    b
+4  4.0    b
+5  5.0    b
+6  NaN  NaN
+7  NaN  NaN
+```
+
+複数の列を持つDataFrameでは、絞り込みの基準にする列を明示的に指定してください。
+
+```python title="In [113]"
+dff["C"] = np.arange(8)
+dff.groupby("B").filter(lambda x: len(x["C"]) > 2)
+```
+
+```text title="Out[113]"
+   A  B  C
+2  2  b  2
+3  3  b  3
+4  4  b  4
+5  5  b  5
+```
+
+## 柔軟な`apply` {/* #flexible-apply */}
+
+グループ化したデータへの操作の中には、集約、変換、絞り込みのどれにも当てはまらないものがあります。そのような場合は、`apply`関数を使えます。
+
+:::warning
+
+`apply`は、渡されたものに応じて、次元を減らすもの、変換するもの、絞り込むものの*どれ*として動作すべきかを、結果から推測しなければなりません。そのため、グループ化した列は、出力に含まれることも含まれないこともあります。賢く推測しようとしますが、間違えることもあります。
+
+:::
+
+:::note
+
+この節の例はすべて、pandasのほかの機能を使うと、もっと確実に、もっと効率的に計算できます。
+
+:::
+
+```python title="In [114]"
+df
+```
+
+```text title="Out[114]"
+     A      B         C         D
+0  foo    one -0.575247  1.346061
+1  bar    one  0.254161  1.511763
+2  foo    two -1.143704  1.627081
+3  bar  three  0.215897 -0.990582
+4  foo    two  1.193555 -0.441652
+5  bar    two -0.077118  1.211526
+6  foo    one -0.408530  0.268520
+7  foo  three -0.862495  0.024580
+```
+
+```python title="In [115]"
+grouped = df.groupby("A")
+# could also just call .describe()
+grouped["C"].apply(lambda x: x.describe())
+```
+
+```text title="Out[115]"
+A
+bar  count    3.000000
+     mean     0.130980
+     std      0.181231
+     min     -0.077118
+     25%      0.069390
+                ...
+foo  min     -1.143704
+     25%     -0.862495
+     50%     -0.575247
+     75%     -0.408530
+     max      1.193555
+Name: C, Length: 16, dtype: float64
+```
+
+返される結果の次元が変わることもあります。
+
+```python title="In [116]"
+grouped = df.groupby('A')['C']
+def f(group):
+    return pd.DataFrame({'original': group,
+                         'demeaned': group - group.mean()})
+grouped.apply(f)
+```
+
+```text title="Out[116]"
+       original  demeaned
+A
+bar 1  0.254161  0.123181
+    3  0.215897  0.084917
+    5 -0.077118 -0.208098
+foo 0 -0.575247 -0.215962
+    2 -1.143704 -0.784420
+    4  1.193555  1.552839
+    6 -0.408530 -0.049245
+    7 -0.862495 -0.503211
+```
+
+Seriesの`apply`は、適用した関数がSeriesを返す場合にも使え、結果をDataFrameに変換することがあります。
+
+```python title="In [117]"
+def f(x):
+    return pd.Series([x, x ** 2], index=["x", "x^2"])
+s = pd.Series(np.random.rand(5))
+s
+```
+
+```text title="Out[117]"
+0    0.582898
+1    0.098352
+2    0.001438
+3    0.009420
+4    0.815826
+dtype: float64
+```
+
+```python title="In [118]"
+s.apply(f)
+```
+
+```text title="Out[118]"
+          x       x^2
+0  0.582898  0.339770
+1  0.098352  0.009673
+2  0.001438  0.000002
+3  0.009420  0.000089
+4  0.815826  0.665572
+```
+
+[`aggregate()`メソッド](#the-aggregate-method)と同じように、結果のdtypeはapplyに渡した関数のdtypeを反映します。グループによって結果のdtypeが異なる場合は、`DataFrame`を作るときと同じ方法で共通のdtypeが決まります。
+
+### `group_keys`でグループ化した列の配置を制御する {/* #control-grouped-columns-placement-with-group-keys */}
+
+グループ化した列をインデックスに含めるかどうかは、`group_keys`引数で制御できます。デフォルトは`True`です。次の2つを比べてみてください。
+
+```python title="In [119]"
+df.groupby("A", group_keys=True).apply(lambda x: x)
+```
+
+```text title="Out[119]"
+           B         C         D
+A
+bar 1    one  0.254161  1.511763
+    3  three  0.215897 -0.990582
+    5    two -0.077118  1.211526
+foo 0    one -0.575247  1.346061
+    2    two -1.143704  1.627081
+    4    two  1.193555 -0.441652
+    6    one -0.408530  0.268520
+    7  three -0.862495  0.024580
+```
+
+```python title="In [120]"
+df.groupby("A", group_keys=False).apply(lambda x: x)
+```
+
+```text title="Out[120]"
+       B         C         D
+0    one -0.575247  1.346061
+1    one  0.254161  1.511763
+2    two -1.143704  1.627081
+3  three  0.215897 -0.990582
+4    two  1.193555 -0.441652
+5    two -0.077118  1.211526
+6    one -0.408530  0.268520
+7  three -0.862495  0.024580
+```
+
+## Numbaによる高速化 {/* #numba-accelerated-routines */}
+
+任意の依存ライブラリとして[Numba](https://numba.pydata.org/)がインストールされている場合、`transform`メソッドと`aggregate`メソッドで、`engine='numba'`引数と`engine_kwargs`引数を使えます。引数の一般的な使い方と性能についての注意は、[Numbaによる性能の向上](https://pandas.pydata.org/docs/user_guide/enhancingperf.html#enhancingperf-numba)を参照してください。
+
+関数のシグネチャは、**正確に**`values, index`で始まっていなければなりません。各グループに属するデータが`values`に、グループのインデックスが`index`に渡されるからです。
+
+:::warning
+
+`engine='numba'`を使う場合、内部に「代わりの処理に切り替える」動作はありません。グループのデータとグループのインデックスは、JITコンパイルされたユーザー定義関数にNumPy配列として渡され、ほかの方法での実行は試みられません。
+
+:::
+
+## そのほかの便利な機能 {/* #other-useful-features */}
+
+### 数値でない列の除外 {/* #exclusion-of-non-numeric-columns */}
+
+これまで見てきた例のDataFrameを、もう一度考えます。
+
+```python title="In [121]"
+df
+```
+
+```text title="Out[121]"
+     A      B         C         D
+0  foo    one -0.575247  1.346061
+1  bar    one  0.254161  1.511763
+2  foo    two -1.143704  1.627081
+3  bar  three  0.215897 -0.990582
+4  foo    two  1.193555 -0.441652
+5  bar    two -0.077118  1.211526
+6  foo    one -0.408530  0.268520
+7  foo  three -0.862495  0.024580
+```
+
+`A`列でグループ化して標準偏差を計算したいとします。少し問題があり、`B`列は数値でないため、そのデータは必要ありません。`numeric_only=True`を指定すると、数値でない列を除外できます。
+
+```python title="In [122]"
+df.groupby("A").std(numeric_only=True)
+```
+
+```text title="Out[122]"
+            C         D
+A
+bar  0.181231  1.366330
+foo  0.912265  0.884785
+```
+
+`df.groupby('A').colname.std()`は、`df.groupby('A').std().colname`より効率的です。集約関数の結果が1つの列（ここでは`colname`）だけに必要な場合は、集約関数を適用する*前に*列を絞り込めます。
+
+```python title="In [123]"
+from decimal import Decimal
+df_dec = pd.DataFrame(
+    {
+        "id": [1, 2, 1, 2],
+        "int_column": [1, 2, 3, 4],
+        "dec_column": [
+            Decimal("0.50"),
+            Decimal("0.15"),
+            Decimal("0.25"),
+            Decimal("0.40"),
+        ],
+    }
+)
+df_dec.groupby(["id"])[["dec_column"]].sum()
+```
+
+```text title="Out[123]"
+   dec_column
+id
+1        0.75
+2        0.55
+```
+
+### 観測された、または観測されていないCategoricalの値の扱い {/* #handling-of-unobserved-categorical-values */}
+
+`Categorical`をグループ化に使う場合（単独でも、複数のうちの1つとしても）、`observed`キーワードで、グループ化に使う値として考えられるすべての直積を返すか（`observed=False`）、観測されたものだけを返すか（`observed=True`）を制御します。
+
+すべての値を表示します。
+
+```python title="In [124]"
+pd.Series([1, 1, 1]).groupby(
+    pd.Categorical(["a", "a", "a"], categories=["a", "b"]), observed=False
+).count()
+```
+
+```text title="Out[124]"
+a    3
+b    0
+dtype: int64
+```
+
+観測された値だけを表示します。
+
+```python title="In [125]"
+pd.Series([1, 1, 1]).groupby(
+    pd.Categorical(["a", "a", "a"], categories=["a", "b"]), observed=True
+).count()
+```
+
+```text title="Out[125]"
+a    3
+dtype: int64
+```
+
+返されるグループのdtypeには、グループ化に使った*すべて*のカテゴリーが*必ず*含まれます。
+
+```python title="In [126]"
+s = (
+    pd.Series([1, 1, 1])
+    .groupby(pd.Categorical(["a", "a", "a"], categories=["a", "b"]), observed=True)
+    .count()
+)
+s.index.dtype
+```
+
+```text title="Out[126]"
+CategoricalDtype(categories=['a', 'b'], ordered=False, categories_dtype=str)
+```
+
+### NAグループの扱い {/* #na-group-handling */}
+
+`NA`とは、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)、`NaN`、`NaT`、`None`を含む、すべての`NA`の値のことです。グループ化のキーに`NA`の値があると、デフォルトでは除外されます。つまり、「`NA`のグループ」は取り除かれます。`dropna=False`を指定すると、NAのグループを含められます。
+
+```python title="In [127]"
+df = pd.DataFrame({"key": [1.0, 1.0, np.nan, 2.0, np.nan], "A": [1, 2, 3, 4, 5]})
+df
+```
+
+```text title="Out[127]"
+   key  A
+0  1.0  1
+1  1.0  2
+2  NaN  3
+3  2.0  4
+4  NaN  5
+```
+
+```python title="In [128]"
+df.groupby("key", dropna=True).sum()
+```
+
+```text title="Out[128]"
+     A
+key
+1.0  3
+2.0  4
+```
+
+```python title="In [129]"
+df.groupby("key", dropna=False).sum()
+```
+
+```text title="Out[129]"
+     A
+key
+1.0  3
+2.0  4
+NaN  8
+```
+
+### 順序付きの因子によるグループ化 {/* #grouping-with-ordered-factors */}
+
+pandasの`Categorical`クラスのインスタンスとして表したカテゴリカル変数を、グループのキーとして使えます。この場合、レベルの順序が保たれます。`observed=False`かつ`sort=False`の場合、観測されていないカテゴリーは、結果の末尾に順に並びます。
+
+```python title="In [130]"
+days = pd.Categorical(
+    values=["Wed", "Mon", "Thu", "Mon", "Wed", "Sat"],
+    categories=["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+)
+data = pd.DataFrame(
+   {
+       "day": days,
+       "workers": [3, 4, 1, 4, 2, 2],
+   }
+)
+data
+```
+
+```text title="Out[130]"
+   day  workers
+0  Wed        3
+1  Mon        4
+2  Thu        1
+3  Mon        4
+4  Wed        2
+5  Sat        2
+```
+
+```python title="In [131]"
+data.groupby("day", observed=False, sort=True).sum()
+```
+
+```text title="Out[131]"
+     workers
+day
+Mon        8
+Tue        0
+Wed        5
+Thu        1
+Fri        0
+Sat        2
+Sun        0
+```
+
+```python title="In [132]"
+data.groupby("day", observed=False, sort=False).sum()
+```
+
+```text title="Out[132]"
+     workers
+day
+Wed        5
+Mon        8
+Thu        1
+Sat        2
+Tue        0
+Fri        0
+Sun        0
+```
+
+### グループ化の仕様を使ったグループ化 {/* #grouping-with-a-grouper-specification */}
+
+正しくグループ化するために、もう少し多くの情報を指定する必要があることがあります。`pd.Grouper`を使うと、このような細かい制御ができます。
+
+```python title="In [133]"
+import datetime
+df = pd.DataFrame(
+    {
+        "Branch": "A A A A A A A B".split(),
+        "Buyer": "Carl Mark Carl Carl Joe Joe Joe Carl".split(),
+        "Quantity": [1, 3, 5, 1, 8, 1, 9, 3],
+        "Date": [
+            datetime.datetime(2013, 1, 1, 13, 0),
+            datetime.datetime(2013, 1, 1, 13, 5),
+            datetime.datetime(2013, 10, 1, 20, 0),
+            datetime.datetime(2013, 10, 2, 10, 0),
+            datetime.datetime(2013, 10, 1, 20, 0),
+            datetime.datetime(2013, 10, 2, 10, 0),
+            datetime.datetime(2013, 12, 2, 12, 0),
+            datetime.datetime(2013, 12, 2, 14, 0),
+        ],
+    }
+)
+df
+```
+
+```text title="Out[133]"
+  Branch Buyer  Quantity                Date
+0      A  Carl         1 2013-01-01 13:00:00
+1      A  Mark         3 2013-01-01 13:05:00
+2      A  Carl         5 2013-10-01 20:00:00
+3      A  Carl         1 2013-10-02 10:00:00
+4      A   Joe         8 2013-10-01 20:00:00
+5      A   Joe         1 2013-10-02 10:00:00
+6      A   Joe         9 2013-12-02 12:00:00
+7      B  Carl         3 2013-12-02 14:00:00
+```
+
+特定の列を、目的の頻度でグループ化します。これはリサンプリングに似ています。
+
+```python title="In [134]"
+df.groupby([pd.Grouper(freq="1ME", key="Date"), "Buyer"])[["Quantity"]].sum()
+```
+
+```text title="Out[134]"
+                  Quantity
+Date       Buyer
+2013-01-31 Carl          1
+           Mark          3
+2013-10-31 Carl          6
+           Joe           9
+2013-12-31 Carl          3
+           Joe           9
+```
+
+`freq`を指定すると、`pd.Grouper`が返すオブジェクトは`pandas.api.typing.TimeGrouper`のインスタンスになります。同じ名前の列とインデックスがある場合は、列でグループ化するには`key`を、インデックスでグループ化するには`level`を使います。
+
+```python title="In [135]"
+df = df.set_index("Date")
+df["Date"] = df.index + pd.offsets.MonthEnd(2)
+df.groupby([pd.Grouper(freq="6ME", key="Date"), "Buyer"])[["Quantity"]].sum()
+```
+
+```text title="Out[135]"
+                  Quantity
+Date       Buyer
+2013-02-28 Carl          1
+           Mark          3
+2014-02-28 Carl          9
+           Joe          18
+```
+
+```python title="In [136]"
+df.groupby([pd.Grouper(freq="6ME", level="Date"), "Buyer"])[["Quantity"]].sum()
+```
+
+```text title="Out[136]"
+                  Quantity
+Date       Buyer
+2013-01-31 Carl          1
+           Mark          3
+2014-01-31 Carl          9
+           Joe          18
+```
+
+### 各グループの最初の行を取り出す {/* #taking-the-first-rows-of-each-group */}
+
+DataFrameやSeriesと同じように、groupbyに対してheadやtailを呼び出せます。
+
+```python title="In [137]"
+df = pd.DataFrame([[1, 2], [1, 4], [5, 6]], columns=["A", "B"])
+df
+```
+
+```text title="Out[137]"
+   A  B
+0  1  2
+1  1  4
+2  5  6
+```
+
+```python title="In [138]"
+g = df.groupby("A")
+g.head(1)
+```
+
+```text title="Out[138]"
+   A  B
+0  1  2
+2  5  6
+```
+
+```python title="In [139]"
+g.tail(1)
+```
+
+```text title="Out[139]"
+   A  B
+1  1  4
+2  5  6
+```
+
+各グループの最初または最後のn行が表示されます。
+
+### 各グループのn番目の行を取り出す {/* #taking-the-nth-row-of-each-group */}
+
+各グループからn番目の項目を選択するには、[`DataFrameGroupBy.nth()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.nth.html)または[`SeriesGroupBy.nth()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.SeriesGroupBy.nth.html)を使います。引数には、整数、整数のリスト、スライス、スライスのリストを渡せます。例は下を参照してください。グループのn番目の要素が存在しない場合、エラーは送出*されません*。代わりに、対応する行が返りません。
+
+一般に、この操作は絞り込みとして働きます。場合によってはグループごとに1行を返すので、次元を減らす操作にもなります。しかし、一般にはグループごとに0行または複数の行を返すことがあるので、pandasは常に絞り込みとして扱います。
+
+```python title="In [140]"
+df = pd.DataFrame([[1, np.nan], [1, 4], [5, 6]], columns=["A", "B"])
+g = df.groupby("A")
+g.nth(0)
+```
+
+```text title="Out[140]"
+   A    B
+0  1  NaN
+2  5  6.0
+```
+
+```python title="In [141]"
+g.nth(-1)
+```
+
+```text title="Out[141]"
+   A    B
+1  1  4.0
+2  5  6.0
+```
+
+```python title="In [142]"
+g.nth(1)
+```
+
+```text title="Out[142]"
+   A    B
+1  1  4.0
+```
+
+グループのn番目の要素が存在しない場合、対応する行は結果に含まれません。特に、指定した`n`がどのグループの大きさよりも大きい場合、結果は空のDataFrameになります。
+
+```python title="In [143]"
+g.nth(5)
+```
+
+```text title="Out[143]"
+Empty DataFrame
+Columns: [A, B]
+Index: []
+```
+
+n番目のnullでない項目を選択したい場合は、`dropna`キーワード引数を使います。DataFrameの場合は、dropnaに渡すときと同じように、`'any'`か`'all'`を指定します。
+
+```python title="In [144]"
+# nth(0) is the same as g.first()
+g.nth(0, dropna="any")
+```
+
+```text title="Out[144]"
+   A    B
+1  1  4.0
+2  5  6.0
+```
+
+```python title="In [145]"
+g.first()
+```
+
+```text title="Out[145]"
+     B
+A
+1  4.0
+5  6.0
+```
+
+```python title="In [146]"
+# nth(-1) is the same as g.last()
+g.nth(-1, dropna="any")
+```
+
+```text title="Out[146]"
+   A    B
+1  1  4.0
+2  5  6.0
+```
+
+```python title="In [147]"
+g.last()
+```
+
+```text title="Out[147]"
+     B
+A
+1  4.0
+5  6.0
+```
+
+```python title="In [148]"
+g.B.nth(0, dropna="all")
+```
+
+```text title="Out[148]"
+1    4.0
+2    6.0
+Name: B, dtype: float64
+```
+
+n番目の値を整数のリストで複数指定すると、各グループから複数の行を選択できます。
+
+```python title="In [149]"
+business_dates = pd.date_range(start="4/1/2014", end="6/30/2014", freq="B")
+df = pd.DataFrame(1, index=business_dates, columns=["a", "b"])
+# get the first, 4th, and last date index for each month
+df.groupby([df.index.year, df.index.month]).nth([0, 3, -1])
+```
+
+```text title="Out[149]"
+            a  b
+2014-04-01  1  1
+2014-04-04  1  1
+2014-04-30  1  1
+2014-05-01  1  1
+2014-05-06  1  1
+2014-05-30  1  1
+2014-06-02  1  1
+2014-06-05  1  1
+2014-06-30  1  1
+```
+
+スライスやスライスのリストも使えます。
+
+```python title="In [150]"
+df.groupby([df.index.year, df.index.month]).nth(slice(1, None))
+```
+
+```text title="Out[150]"
+            a  b
+2014-04-02  1  1
+2014-04-03  1  1
+2014-04-04  1  1
+2014-04-07  1  1
+2014-04-08  1  1
+...        .. ..
+2014-06-24  1  1
+2014-06-25  1  1
+2014-06-26  1  1
+2014-06-27  1  1
+2014-06-30  1  1
+
+[62 rows x 2 columns]
+```
+
+```python title="In [151]"
+df.groupby([df.index.year, df.index.month]).nth([slice(1, None), slice(None, -1)])
+```
+
+```text title="Out[151]"
+            a  b
+2014-04-01  1  1
+2014-04-02  1  1
+2014-04-03  1  1
+2014-04-04  1  1
+2014-04-07  1  1
+...        .. ..
+2014-06-24  1  1
+2014-06-25  1  1
+2014-06-26  1  1
+2014-06-27  1  1
+2014-06-30  1  1
+
+[65 rows x 2 columns]
+```
+
+### グループの項目に番号を付ける {/* #enumerate-group-items */}
+
+各行がグループの中で現れる順序を見るには、`cumcount`メソッドを使います。
+
+```python title="In [152]"
+dfg = pd.DataFrame(list("aaabba"), columns=["A"])
+dfg
+```
+
+```text title="Out[152]"
+   A
+0  a
+1  a
+2  a
+3  b
+4  b
+5  a
+```
+
+```python title="In [153]"
+dfg.groupby("A").cumcount()
+```
+
+```text title="Out[153]"
+0    0
+1    1
+2    2
+3    0
+4    1
+5    3
+dtype: int64
+```
+
+```python title="In [154]"
+dfg.groupby("A").cumcount(ascending=False)
+```
+
+```text title="Out[154]"
+0    3
+1    2
+2    1
+3    1
+4    0
+5    0
+dtype: int64
+```
+
+### グループに番号を付ける {/* #enumerate-groups */}
+
+（`cumcount`が示すグループの中の行の順序ではなく）グループの順序を見るには、[`DataFrameGroupBy.ngroup()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.ngroup.html)を使います。
+
+グループに付く番号は、最初に観測された順序ではなく、groupbyオブジェクトを反復するときにグループが現れる順序と一致することに注意してください。
+
+```python title="In [155]"
+dfg = pd.DataFrame(list("aaabba"), columns=["A"])
+dfg
+```
+
+```text title="Out[155]"
+   A
+0  a
+1  a
+2  a
+3  b
+4  b
+5  a
+```
+
+```python title="In [156]"
+dfg.groupby("A").ngroup()
+```
+
+```text title="Out[156]"
+0    0
+1    0
+2    0
+3    1
+4    1
+5    0
+dtype: int64
+```
+
+```python title="In [157]"
+dfg.groupby("A").ngroup(ascending=False)
+```
+
+```text title="Out[157]"
+0    1
+1    1
+2    1
+3    0
+4    0
+5    1
+dtype: int64
+```
+
+### グラフの作成 {/* #plotting */}
+
+groupbyは、いくつかのグラフ作成メソッドとも一緒に使えます。ここでは、列1の値が、グループ「B」では平均して3だけ高いのではないかと考えているとします。
+
+:::note[訳注]
+
+原文では「3倍（3 times higher）」ですが、コードでは3を足しているので、「3だけ高い」と訳しました。
+
+:::
+
+```python title="In [158]"
+np.random.seed(1234)
+df = pd.DataFrame(np.random.randn(50, 2))
+df["g"] = np.random.choice(["A", "B"], size=50)
+df.loc[df["g"] == "B", 1] += 3
+```
+
+これは、箱ひげ図で簡単に可視化できます。
+
+```python title="In [159]"
+df.groupby("g").boxplot()
+```
+
+```text title="Out[159]"
+A         Axes(0.1,0.15;0.363636x0.75)
+B    Axes(0.536364,0.15;0.363636x0.75)
+dtype: object
+```
+
+![Group by: split-apply-combine：図2](./img/groupby-02.png)
+
+`boxplot`を呼び出した結果は辞書で、キーはグループ化した列`g`の値（「A」と「B」）です。結果の辞書の値は、`boxplot`の`return_type`キーワードで制御できます。詳しくは[可視化のドキュメント](https://pandas.pydata.org/docs/user_guide/visualization.html#visualization-box)を参照してください。
+
+:::warning
+
+歴史的な理由から、`df.groupby("g").boxplot()`は`df.boxplot(by="g")`と同じではありません。説明は[こちら](https://pandas.pydata.org/docs/user_guide/visualization.html#visualization-box-return)を参照してください。
+
+:::
+
+### 関数呼び出しのパイプ {/* #piping-function-calls */}
+
+`DataFrame`や`Series`の機能と同じように、`pipe`メソッドを使うと、`GroupBy`オブジェクトを受け取る関数をつなげて、すっきりした読みやすい構文にできます。`.pipe`の一般的な説明は[こちら](./basics.mdx#tablewise-function-application)を参照してください。
+
+`.groupby`と`.pipe`の組み合わせは、GroupByオブジェクトを再利用する必要があるときによく役立ちます。
+
+例として、店舗、製品、売上、販売数量の列を持つDataFrameを考えます。店舗と製品ごとに、*価格*（つまり売上/数量）を計算したいとします。複数の段階に分けた操作でもできますが、パイプを使って書くとコードが読みやすくなります。まず、データを用意します。
+
+```python title="In [160]"
+n = 1000
+df = pd.DataFrame(
+    {
+        "Store": np.random.choice(["Store_1", "Store_2"], n),
+        "Product": np.random.choice(["Product_1", "Product_2"], n),
+        "Revenue": (np.random.random(n) * 50 + 10).round(2),
+        "Quantity": np.random.randint(1, 10, size=n),
+    }
+)
+df.head(2)
+```
+
+```text title="Out[160]"
+     Store    Product  Revenue  Quantity
+0  Store_2  Product_1    26.12         1
+1  Store_2  Product_1    28.86         1
+```
+
+店舗と製品ごとの価格を求めます。
+
+```python title="In [161]"
+(
+    df.groupby(["Store", "Product"])
+    .pipe(lambda grp: grp.Revenue.sum() / grp.Quantity.sum())
+    .unstack()
+    .round(2)
+)
+```
+
+```text title="Out[161]"
+Product  Product_1  Product_2
+Store
+Store_1       6.82       7.05
+Store_2       6.30       6.64
+```
+
+グループ化したオブジェクトを任意の関数に渡したい場合にも、パイプを使うとわかりやすく書けます。例を示します。
+
+```python title="In [162]"
+def mean(groupby):
+    return groupby.mean()
+df.groupby(["Store", "Product"]).pipe(mean)
+```
+
+```text title="Out[162]"
+                     Revenue  Quantity
+Store   Product
+Store_1 Product_1  34.622727  5.075758
+        Product_2  35.482815  5.029630
+Store_2 Product_1  32.972837  5.237589
+        Product_2  34.684360  5.224000
+```
+
+ここで`mean`は、GroupByオブジェクトを受け取り、店舗と製品の組み合わせごとに、Revenue列とQuantity列それぞれの平均を求めます。`mean`関数は、GroupByオブジェクトを受け取る関数なら何でもかまいません。`.pipe`は、GroupByオブジェクトを引数として、指定した関数に渡します。
+
+## 例 {/* #examples */}
+
+### 複数の列の因子化 {/* #multi-column-factorization */}
+
+[`DataFrameGroupBy.ngroup()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.ngroup.html)を使うと、[`factorize()`](https://pandas.pydata.org/docs/reference/api/pandas.factorize.html)（詳しくは[形状の変更のAPI](./reshaping.mdx#factorize)で説明しています）と似た方法で、グループについての情報を取り出せます。しかも、型や元が異なる複数の列に自然に適用できます。これは、グループの行の内容よりも行どうしの関係のほうが重要な場合に、処理の途中のカテゴリカルのような段階として役立ちます。整数による符号化だけを受け付けるアルゴリズムへの入力としても役立ちます（カテゴリカルデータ全般へのpandasの対応については、[カテゴリカルデータの紹介](https://pandas.pydata.org/docs/user_guide/categorical.html#categorical)と[APIのドキュメント](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-categorical)を参照してください）。
+
+```python title="In [163]"
+dfg = pd.DataFrame({"A": [1, 1, 2, 3, 2], "B": list("aaaba")})
+dfg
+```
+
+```text title="Out[163]"
+   A  B
+0  1  a
+1  1  a
+2  2  a
+3  3  b
+4  2  a
+```
+
+```python title="In [164]"
+dfg.groupby(["A", "B"]).ngroup()
+```
+
+```text title="Out[164]"
+0    0
+1    0
+2    1
+3    2
+4    1
+dtype: int64
+```
+
+```python title="In [165]"
+dfg.groupby(["A", [0, 0, 0, 1, 1]]).ngroup()
+```
+
+```text title="Out[165]"
+0    0
+1    0
+2    1
+3    3
+4    2
+dtype: int64
+```
+
+### インデクサーによるGroupByでデータを「リサンプリング」する {/* #groupby-by-indexer-to-resample-data */}
+
+リサンプリングは、すでにある観測データや、データを生成するモデルから、新しい仮想の標本（再標本）を作ります。これらの新しい標本は、もとからある標本に似ています。
+
+日時でないインデックスでリサンプリングを行うには、次の手順を利用できます。
+
+次の例では、`df.index // 5`が整数の配列を返し、groupby操作でどれが選択されるかを決めるのに使われます。
+
+:::note
+
+次の例は、標本をより少ない数にまとめることで、ダウンサンプリングする方法を示します。`df.index // 5`を使って、標本を区間ごとに集約しています。`std()`関数を適用すると、多数の標本に含まれる情報が、標準偏差という少数の値に集約され、標本の数が減ります。
+
+:::
+
+```python title="In [166]"
+df = pd.DataFrame(np.random.randn(10, 2))
+df
+```
+
+```text title="Out[166]"
+          0         1
+0 -0.793893  0.321153
+1  0.342250  1.618906
+2 -0.975807  1.918201
+3 -0.810847 -1.405919
+4 -1.977759  0.461659
+5  0.730057 -1.316938
+6 -0.751328  0.528290
+7 -0.257759 -1.081009
+8  0.505895 -1.701948
+9 -1.006349  0.020208
+```
+
+```python title="In [167]"
+df.index // 5
+```
+
+```text title="Out[167]"
+Index([0, 0, 0, 0, 0, 1, 1, 1, 1, 1], dtype='int64')
+```
+
+```python title="In [168]"
+df.groupby(df.index // 5).std()
+```
+
+```text title="Out[168]"
+          0         1
+0  0.823647  1.312912
+1  0.760109  0.942941
+```
+
+### Seriesを返して名前を伝える {/* #returning-a-series-to-propagate-names */}
+
+DataFrameの列をグループ化し、一連の指標を計算して、名前付きのSeriesを返します。Seriesの名前は、列インデックスの名前として使われます。これは、スタックなどの形状を変える操作と組み合わせると特に便利です。その場合、列インデックスの名前が、挿入される列の名前として使われます。
+
+```python title="In [169]"
+df = pd.DataFrame(
+    {
+        "a": [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2],
+        "b": [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
+        "c": [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+        "d": [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+    }
+)
+def compute_metrics(x):
+    result = {"b_sum": x["b"].sum(), "c_mean": x["c"].mean()}
+    return pd.Series(result, name="metrics")
+result = df.groupby("a").apply(compute_metrics)
+result
+```
+
+```text title="Out[169]"
+metrics  b_sum  c_mean
+a
+0          2.0     0.5
+1          2.0     0.5
+2          2.0     0.5
+```
+
+```python title="In [170]"
+result.stack()
+```
+
+```text title="Out[170]"
+a  metrics
+0  b_sum      2.0
+   c_mean     0.5
+1  b_sum      2.0
+   c_mean     0.5
+2  b_sum      2.0
+   c_mean     0.5
+dtype: float64
+```

@@ -1,0 +1,1781 @@
+---
+title: "欠損データの扱い"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/missing_data.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/missing_data.html" />
+
+## 「欠損」とみなされる値 {/* #values-considered-missing */}
+
+pandasは、データ型に応じて異なる番兵値を使って、欠損値（NAとも呼びます）を表します。
+
+NumPyのデータ型では`numpy.nan`を使います。NumPyのデータ型を使う欠点は、元のデータ型が`np.float64`か`object`に変換されることです。
+
+```python title="In [1]"
+pd.Series([1, 2], dtype=np.int64).reindex([0, 1, 2])
+```
+
+```text title="Out[1]"
+0    1.0
+1    2.0
+2    NaN
+dtype: float64
+```
+
+```python title="In [2]"
+pd.Series([True, False], dtype=np.bool_).reindex([0, 1, 2])
+```
+
+```text title="Out[2]"
+0     True
+1    False
+2      NaN
+dtype: object
+```
+
+NumPyの`np.datetime64`、`np.timedelta64`と、[`PeriodDtype`](https://pandas.pydata.org/docs/reference/api/pandas.PeriodDtype.html)では[`NaT`](https://pandas.pydata.org/docs/reference/api/pandas.NaT.html)を使います。型付けの用途では、[`api.typing.NaTType`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.NaTType.html)を使ってください。
+
+```python title="In [3]"
+pd.Series([1, 2], dtype=np.dtype("timedelta64[ns]")).reindex([0, 1, 2])
+```
+
+```text title="Out[3]"
+0   0 days 00:00:00.000000001
+1   0 days 00:00:00.000000002
+2                         NaT
+dtype: timedelta64[ns]
+```
+
+```python title="In [4]"
+pd.Series([1, 2], dtype=np.dtype("datetime64[ns]")).reindex([0, 1, 2])
+```
+
+```text title="Out[4]"
+0   1970-01-01 00:00:00.000000001
+1   1970-01-01 00:00:00.000000002
+2                             NaT
+dtype: datetime64[ns]
+```
+
+```python title="In [5]"
+pd.Series(["2020", "2020"], dtype=pd.PeriodDtype("D")).reindex([0, 1, 2])
+```
+
+```text title="Out[5]"
+0    2020-01-01
+1    2020-01-01
+2           NaT
+dtype: period[D]
+```
+
+[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)、[`Int64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int64Dtype.html)（とほかのビット幅）、[`Float64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Float64Dtype.html)（とほかのビット幅）、[`BooleanDtype`](https://pandas.pydata.org/docs/reference/api/pandas.BooleanDtype.html)、[`ArrowDtype`](https://pandas.pydata.org/docs/reference/api/pandas.ArrowDtype.html)では[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)を使います。これらの型は、データの元のデータ型を保ちます。型付けの用途では、[`api.typing.NAType`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.NAType.html)を使ってください。
+
+```python title="In [6]"
+pd.Series([1, 2], dtype="Int64").reindex([0, 1, 2])
+```
+
+```text title="Out[6]"
+0       1
+1       2
+2    <NA>
+dtype: Int64
+```
+
+```python title="In [7]"
+pd.Series([True, False], dtype="boolean[pyarrow]").reindex([0, 1, 2])
+```
+
+```text title="Out[7]"
+0     True
+1    False
+2     <NA>
+dtype: bool[pyarrow]
+```
+
+これらの欠損値を検出するには、[`isna()`](https://pandas.pydata.org/docs/reference/api/pandas.isna.html)メソッドか[`notna()`](https://pandas.pydata.org/docs/reference/api/pandas.notna.html)メソッドを使います。
+
+```python title="In [8]"
+ser = pd.Series([pd.Timestamp("2020-01-01"), pd.NaT])
+ser
+```
+
+```text title="Out[8]"
+0   2020-01-01
+1          NaT
+dtype: datetime64[us]
+```
+
+```python title="In [9]"
+pd.isna(ser)
+```
+
+```text title="Out[9]"
+0    False
+1     True
+dtype: bool
+```
+
+:::note
+
+[`isna()`](https://pandas.pydata.org/docs/reference/api/pandas.isna.html)と[`notna()`](https://pandas.pydata.org/docs/reference/api/pandas.notna.html)は、`None`も欠損値とみなします。
+
+```python title="In [10]"
+ser = pd.Series([1, None], dtype=object)
+ser
+```
+
+```text title="Out[10]"
+0       1
+1    None
+dtype: object
+```
+
+```python title="In [11]"
+pd.isna(ser)
+```
+
+```text title="Out[11]"
+0    False
+1     True
+dtype: bool
+```
+
+:::
+
+:::warning
+
+`np.nan`、[`NaT`](https://pandas.pydata.org/docs/reference/api/pandas.NaT.html)、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)が等しいかどうかの比較は、`None`のようには動作しません。
+
+```python title="In [12]"
+None == None  # noqa: E711
+```
+
+```text title="Out[12]"
+True
+```
+
+```python title="In [13]"
+np.nan == np.nan
+```
+
+```text title="Out[13]"
+False
+```
+
+```python title="In [14]"
+pd.NaT == pd.NaT
+```
+
+```text title="Out[14]"
+False
+```
+
+```python title="In [15]"
+pd.NA == pd.NA
+```
+
+```text title="Out[15]"
+<NA>
+```
+
+そのため、これらの欠損値と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)や[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)が等しいかどうかを比較しても、[`isna()`](https://pandas.pydata.org/docs/reference/api/pandas.isna.html)や[`notna()`](https://pandas.pydata.org/docs/reference/api/pandas.notna.html)と同じ情報は得られません。
+
+```python title="In [16]"
+ser = pd.Series([True, None], dtype="boolean[pyarrow]")
+ser == pd.NA
+```
+
+```text title="Out[16]"
+0    <NA>
+1    <NA>
+dtype: bool[pyarrow]
+```
+
+```python title="In [17]"
+pd.isna(ser)
+```
+
+```text title="Out[17]"
+0    False
+1     True
+dtype: bool
+```
+
+:::
+
+## `NA`の意味 {/* #na-semantics */}
+
+:::note
+
+[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)は、NULL許容dtypeの欠損値の番兵値です。いくつかの特殊な場合の動作は、将来のリリースで変わる可能性があります。
+
+:::
+
+[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)は、NULL許容dtypeの欠損値を表すためのスカラー（シングルトン）です。[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)の目的は、（データ型によって`np.nan`、`None`、`pd.NaT`を使い分ける代わりに）どのデータ型でも一貫して使える「欠損」の印を提供することです。
+
+たとえば、NULL許容整数dtypeの[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)に欠損値がある場合は、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)が使われます。
+
+```python title="In [18]"
+s = pd.Series([1, 2, None], dtype="Int64")
+s
+```
+
+```text title="Out[18]"
+0       1
+1       2
+2    <NA>
+dtype: Int64
+```
+
+```python title="In [19]"
+s[2]
+```
+
+```text title="Out[19]"
+<NA>
+```
+
+```python title="In [20]"
+s[2] is pd.NA
+```
+
+```text title="Out[20]"
+True
+```
+
+現在のpandasは、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)や[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)で、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)を使うこれらのデータ型をデフォルトでは使いません。そのため、dtypeを明示的に指定する必要があります。これらのdtypeに変換する簡単な方法は、[変換の節](#conversion)で説明します。
+
+### 算術演算と比較演算での伝播 {/* #propagation-in-arithmetic-and-comparison-operations */}
+
+一般に、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)を含む演算では、欠損値が*伝わります*。オペランドの1つが不明なら、演算の結果も不明です。
+
+たとえば[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)は、`np.nan`と同じように算術演算で伝わります。
+
+```python title="In [21]"
+pd.NA + 1
+```
+
+```text title="Out[21]"
+<NA>
+```
+
+```python title="In [22]"
+"a" * pd.NA
+```
+
+```text title="Out[22]"
+<NA>
+```
+
+オペランドの1つが`NA`でも、結果がわかる特別な場合がいくつかあります。
+
+```python title="In [23]"
+pd.NA ** 0
+```
+
+```text title="Out[23]"
+1
+```
+
+```python title="In [24]"
+1 ** pd.NA
+```
+
+```text title="Out[24]"
+1
+```
+
+等しいかどうかの判定や比較演算でも、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)は伝わります。これは`np.nan`の動作とは異なります。`np.nan`との比較は、必ず`False`を返します。
+
+```python title="In [25]"
+pd.NA == 1
+```
+
+```text title="Out[25]"
+<NA>
+```
+
+```python title="In [26]"
+pd.NA == pd.NA
+```
+
+```text title="Out[26]"
+<NA>
+```
+
+```python title="In [27]"
+pd.NA < 2.5
+```
+
+```text title="Out[27]"
+<NA>
+```
+
+値が[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)と等しいかどうかを調べるには、[`isna()`](https://pandas.pydata.org/docs/reference/api/pandas.isna.html)を使います。
+
+```python title="In [28]"
+pd.isna(pd.NA)
+```
+
+```text title="Out[28]"
+True
+```
+
+:::note
+
+この基本的な伝播の規則の例外は、（平均や最小値などの）*集約*です。pandasは、デフォルトで欠損値を飛ばします。詳しくは[計算の節](#calculations-with-missing-data)を参照してください。
+
+:::
+
+### 論理演算 {/* #logical-operations */}
+
+論理演算では、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)は[3値論理](https://ja.wikipedia.org/wiki/3値論理)（*クリーネの論理*。R、SQL、Juliaと同様）の規則に従います。この論理では、論理的に必要な場合にだけ欠損値が伝わります。
+
+たとえば、論理和（`|`）の演算では、オペランドの1つが`True`なら、もう一方の値に関係なく（つまり、欠損値が`True`でも`False`でも）、結果は`True`だとすでにわかっています。この場合、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)は伝わりません。
+
+```python title="In [29]"
+True | False
+```
+
+```text title="Out[29]"
+True
+```
+
+```python title="In [30]"
+True | pd.NA
+```
+
+```text title="Out[30]"
+True
+```
+
+```python title="In [31]"
+pd.NA | True
+```
+
+```text title="Out[31]"
+True
+```
+
+一方、オペランドの1つが`False`なら、結果はもう一方のオペランドの値によって決まります。そのため、この場合は[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)が伝わります。
+
+```python title="In [32]"
+False | True
+```
+
+```text title="Out[32]"
+True
+```
+
+```python title="In [33]"
+False | False
+```
+
+```text title="Out[33]"
+False
+```
+
+```python title="In [34]"
+False | pd.NA
+```
+
+```text title="Out[34]"
+<NA>
+```
+
+論理積（`&`）の演算の動作も、同じような考え方で導けます（今度は、オペランドの1つがすでに`False`なら、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)は伝わりません）。
+
+```python title="In [35]"
+False & True
+```
+
+```text title="Out[35]"
+False
+```
+
+```python title="In [36]"
+False & False
+```
+
+```text title="Out[36]"
+False
+```
+
+```python title="In [37]"
+False & pd.NA
+```
+
+```text title="Out[37]"
+False
+```
+
+```python title="In [38]"
+True & True
+```
+
+```text title="Out[38]"
+True
+```
+
+```python title="In [39]"
+True & False
+```
+
+```text title="Out[39]"
+False
+```
+
+```python title="In [40]"
+True & pd.NA
+```
+
+```text title="Out[40]"
+<NA>
+```
+
+### ブール値の文脈での`NA` {/* #na-in-a-boolean-context */}
+
+NAの実際の値は不明なので、NAをブール値に変換するのは曖昧です。
+
+```python title="In [41]"
+bool(pd.NA)
+```
+
+```text title="Out[41]"
+Traceback (most recent call last):
+  ...
+TypeError: boolean value of NA is ambiguous
+```
+
+つまり、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)は、`if condition: ...`のようにブール値として評価される文脈では使えません。`condition`が[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)になる可能性がある場合です。このような場合は、[`isna()`](https://pandas.pydata.org/docs/reference/api/pandas.isna.html)を使って[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)かどうかを確認するか、たとえば事前に欠損値を埋めて、`condition`が[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)になるのを避けます。
+
+同じ理由で、Pythonのキーワード`and`、`or`、`not`は[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)に使えません。これらのキーワードは必ずオペランドに`bool()`を呼び出し、その動作を変えられないので、同じ`TypeError`が送出されます。`and`と`or`が`bool()`を呼び出すのは左のオペランドだけなので、オペランドの位置によって結果が異なります。
+
+```python title="In [42]"
+True and pd.NA
+```
+
+```text title="Out[42]"
+<NA>
+```
+
+```python title="In [43]"
+pd.NA and True
+```
+
+```text title="Out[43]"
+Traceback (most recent call last):
+  ...
+TypeError: boolean value of NA is ambiguous
+```
+
+代わりに、ビット演算子`&`、`|`、`~`を使ってください。これらは`__and__`、`__or__`、`__invert__`を呼び出し、上で説明したクリーネの論理に従います。
+
+`if`文で[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)オブジェクトを使うときにも、似た状況が生じます。[pandasでのif文と真偽値の判定](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-truth)を参照してください。
+
+NULL許容の配列をNumPyに変換すると、結果のobject dtypeの配列に[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)が残ります。そのため、ブール値の結果を作らなければならないNumPyの操作でも、同じ`TypeError`になります。よくあるのは、要素ごとの比較です。NumPyは要素の組をそれぞれ比較し、欠損している要素については[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)を受け取り、結果をbool dtypeに変換するときに失敗します。
+
+```python title="In [44]"
+arr = pd.array(["a", "b", None], dtype="string")
+np.asarray(arr)
+```
+
+```text title="Out[44]"
+array(['a', 'b', <NA>], dtype=object)
+```
+
+```python title="In [45]"
+np.asarray(arr) == np.array(["a", "z"])[:, None]
+```
+
+```text title="Out[45]"
+Traceback (most recent call last):
+  ...
+TypeError: boolean value of NA is ambiguous
+```
+
+[`to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.to_numpy.html)に`na_value`を明示的に渡すと、`None`や`np.nan`のように、NumPyが比較できる値に置き換えられます。
+
+```python title="In [46]"
+arr.to_numpy(dtype=object, na_value=None) == np.array(["a", "z"])[:, None]
+```
+
+```text title="Out[46]"
+array([[ True, False, False],
+       [False, False, False]])
+```
+
+### NumPyのufunc {/* #numpy-ufuncs */}
+
+[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)は、NumPyの`__array_ufunc__`プロトコルを実装しています。ほとんどのufuncは`NA`に対して動作し、一般に`NA`を返します。
+
+```python title="In [47]"
+np.log(pd.NA)
+```
+
+```text title="Out[47]"
+<NA>
+```
+
+```python title="In [48]"
+np.add(pd.NA, 1)
+```
+
+```text title="Out[48]"
+<NA>
+```
+
+:::warning
+
+現在、ndarrayと`NA`を含むufuncは、NAの値で埋められたobject dtypeを返します。
+
+```python title="In [49]"
+a = np.array([1, 2, 3])
+np.greater(a, pd.NA)
+```
+
+```text title="Out[49]"
+array([<NA>, <NA>, <NA>], dtype=object)
+```
+
+この戻り値の型は、将来、別の配列の型を返すように変わる可能性があります。
+
+:::
+
+ufuncについて詳しくは、[DataFrameとNumPyの関数の相互運用性](./dsintro.mdx#dataframe-interoperability-with-numpy-functions)を参照してください。
+
+#### 変換 {/* #conversion */}
+
+`np.nan`を使う[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)や[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)がある場合は、それぞれ[`DataFrame.convert_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.convert_dtypes.html)と[`Series.convert_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.convert_dtypes.html)を使うと、[`Int64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int64Dtype.html)や[`ArrowDtype`](https://pandas.pydata.org/docs/reference/api/pandas.ArrowDtype.html)のような、[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)に対応したNULL許容データ型を使うようにデータを変換できます。データ型が推測されるIOメソッドでデータセットを読み込んだ後に、特に役立ちます。
+
+```python title="In [50]"
+import io
+data = io.StringIO("a,b\n,True\n2,")
+df = pd.read_csv(data)
+df.dtypes
+```
+
+```text title="Out[50]"
+a    float64
+b     object
+dtype: object
+```
+
+```python title="In [51]"
+df_conv = df.convert_dtypes()
+df_conv
+```
+
+```text title="Out[51]"
+      a     b
+0  <NA>  True
+1     2  <NA>
+```
+
+```python title="In [52]"
+df_conv.dtypes
+```
+
+```text title="Out[52]"
+a      Int64
+b    boolean
+dtype: object
+```
+
+## 欠損データの挿入 {/* #inserting-missing-data */}
+
+[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)に代入するだけで、欠損値を挿入できます。使われる欠損値の番兵値は、dtypeに基づいて選ばれます。
+
+```python title="In [53]"
+ser = pd.Series([1., 2., 3.])
+ser.loc[0] = None
+ser
+```
+
+```text title="Out[53]"
+0    NaN
+1    2.0
+2    3.0
+dtype: float64
+```
+
+```python title="In [54]"
+ser = pd.Series([pd.Timestamp("2021"), pd.Timestamp("2021")])
+ser.iloc[0] = np.nan
+ser
+```
+
+```text title="Out[54]"
+0          NaT
+1   2021-01-01
+dtype: datetime64[us]
+```
+
+```python title="In [55]"
+ser = pd.Series([True, False], dtype="boolean[pyarrow]")
+ser.iloc[0] = None
+ser
+```
+
+```text title="Out[55]"
+0     <NA>
+1    False
+dtype: bool[pyarrow]
+```
+
+`object`型では、渡した値がそのまま使われます。
+
+```python title="In [56]"
+s = pd.Series(["a", "b", "c"], dtype=object)
+s.loc[0] = None
+s.loc[1] = np.nan
+s
+```
+
+```text title="Out[56]"
+0    None
+1     NaN
+2       c
+dtype: object
+```
+
+## 欠損データを含む計算 {/* #calculations-with-missing-data */}
+
+pandasのオブジェクトの間の算術演算では、欠損値が伝わります。
+
+```python title="In [57]"
+ser1 = pd.Series([np.nan, np.nan, 2, 3])
+ser2 = pd.Series([np.nan, 1, np.nan, 4])
+ser1
+```
+
+```text title="Out[57]"
+0    NaN
+1    NaN
+2    2.0
+3    3.0
+dtype: float64
+```
+
+```python title="In [58]"
+ser2
+```
+
+```text title="Out[58]"
+0    NaN
+1    1.0
+2    NaN
+3    4.0
+dtype: float64
+```
+
+```python title="In [59]"
+ser1 + ser2
+```
+
+```text title="Out[59]"
+0    NaN
+1    NaN
+2    NaN
+3    7.0
+dtype: float64
+```
+
+[データ構造の概要](./basics.mdx#descriptive-statistics)で説明した（[Series](https://pandas.pydata.org/docs/reference/series.html#api-series-stats)と[DataFrame](https://pandas.pydata.org/docs/reference/frame.html#api-dataframe-stats)の一覧にある）記述統計と計算のメソッドは、どれも欠損データを考慮します。
+
+デフォルトの動作は、多くのNumPyの集約関数とは異なります。たとえば、[`Series.std()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.std.html)や[`DataFrame.std()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.std.html)のようなpandasの集約は、デフォルトで欠損値を飛ばします。一方、[`numpy.std()`](https://numpy.org/doc/stable/reference/generated/numpy.std.html)は、入力に`nan`の値が含まれると`nan`を返します。pandasの集約に欠損値を含めるには、`skipna=False`を渡します。
+
+```python title="In [60]"
+ser = pd.Series([1.0, np.nan, 3.0])
+ser.std()
+```
+
+```text title="Out[60]"
+1.4142135623730951
+```
+
+```python title="In [61]"
+ser.std(skipna=False)
+```
+
+```text title="Out[61]"
+np.float64(nan)
+```
+
+```python title="In [62]"
+np.std(ser.to_numpy(), ddof=1)
+```
+
+```text title="Out[62]"
+np.float64(nan)
+```
+
+データを合計するとき、NAの値や空のデータは0として扱われます。
+
+```python title="In [63]"
+pd.Series([np.nan]).sum()
+```
+
+```text title="Out[63]"
+np.float64(0.0)
+```
+
+```python title="In [64]"
+pd.Series([], dtype="float64").sum()
+```
+
+```text title="Out[64]"
+np.float64(0.0)
+```
+
+積を求めるとき、NAの値や空のデータは1として扱われます。
+
+```python title="In [65]"
+pd.Series([np.nan]).prod()
+```
+
+```text title="Out[65]"
+np.float64(1.0)
+```
+
+```python title="In [66]"
+pd.Series([], dtype="float64").prod()
+```
+
+```text title="Out[66]"
+np.float64(1.0)
+```
+
+[`cumsum()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.cumsum.html)や[`cumprod()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.cumprod.html)のような累積のメソッドは、デフォルトでNAの値を無視しますが、結果の配列にはNAの値を残します。この動作を変えて、NAの値を計算に含めるには、`skipna=False`を使います。
+
+```python title="In [67]"
+ser = pd.Series([1, np.nan, 3, np.nan])
+ser
+```
+
+```text title="Out[67]"
+0    1.0
+1    NaN
+2    3.0
+3    NaN
+dtype: float64
+```
+
+```python title="In [68]"
+ser.cumsum()
+```
+
+```text title="Out[68]"
+0    1.0
+1    NaN
+2    4.0
+3    NaN
+dtype: float64
+```
+
+```python title="In [69]"
+ser.cumsum(skipna=False)
+```
+
+```text title="Out[69]"
+0    1.0
+1    NaN
+2    NaN
+3    NaN
+dtype: float64
+```
+
+## 欠損データを取り除く {/* #dropping-missing-data */}
+
+[`dropna()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.dropna.html)は、欠損データのある行や列を取り除きます。
+
+```python title="In [70]"
+df = pd.DataFrame([[np.nan, 1, 2], [1, 2, np.nan], [1, 2, 3]])
+df
+```
+
+```text title="Out[70]"
+     0  1    2
+0  NaN  1  2.0
+1  1.0  2  NaN
+2  1.0  2  3.0
+```
+
+```python title="In [71]"
+df.dropna()
+```
+
+```text title="Out[71]"
+     0  1    2
+2  1.0  2  3.0
+```
+
+```python title="In [72]"
+df.dropna(axis=1)
+```
+
+```text title="Out[72]"
+   1
+0  1
+1  2
+2  2
+```
+
+```python title="In [73]"
+ser = pd.Series([1, pd.NA], dtype="int64[pyarrow]")
+ser.dropna()
+```
+
+```text title="Out[73]"
+0    1
+dtype: int64[pyarrow]
+```
+
+## 欠損データを埋める {/* #filling-missing-data */}
+
+### 値で埋める {/* #filling-by-value */}
+
+[`fillna()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.fillna.html)は、NAの値をNAでないデータに置き換えます。
+
+NAをスカラー値で置き換えます。
+
+```python title="In [74]"
+data = {"np": [1.0, np.nan, np.nan, 2], "arrow": pd.array([1.0, pd.NA, pd.NA, 2], dtype="float64[pyarrow]")}
+df = pd.DataFrame(data)
+df
+```
+
+```text title="Out[74]"
+    np  arrow
+0  1.0    1.0
+1  NaN   <NA>
+2  NaN   <NA>
+3  2.0    2.0
+```
+
+```python title="In [75]"
+df.fillna(0)
+```
+
+```text title="Out[75]"
+    np  arrow
+0  1.0    1.0
+1  0.0    0.0
+2  0.0    0.0
+3  2.0    2.0
+```
+
+辞書を使って、NAを列ごとに異なる値で置き換えます。
+
+```python title="In [76]"
+df.fillna({"np": 0, "arrow": 1})
+```
+
+```text title="Out[76]"
+    np  arrow
+0  1.0    1.0
+1  0.0    1.0
+2  0.0    1.0
+3  2.0    2.0
+```
+
+データがobject dtypeの場合は、どの種類のNAの値にするかを制御できます。
+
+```python title="In [77]"
+df = pd.DataFrame({"a": [pd.NA, np.nan, None]}, dtype=object)
+df
+```
+
+```text title="Out[77]"
+      a
+0  <NA>
+1   NaN
+2  None
+```
+
+```python title="In [78]"
+df.fillna(None)
+```
+
+```text title="Out[78]"
+      a
+0  None
+1  None
+2  None
+```
+
+```python title="In [79]"
+df.fillna(np.nan)
+```
+
+```text title="Out[79]"
+     a
+0  NaN
+1  NaN
+2  NaN
+```
+
+```python title="In [80]"
+df.fillna(pd.NA)
+```
+
+```text title="Out[80]"
+      a
+0  <NA>
+1  <NA>
+2  <NA>
+```
+
+ただし、dtypeがobjectでない場合は、どれもそのdtypeの適切なNAの値に置き換えられます。
+
+```python title="In [81]"
+data = {"np": [1.0, np.nan, np.nan, 2], "arrow": pd.array([1.0, pd.NA, pd.NA, 2], dtype="float64[pyarrow]")}
+df = pd.DataFrame(data)
+df
+```
+
+```text title="Out[81]"
+    np  arrow
+0  1.0    1.0
+1  NaN   <NA>
+2  NaN   <NA>
+3  2.0    2.0
+```
+
+```python title="In [82]"
+df.fillna(None)
+```
+
+```text title="Out[82]"
+    np  arrow
+0  1.0    1.0
+1  NaN   <NA>
+2  NaN   <NA>
+3  2.0    2.0
+```
+
+```python title="In [83]"
+df.fillna(np.nan)
+```
+
+```text title="Out[83]"
+    np  arrow
+0  1.0    1.0
+1  NaN   <NA>
+2  NaN   <NA>
+3  2.0    2.0
+```
+
+```python title="In [84]"
+df.fillna(pd.NA)
+```
+
+```text title="Out[84]"
+    np  arrow
+0  1.0    1.0
+1  NaN   <NA>
+2  NaN   <NA>
+3  2.0    2.0
+```
+
+隙間を前の値または後ろの値で埋めます。
+
+```python title="In [85]"
+df.ffill()
+```
+
+```text title="Out[85]"
+    np  arrow
+0  1.0    1.0
+1  1.0    1.0
+2  1.0    1.0
+3  2.0    2.0
+```
+
+```python title="In [86]"
+df.bfill()
+```
+
+```text title="Out[86]"
+    np  arrow
+0  1.0    1.0
+1  2.0    2.0
+2  2.0    2.0
+3  2.0    2.0
+```
+
+<Anchor id="missing-data-fillna-limit" />
+
+埋めるNAの値の数を制限します。
+
+```python title="In [87]"
+df.ffill(limit=1)
+```
+
+```text title="Out[87]"
+    np  arrow
+0  1.0    1.0
+1  1.0    1.0
+2  NaN   <NA>
+3  2.0    2.0
+```
+
+元のオブジェクトと埋めるオブジェクトの間で、インデックスと列が整列する[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の対応する値で、NAの値を置き換えられます。
+
+```python title="In [88]"
+dff = pd.DataFrame(np.arange(30, dtype=np.float64).reshape(10, 3), columns=list("ABC"))
+dff.iloc[3:5, 0] = np.nan
+dff.iloc[4:6, 1] = np.nan
+dff.iloc[5:8, 2] = np.nan
+dff
+```
+
+```text title="Out[88]"
+      A     B     C
+0   0.0   1.0   2.0
+1   3.0   4.0   5.0
+2   6.0   7.0   8.0
+3   NaN  10.0  11.0
+4   NaN   NaN  14.0
+5  15.0   NaN   NaN
+6  18.0  19.0   NaN
+7  21.0  22.0   NaN
+8  24.0  25.0  26.0
+9  27.0  28.0  29.0
+```
+
+```python title="In [89]"
+dff.fillna(dff.mean())
+```
+
+```text title="Out[89]"
+       A     B          C
+0   0.00   1.0   2.000000
+1   3.00   4.0   5.000000
+2   6.00   7.0   8.000000
+3  14.25  10.0  11.000000
+4  14.25  14.5  14.000000
+5  15.00  14.5  13.571429
+6  18.00  19.0  13.571429
+7  21.00  22.0  13.571429
+8  24.00  25.0  26.000000
+9  27.00  28.0  29.000000
+```
+
+:::note
+
+[`DataFrame.where()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.where.html)を使ってNAの値を埋めることもできます。上と同じ結果になります。
+
+```python title="In [90]"
+dff.where(pd.notna(dff), dff.mean(), axis="columns")
+```
+
+```text title="Out[90]"
+       A     B          C
+0   0.00   1.0   2.000000
+1   3.00   4.0   5.000000
+2   6.00   7.0   8.000000
+3  14.25  10.0  11.000000
+4  14.25  14.5  14.000000
+5  15.00  14.5  13.571429
+6  18.00  19.0  13.571429
+7  21.00  22.0  13.571429
+8  24.00  25.0  26.000000
+9  27.00  28.0  29.000000
+```
+
+:::
+
+### 補間 {/* #interpolation */}
+
+[`DataFrame.interpolate()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.interpolate.html)と[`Series.interpolate()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.interpolate.html)は、さまざまな補間の方法を使ってNAの値を埋めます。
+
+```python title="In [91]"
+df = pd.DataFrame(
+    {
+        "A": [1, 2.1, np.nan, 4.7, 5.6, 6.8],
+        "B": [0.25, np.nan, np.nan, 4, 12.2, 14.4],
+    }
+)
+df
+```
+
+```text title="Out[91]"
+     A      B
+0  1.0   0.25
+1  2.1    NaN
+2  NaN    NaN
+3  4.7   4.00
+4  5.6  12.20
+5  6.8  14.40
+```
+
+```python title="In [92]"
+df.interpolate()
+```
+
+```text title="Out[92]"
+     A      B
+0  1.0   0.25
+1  2.1   1.50
+2  3.4   2.75
+3  4.7   4.00
+4  5.6  12.20
+5  6.8  14.40
+```
+
+```python title="In [93]"
+idx = pd.date_range("2020-01-01", periods=10, freq="D")
+data = np.random.default_rng(2).integers(0, 10, 10).astype(np.float64)
+ts = pd.Series(data, index=idx)
+ts.iloc[[1, 2, 5, 6, 9]] = np.nan
+ts
+```
+
+```text title="Out[93]"
+2020-01-01    8.0
+2020-01-02    NaN
+2020-01-03    NaN
+2020-01-04    2.0
+2020-01-05    4.0
+2020-01-06    NaN
+2020-01-07    NaN
+2020-01-08    0.0
+2020-01-09    3.0
+2020-01-10    NaN
+Freq: D, dtype: float64
+```
+
+```python title="In [94]"
+ts.plot()
+```
+
+```text title="Out[94]"
+<Axes: >
+```
+
+![Working with missing data：図1](./img/missing_data-01.png)
+
+```python title="In [95]"
+ts.interpolate()
+```
+
+```text title="Out[95]"
+2020-01-01    8.000000
+2020-01-02    6.000000
+2020-01-03    4.000000
+2020-01-04    2.000000
+2020-01-05    4.000000
+2020-01-06    2.666667
+2020-01-07    1.333333
+2020-01-08    0.000000
+2020-01-09    3.000000
+2020-01-10    3.000000
+Freq: D, dtype: float64
+```
+
+```python title="In [96]"
+ts.interpolate().plot()
+```
+
+```text title="Out[96]"
+<Axes: >
+```
+
+![Working with missing data：図2](./img/missing_data-02.png)
+
+`method="time"`を設定すると、[`DatetimeIndex`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeIndex.html)の中の[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)に対して相対的に補間できます。
+
+```python title="In [97]"
+ts2 = ts.iloc[[0, 1, 3, 7, 9]]
+ts2
+```
+
+```text title="Out[97]"
+2020-01-01    8.0
+2020-01-02    NaN
+2020-01-04    2.0
+2020-01-08    0.0
+2020-01-10    NaN
+dtype: float64
+```
+
+```python title="In [98]"
+ts2.interpolate()
+```
+
+```text title="Out[98]"
+2020-01-01    8.0
+2020-01-02    5.0
+2020-01-04    2.0
+2020-01-08    0.0
+2020-01-10    0.0
+dtype: float64
+```
+
+```python title="In [99]"
+ts2.interpolate(method="time")
+```
+
+```text title="Out[99]"
+2020-01-01    8.0
+2020-01-02    6.0
+2020-01-04    2.0
+2020-01-08    0.0
+2020-01-10    0.0
+dtype: float64
+```
+
+浮動小数点数のインデックスでは、`method='values'`を使います。
+
+```python title="In [100]"
+idx = [0.0, 1.0, 10.0]
+ser = pd.Series([0.0, np.nan, 10.0], idx)
+ser
+```
+
+```text title="Out[100]"
+0.0      0.0
+1.0      NaN
+10.0    10.0
+dtype: float64
+```
+
+```python title="In [101]"
+ser.interpolate()
+```
+
+```text title="Out[101]"
+0.0      0.0
+1.0      5.0
+10.0    10.0
+dtype: float64
+```
+
+```python title="In [102]"
+ser.interpolate(method="values")
+```
+
+```text title="Out[102]"
+0.0      0.0
+1.0      1.0
+10.0    10.0
+dtype: float64
+```
+
+[scipy](https://scipy.org/)がインストールされている場合は、`method`に1次元の補間ルーチンの名前を渡せます。名前は、scipyの補間の[ドキュメント](https://docs.scipy.org/doc/scipy/reference/interpolate.html#univariate-interpolation)と[リファレンスガイド](https://docs.scipy.org/doc/scipy/tutorial/interpolate.html)に書かれています。適切な補間の方法は、データの種類によって異なります。
+
+:::tip
+
+増加の速さが増していく時系列を扱う場合は、`method='barycentric'`を使います。
+
+累積分布関数を近似する値がある場合は、`method='pchip'`を使います。
+
+滑らかなグラフを描く目的で欠損値を埋めるには、`method='akima'`を使います。
+
+```python title="In [103]"
+df = pd.DataFrame(
+   {
+      "A": [1, 2.1, np.nan, 4.7, 5.6, 6.8],
+      "B": [0.25, np.nan, np.nan, 4, 12.2, 14.4],
+   }
+)
+df
+```
+
+```text title="Out[103]"
+     A      B
+0  1.0   0.25
+1  2.1    NaN
+2  NaN    NaN
+3  4.7   4.00
+4  5.6  12.20
+5  6.8  14.40
+```
+
+```python title="In [104]"
+df.interpolate(method="barycentric")
+```
+
+```text title="Out[104]"
+      A       B
+0  1.00   0.250
+1  2.10  -7.660
+2  3.53  -4.515
+3  4.70   4.000
+4  5.60  12.200
+5  6.80  14.400
+```
+
+```python title="In [105]"
+df.interpolate(method="pchip")
+```
+
+```text title="Out[105]"
+         A          B
+0  1.00000   0.250000
+1  2.10000   0.672808
+2  3.43454   1.928950
+3  4.70000   4.000000
+4  5.60000  12.200000
+5  6.80000  14.400000
+```
+
+```python title="In [106]"
+df.interpolate(method="akima")
+```
+
+```text title="Out[106]"
+          A          B
+0  1.000000   0.250000
+1  2.100000  -0.873316
+2  3.406667   0.320034
+3  4.700000   4.000000
+4  5.600000  12.200000
+5  6.800000  14.400000
+```
+
+:::
+
+多項式やスプラインの近似で補間する場合は、近似の次数も指定しなければなりません。
+
+```python title="In [107]"
+df.interpolate(method="spline", order=2)
+```
+
+```text title="Out[107]"
+          A          B
+0  1.000000   0.250000
+1  2.100000  -0.428598
+2  3.404545   1.206900
+3  4.700000   4.000000
+4  5.600000  12.200000
+5  6.800000  14.400000
+```
+
+```python title="In [108]"
+df.interpolate(method="polynomial", order=2)
+```
+
+```text title="Out[108]"
+          A          B
+0  1.000000   0.250000
+1  2.100000  -2.703846
+2  3.451351  -1.453846
+3  4.700000   4.000000
+4  5.600000  12.200000
+5  6.800000  14.400000
+```
+
+いくつかの方法を比べます。
+
+```python title="In [109]"
+np.random.seed(2)
+ser = pd.Series(np.arange(1, 10.1, 0.25) ** 2 + np.random.randn(37))
+missing = np.array([4, 13, 14, 15, 16, 17, 18, 20, 29])
+ser.iloc[missing] = np.nan
+methods = ["linear", "quadratic", "cubic"]
+df = pd.DataFrame({m: ser.interpolate(method=m) for m in methods})
+df.plot()
+```
+
+```text title="Out[109]"
+<Axes: >
+```
+
+![Working with missing data：図3](./img/missing_data-03.png)
+
+[`Series.reindex()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.reindex.html)でデータを広げ、新しい観測値を補間します。
+
+```python title="In [110]"
+ser = pd.Series(np.sort(np.random.uniform(size=100)))
+# interpolate at new_index
+new_index = ser.index.union(pd.Index([49.25, 49.5, 49.75, 50.25, 50.5, 50.75]))
+interp_s = ser.reindex(new_index).interpolate(method="pchip")
+interp_s.loc[49:51]
+```
+
+```text title="Out[110]"
+49.00    0.471410
+49.25    0.476841
+49.50    0.481780
+49.75    0.485998
+50.00    0.489266
+50.25    0.491814
+50.50    0.493995
+50.75    0.495763
+51.00    0.497074
+dtype: float64
+```
+
+#### 補間の制限 {/* #interpolation-limits */}
+
+[`interpolate()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.interpolate.html)には`limit`キーワード引数があり、最後の有効な観測値の後に埋める、連続する`NaN`の値の数を制限できます。
+
+```python title="In [111]"
+ser = pd.Series([np.nan, np.nan, 5, np.nan, np.nan, np.nan, 13, np.nan, np.nan])
+ser
+```
+
+```text title="Out[111]"
+0     NaN
+1     NaN
+2     5.0
+3     NaN
+4     NaN
+5     NaN
+6    13.0
+7     NaN
+8     NaN
+dtype: float64
+```
+
+```python title="In [112]"
+ser.interpolate()
+```
+
+```text title="Out[112]"
+0     NaN
+1     NaN
+2     5.0
+3     7.0
+4     9.0
+5    11.0
+6    13.0
+7    13.0
+8    13.0
+dtype: float64
+```
+
+```python title="In [113]"
+ser.interpolate(limit=1)
+```
+
+```text title="Out[113]"
+0     NaN
+1     NaN
+2     5.0
+3     7.0
+4     NaN
+5     NaN
+6    13.0
+7    13.0
+8     NaN
+dtype: float64
+```
+
+`limit`は、各隙間の中で埋める連続した`NaN`の値の数の上限を決めるものであり、制限より長い隙間を飛ばすわけではないことに注意してください。`limit`より多くの`NaN`の値が連続する隙間は、上の`5`と`13`の間の3つの`NaN`の値のように、*部分的に*埋められます。このような隙間を完全にそのまま残すには、後でマスクして取り除きます。
+
+デフォルトでは、`NaN`の値は前方向（`forward`）に埋められます。`limit_direction`引数を使うと、後ろ方向（`backward`）、または両方向（`both`）に埋められます。
+
+```python title="In [114]"
+ser.interpolate(limit=1, limit_direction="backward")
+```
+
+```text title="Out[114]"
+0     NaN
+1     5.0
+2     5.0
+3     NaN
+4     NaN
+5    11.0
+6    13.0
+7     NaN
+8     NaN
+dtype: float64
+```
+
+```python title="In [115]"
+ser.interpolate(limit=1, limit_direction="both")
+```
+
+```text title="Out[115]"
+0     NaN
+1     5.0
+2     5.0
+3     7.0
+4     NaN
+5    11.0
+6    13.0
+7    13.0
+8     NaN
+dtype: float64
+```
+
+```python title="In [116]"
+ser.interpolate(limit_direction="both")
+```
+
+```text title="Out[116]"
+0     5.0
+1     5.0
+2     5.0
+3     7.0
+4     9.0
+5    11.0
+6    13.0
+7    13.0
+8    13.0
+dtype: float64
+```
+
+デフォルトでは、`NaN`の値が既存の有効な値に囲まれているか、その外側にあるかに関係なく埋められます。`limit_area`引数を使うと、埋める範囲を内側か外側の値に制限できます。
+
+```python title="In [117]"
+# fill one consecutive inside value in both directions
+ser.interpolate(limit_direction="both", limit_area="inside", limit=1)
+```
+
+```text title="Out[117]"
+0     NaN
+1     NaN
+2     5.0
+3     7.0
+4     NaN
+5    11.0
+6    13.0
+7     NaN
+8     NaN
+dtype: float64
+```
+
+```python title="In [118]"
+# fill all consecutive outside values backward
+ser.interpolate(limit_direction="backward", limit_area="outside")
+```
+
+```text title="Out[118]"
+0     5.0
+1     5.0
+2     5.0
+3     NaN
+4     NaN
+5     NaN
+6    13.0
+7     NaN
+8     NaN
+dtype: float64
+```
+
+```python title="In [119]"
+# fill all consecutive outside values in both directions
+ser.interpolate(limit_direction="both", limit_area="outside")
+```
+
+```text title="Out[119]"
+0     5.0
+1     5.0
+2     5.0
+3     NaN
+4     NaN
+5     NaN
+6    13.0
+7    13.0
+8    13.0
+dtype: float64
+```
+
+### 値の置き換え {/* #replacing-values */}
+
+[`Series.replace()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.replace.html)と[`DataFrame.replace()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.replace.html)は、[`Series.fillna()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.fillna.html)や[`DataFrame.fillna()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.fillna.html)と同じように、欠損値を置き換えたり挿入したりするために使えます。
+
+```python title="In [120]"
+df = pd.DataFrame(np.eye(3))
+df
+```
+
+```text title="Out[120]"
+     0    1    2
+0  1.0  0.0  0.0
+1  0.0  1.0  0.0
+2  0.0  0.0  1.0
+```
+
+```python title="In [121]"
+df_missing = df.replace(0, np.nan)
+df_missing
+```
+
+```text title="Out[121]"
+     0    1    2
+0  1.0  NaN  NaN
+1  NaN  1.0  NaN
+2  NaN  NaN  1.0
+```
+
+```python title="In [122]"
+df_filled = df_missing.replace(np.nan, 2)
+df_filled
+```
+
+```text title="Out[122]"
+     0    1    2
+0  1.0  2.0  2.0
+1  2.0  1.0  2.0
+2  2.0  2.0  1.0
+```
+
+リストを渡すと、複数の値を置き換えられます。
+
+```python title="In [123]"
+df_filled.replace([1, 44], [2, 28])
+```
+
+```text title="Out[123]"
+     0    1    2
+0  2.0  2.0  2.0
+1  2.0  2.0  2.0
+2  2.0  2.0  2.0
+```
+
+対応付けの辞書を使って置き換えます。
+
+```python title="In [124]"
+df_filled.replace({1: 44, 2: 28})
+```
+
+```text title="Out[124]"
+      0     1     2
+0  44.0  28.0  28.0
+1  28.0  44.0  28.0
+2  28.0  28.0  44.0
+```
+
+#### 正規表現による置き換え {/* #regular-expression-replacement */}
+
+:::note
+
+`r'hello world'`のように`r`という文字を前に付けたPythonの文字列は、[「raw」文字列](https://docs.python.org/ja/3/reference/lexical_analysis.html#string-and-bytes-literals)です。バックスラッシュの意味が、この接頭辞のない文字列とは異なります。raw文字列の中のバックスラッシュは、エスケープされたバックスラッシュと解釈されます。たとえば、`r'\' == '\\'`です。
+
+:::
+
+「.」を`NaN`で置き換えます。
+
+```python title="In [125]"
+d = {"a": list(range(4)), "b": list("ab.."), "c": ["a", "b", np.nan, "d"]}
+df = pd.DataFrame(d)
+df.replace(".", np.nan)
+```
+
+```text title="Out[125]"
+   a    b    c
+0  0    a    a
+1  1    b    b
+2  2  NaN  NaN
+3  3  NaN    d
+```
+
+周りの空白も取り除く正規表現を使って、「.」を`NaN`で置き換えます。
+
+```python title="In [126]"
+df.replace(r"\s*\.\s*", np.nan, regex=True)
+```
+
+```text title="Out[126]"
+   a    b    c
+0  0    a    a
+1  1    b    b
+2  2  NaN  NaN
+3  3  NaN    d
+```
+
+正規表現のリストで置き換えます。
+
+```python title="In [127]"
+df.replace([r"\.", r"(a)"], ["dot", r"\1stuff"], regex=True)
+```
+
+```text title="Out[127]"
+   a       b       c
+0  0  astuff  astuff
+1  1       b       b
+2  2     dot     NaN
+3  3     dot       d
+```
+
+対応付けの辞書の中の正規表現で置き換えます。
+
+```python title="In [128]"
+df.replace({"b": r"\s*\.\s*"}, {"b": np.nan}, regex=True)
+```
+
+```text title="Out[128]"
+   a    b    c
+0  0    a    a
+1  1    b    b
+2  2  NaN  NaN
+3  3  NaN    d
+```
+
+`regex`キーワードを使って、正規表現の入れ子の辞書を渡します。
+
+```python title="In [129]"
+df.replace({"b": {"b": r""}}, regex=True)
+```
+
+```text title="Out[129]"
+   a  b    c
+0  0  a    a
+1  1       b
+2  2  .  NaN
+3  3  .    d
+```
+
+```python title="In [130]"
+df.replace(regex={"b": {r"\s*\.\s*": np.nan}})
+```
+
+```text title="Out[130]"
+   a    b    c
+0  0    a    a
+1  1    b    b
+2  2  NaN  NaN
+3  3  NaN    d
+```
+
+```python title="In [131]"
+df.replace({"b": r"\s*(\.)\s*"}, {"b": r"\1ty"}, regex=True)
+```
+
+```text title="Out[131]"
+   a    b    c
+0  0    a    a
+1  1    b    b
+2  2  .ty  NaN
+3  3  .ty    d
+```
+
+一致したものをスカラーで置き換える、正規表現のリストを渡します。
+
+```python title="In [132]"
+df.replace([r"\s*\.\s*", r"a|b"], "placeholder", regex=True)
+```
+
+```text title="Out[132]"
+   a            b            c
+0  0  placeholder  placeholder
+1  1  placeholder  placeholder
+2  2  placeholder          NaN
+3  3  placeholder            d
+```
+
+正規表現の例はどれも、`to_replace`引数の代わりに`regex`引数として渡すこともできます。この場合、`value`引数を名前で明示的に渡すか、`regex`を入れ子の辞書にしなければなりません。
+
+```python title="In [133]"
+df.replace(regex=[r"\s*\.\s*", r"a|b"], value="placeholder")
+```
+
+```text title="Out[133]"
+   a            b            c
+0  0  placeholder  placeholder
+1  1  placeholder  placeholder
+2  2  placeholder          NaN
+3  3  placeholder            d
+```
+
+:::note
+
+`re.compile`で作った正規表現オブジェクトも、有効な入力です。
+
+:::

@@ -1,0 +1,325 @@
+---
+title: "時系列データを簡単に扱う"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/09_timeseries.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/getting_started/intro_tutorials/09_timeseries.html" />
+
+```python title="In [1]"
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+<details>
+<summary>このチュートリアルで使うデータ：大気質のデータ</summary>
+
+NO<sub>2</sub>と、2.5マイクロメートル未満の粒子状物質についての大気質データを使います。[OpenAQ](https://openaq.org)が公開しているもので、[py-openaq](http://dhhagan.github.io/py-openaq/index.html)パッケージを使ってダウンロードしました。`air_quality_no2_long.csv`データセットには、パリ、アントワープ、ロンドンの測定局*FR04014*、*BETR801*、*London Westminster*のNO<sub>2</sub>の値が入っています。
+
+[元データ](https://github.com/pandas-dev/pandas/tree/main/doc/data/air_quality_no2_long.csv)
+
+</details>
+
+```python title="In [2]"
+air_quality = pd.read_csv("data/air_quality_no2_long.csv")
+air_quality = air_quality.rename(columns={"date.utc": "datetime"})
+air_quality.head()
+```
+
+```text title="Out[2]"
+    city country                   datetime location parameter  value   unit
+0  Paris      FR  2019-06-21 00:00:00+00:00  FR04014       no2   20.0  µg/m³
+1  Paris      FR  2019-06-20 23:00:00+00:00  FR04014       no2   21.8  µg/m³
+2  Paris      FR  2019-06-20 22:00:00+00:00  FR04014       no2   26.5  µg/m³
+3  Paris      FR  2019-06-20 21:00:00+00:00  FR04014       no2   24.9  µg/m³
+4  Paris      FR  2019-06-20 20:00:00+00:00  FR04014       no2   21.4  µg/m³
+```
+
+```python title="In [3]"
+air_quality.city.unique()
+```
+
+```text title="Out[3]"
+<ArrowStringArray>
+['Paris', 'Antwerpen', 'London']
+Length: 3, dtype: str
+```
+
+## pandasの日時プロパティを使う {/* #using-pandas-datetime-properties */}
+
+> `datetime`列の日付を、プレーンテキストではなく日時オブジェクトとして扱いたい。
+
+```python title="In [4]"
+air_quality["datetime"] = pd.to_datetime(air_quality["datetime"])
+air_quality["datetime"]
+```
+
+```text title="Out[4]"
+0      2019-06-21 00:00:00+00:00
+1      2019-06-20 23:00:00+00:00
+2      2019-06-20 22:00:00+00:00
+3      2019-06-20 21:00:00+00:00
+4      2019-06-20 20:00:00+00:00
+                  ...
+2063   2019-05-07 06:00:00+00:00
+2064   2019-05-07 04:00:00+00:00
+2065   2019-05-07 03:00:00+00:00
+2066   2019-05-07 02:00:00+00:00
+2067   2019-05-07 01:00:00+00:00
+Name: datetime, Length: 2068, dtype: datetime64[us, UTC]
+```
+
+最初、`datetime`の値は文字列なので、日時の操作（年や曜日の抽出など）はできません。`to_datetime`関数を適用すると、pandasが文字列を解釈し、日時（つまり`datetime64[us, UTC]`）オブジェクトに変換します。pandasでは、標準ライブラリの`datetime.datetime`に似たこの日時オブジェクトを、[`pandas.Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)と呼びます。
+
+:::note
+
+多くのデータセットでは、列のどれかに日時の情報が入っています。[`pandas.read_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)や[`pandas.read_json()`](https://pandas.pydata.org/docs/reference/api/pandas.read_json.html)などの入力関数では、`parse_dates`引数に、Timestampとして読み込む列のリストを渡すと、データを読み込むときに日付に変換できます。
+
+```python
+pd.read_csv("../data/air_quality_no2_long.csv", parse_dates=["datetime"])
+```
+
+:::
+
+[`pandas.Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)オブジェクトはなぜ便利なのでしょうか。いくつかの例で説明します。
+
+> 扱っている時系列データセットの、最初と最後の日付は？
+
+```python title="In [5]"
+air_quality["datetime"].min(), air_quality["datetime"].max()
+```
+
+```text title="Out[5]"
+(Timestamp('2019-05-07 01:00:00+0000', tz='UTC'), Timestamp('2019-06-21 00:00:00+0000', tz='UTC'))
+```
+
+日時に[`pandas.Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)を使うと、日付の情報で計算したり、比較したりできます。そのため、時系列の長さを求められます。
+
+```python title="In [6]"
+air_quality["datetime"].max() - air_quality["datetime"].min()
+```
+
+```text title="Out[6]"
+Timedelta('44 days 23:00:00')
+```
+
+結果は[`pandas.Timedelta`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.html)オブジェクトです。Pythonの標準ライブラリの`datetime.timedelta`に似ていて、時間の長さを表します。
+
+:::info[ユーザーガイド]
+
+pandasが対応しているさまざまな時間の概念は、[時間に関する概念](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-overview)の節で説明しています。
+
+:::
+
+> 測定した月だけを含む新しい列を`DataFrame`に追加したい。
+
+```python title="In [7]"
+air_quality["month"] = air_quality["datetime"].dt.month
+air_quality.head()
+```
+
+```text title="Out[7]"
+    city country                  datetime  ...  value   unit  month
+0  Paris      FR 2019-06-21 00:00:00+00:00  ...   20.0  µg/m³      6
+1  Paris      FR 2019-06-20 23:00:00+00:00  ...   21.8  µg/m³      6
+2  Paris      FR 2019-06-20 22:00:00+00:00  ...   26.5  µg/m³      6
+3  Paris      FR 2019-06-20 21:00:00+00:00  ...   24.9  µg/m³      6
+4  Paris      FR 2019-06-20 20:00:00+00:00  ...   21.4  µg/m³      6
+
+[5 rows x 8 columns]
+```
+
+日付に`Timestamp`オブジェクトを使うと、pandasの時間に関する多くのプロパティを使えます。たとえば`month`のほか、`year`や`quarter`などです。これらのプロパティには、すべて`dt`アクセサーでアクセスできます。
+
+:::info[ユーザーガイド]
+
+日付のプロパティの一覧は、[日時の構成要素の表](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-components)にあります。日時のプロパティを返す`dt`アクセサーについては、[dtアクセサー](https://pandas.pydata.org/docs/user_guide/basics.html#basics-dt-accessors)の節で詳しく説明しています。
+
+:::
+
+> 各測定局の、曜日ごとのNO<sub>2</sub>の平均濃度は？
+
+```python title="In [8]"
+air_quality.groupby(
+    [air_quality["datetime"].dt.day_of_week, "location"])["value"].mean()
+```
+
+```text title="Out[8]"
+datetime  location
+0         BETR801               27.875000
+          FR04014               24.856250
+          London Westminster    23.969697
+1         BETR801               22.214286
+          FR04014               30.999359
+                                  ...
+5         FR04014               25.266154
+          London Westminster    24.977612
+6         BETR801               21.896552
+          FR04014               23.274306
+          London Westminster    24.859155
+Name: value, Length: 21, dtype: float64
+```
+
+[統計量の計算のチュートリアル](./06_calculate_statistics.mdx)で紹介した、`groupby`による分割-適用-結合のパターンを覚えていますか？ここでは、**曜日ごと**、**測定局ごと**に、統計量（NO<sub>2</sub>の平均など）を計算したいのです。曜日でグループ化するために、pandasの`Timestamp`の日時プロパティ`day_of_week`（月曜が0、日曜が6）を使います。これも`dt`アクセサーでアクセスできます。測定局と曜日の両方でグループ化すると、それぞれの組み合わせについて平均を計算できます。
+
+:::danger
+
+これらの例では非常に短い時系列を使っているので、分析の結果は長期的な傾向を代表するものではありません！
+
+:::
+
+> すべての測定局を合わせた時系列について、1日の中での典型的なNO<sub>2</sub>の変化をグラフにしたい。つまり、1日の各時刻の平均値は？
+
+```python title="In [9]"
+fig, axs = plt.subplots(figsize=(12, 4))
+air_quality.groupby(air_quality["datetime"].dt.hour)["value"].mean().plot(
+    kind='bar', rot=0, ax=axs
+)
+```
+
+```text title="Out[9]"
+<Axes: xlabel='datetime'>
+```
+
+```python title="In [10]"
+plt.xlabel("Hour of the day");  # custom x label using Matplotlib
+```
+
+```text title="Out[10]"
+Text(0.5, 0, 'Hour of the day')
+```
+
+```python title="In [11]"
+plt.ylabel("$NO_2 (µg/m^3)$");
+```
+
+![How to handle time series data with ease：図1](./img/09_timeseries-01.png)
+
+前の例と同じように、**1日の各時刻について**統計量（NO<sub>2</sub>の平均など）を計算したいので、ここでも分割-適用-結合の方法を使えます。この場合は、pandasの`Timestamp`の日時プロパティ`hour`を使います。これも`dt`アクセサーでアクセスできます。
+
+## インデックスとしての日時 {/* #datetime-as-index */}
+
+[表の形を変えるチュートリアル](./07_reshape_table_layout.mdx)では、[`pivot()`](https://pandas.pydata.org/docs/reference/api/pandas.pivot.html)を使って、各測定局の測定値を別々の列にしました。
+
+```python title="In [12]"
+no_2 = air_quality.pivot(index="datetime", columns="location", values="value")
+no_2.head()
+```
+
+```text title="Out[12]"
+location                   BETR801  FR04014  London Westminster
+datetime
+2019-05-07 01:00:00+00:00     50.5     25.0                23.0
+2019-05-07 02:00:00+00:00     45.0     27.7                19.0
+2019-05-07 03:00:00+00:00      NaN     50.4                19.0
+2019-05-07 04:00:00+00:00      NaN     61.9                16.0
+2019-05-07 05:00:00+00:00      NaN     72.4                 NaN
+```
+
+:::note
+
+データをピボットすると、日時の情報が表のインデックスになりました。一般に、列をインデックスにするには`set_index`関数を使います。
+
+:::
+
+日時のインデックス（つまり`DatetimeIndex`）を使うと、強力な機能を利用できます。たとえば、時系列のプロパティを得るのに`dt`アクセサーは不要で、インデックスから直接プロパティを使えます。
+
+```python title="In [13]"
+no_2.index.year, no_2.index.day_of_week
+```
+
+```text title="Out[13]"
+(Index([2019, 2019, 2019, 2019, 2019, 2019, 2019, 2019, 2019, 2019,
+       ...
+       2019, 2019, 2019, 2019, 2019, 2019, 2019, 2019, 2019, 2019],
+      dtype='int32', name='datetime', length=1033), Index([1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+       ...
+       3, 3, 3, 3, 3, 3, 3, 3, 3, 4],
+      dtype='int32', name='datetime', length=1033))
+```
+
+ほかにも、期間の一部を簡単に選択できることや、グラフの時間軸が調整されることなどの利点があります。手元のデータで試してみましょう。
+
+> 5月20日から5月21日の終わりまでの、各測定局のNO<sub>2</sub>の値をグラフにしたい。
+
+```python title="In [14]"
+no_2["2019-05-20":"2019-05-21"].plot();
+```
+
+![How to handle time series data with ease：図2](./img/09_timeseries-02.png)
+
+`DatetimeIndex`では、**日時として解釈できる文字列**を渡して、データの特定の部分を選択できます。
+
+:::info[ユーザーガイド]
+
+`DatetimeIndex`と、文字列によるスライスについて詳しくは、[時系列のインデックス指定](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-datetimeindex)の節を参照してください。
+
+:::
+
+## 時系列を別の頻度にリサンプリングする {/* #resample-a-time-series-to-another-frequency */}
+
+> 現在の1時間ごとの時系列の値を、各測定局の月ごとの最大値に集約したい。
+
+```python title="In [15]"
+monthly_max = no_2.resample("MS").max()
+monthly_max
+```
+
+```text title="Out[15]"
+location                   BETR801  FR04014  London Westminster
+datetime
+2019-05-01 00:00:00+00:00     74.5     97.0                97.0
+2019-06-01 00:00:00+00:00     52.5     84.7                52.0
+```
+
+日時のインデックスを持つ時系列データの非常に強力な機能が、時系列を別の頻度に変換する[`resample()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.resample.html)です（たとえば、1秒ごとのデータを5分ごとのデータに変換します）。
+
+[`resample()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.resample.html)メソッドは、groupby操作に似ています。
+
+- 目的の頻度を表す文字列（`M`、`5H`など）を使って、時間をもとにグループ化する
+- `mean`や`max`などの集約関数が必要である
+
+:::info[ユーザーガイド]
+
+時系列の頻度を表す別名の一覧は、[オフセットの別名の一覧表](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-offset-aliases)にあります。
+
+:::
+
+時系列の頻度が定義されている場合は、`freq`属性で確認できます。
+
+```python title="In [16]"
+monthly_max.index.freq
+```
+
+```text title="Out[16]"
+<MonthBegin>
+```
+
+> 各測定局の、NO<sub>2</sub>の1日の平均値をグラフにしたい。
+
+```python title="In [17]"
+no_2.resample("D").mean().plot(style="-o", figsize=(10, 5));
+```
+
+![How to handle time series data with ease：図3](./img/09_timeseries-03.png)
+
+:::info[ユーザーガイド]
+
+時系列の`resample`の機能について詳しくは、[リサンプリング](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-resampling)の節を参照してください。
+
+:::
+
+:::tip[覚えておくこと]
+
+- 日付を表す有効な文字列は、`to_datetime`関数や、読み込み関数の機能で日時オブジェクトに変換できる
+- pandasの日時オブジェクトでは、計算、論理演算、`dt`アクセサーによる便利な日付のプロパティを使える
+- `DatetimeIndex`には、これらの日付のプロパティがあり、便利なスライスができる
+- `resample`は、時系列の頻度を変える強力なメソッドである
+
+:::
+
+:::info[ユーザーガイド]
+
+時系列の全体像は、[時系列と日付の機能](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries)のページにあります。
+
+:::

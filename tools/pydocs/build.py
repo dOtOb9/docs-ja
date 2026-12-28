@@ -9,7 +9,7 @@ pandas と Matplotlib のコードは実行し、出力と図を生成する。N
 原文は SRC（環境変数 PYDOCS_SRC、既定は ../pydocs-src）の下に各リポジトリを置く。
 詳しくは tools/pydocs/README.md を参照。
 """
-import ast, contextlib, doctest, io, json, os, re, sys, tempfile, textwrap, traceback, warnings
+import ast, contextlib, doctest, functools, io, json, os, re, statistics, sys, tempfile, textwrap, timeit, traceback, warnings
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -53,7 +53,7 @@ def scan_rst(text):
     lines, i, out, literal = text.split('\n'), 0, [], None
     while i < len(lines):
         s = lines[i]
-        m = re.match(r'(\s*)\.\. (ipython|plot|code-block|sourcecode|code|testsetup)::\s*(\S*)', s)
+        m = re.match(r'(\s*)\.\. +(ipython|plot|code-block|sourcecode|code|testcode|testsetup)::\s*(\S*)', s)
         if m:
             body, j = body_after(lines, i + 1, len(m[1]))
             opts = re.match(r'(?:\s*:[\w-]+:.*\n?)*', body)[0]
@@ -167,10 +167,15 @@ class Runner:
 
     def ipython(self, code, ok=False, hidden=False):
         """pandas：文ごとに実行し、IPythonと同じ区切りで出力を挟む"""
+        code = code.replace('\xa0', ' ')   # 原文に混ざった改行しない空白
+        if PROMPT.search(code):
+            code = '\n'.join(t for k, t in session(code) if k == 'in')
         src = code.split('\n')
         saves = {i for i, s in enumerate(src) if s.strip().startswith('@savefig')}
         clean = textwrap.dedent('\n'.join('' if i in saves else s for i, s in enumerate(src)))
         lines, out, start = clean.split('\n'), [], 0
+        clean = re.sub(r'(?m)^%timeit (.+)$', lambda m: f'_timeit_({m[1]!r})', clean)   # 表示は lines の原文のまま
+        self.ns['_timeit_'] = lambda s: timeit_magic(s, self.ns)
         for node in ast.parse(clean).body:
             seg = '\n'.join(lines[start:node.end_lineno]).strip('\n')
             want = any(start <= i < node.end_lineno for i in saves)
@@ -254,6 +259,48 @@ class Runner:
         return self.figures()
 
 
+def timeit_magic(code, ns):
+    """IPythonの %timeit と同じ形で結果を表示する"""
+    opt = dict(re.findall(r'-([rn]) ?(\d+) ', code))
+    code = re.sub(r'^(-[rn] ?\d+ )+', '', code)
+    t = timeit.Timer(code, globals=ns)
+    n, runs = int(opt.get('n', 0)) or t.autorange()[0], int(opt.get('r', 7))
+    v = [s / n for s in t.repeat(runs, n)]
+    def unit(s):
+        for k, u in ((1, 's'), (1e-3, 'ms'), (1e-6, 'us'), (1e-9, 'ns')):
+            if s >= k or u == 'ns':
+                return f'{s / k:.3g} {u}'
+    print(f'{unit(statistics.mean(v))} +- {unit(statistics.pstdev(v))} per loop '
+          f'(mean +- std. dev. of {runs} run{"s" * (runs > 1)}, {n:,} loop{"s" * (n > 1)} each)')
+
+
+PROMPT = re.compile(r'(?m)^[ \t]*In \[\d+\]: ?')
+
+
+def session(code):
+    """原文に In [n]: / Out[n]: のまま書かれたものを ('in' / 'out', 本体) の列に分ける"""
+    out, kind = [], ''
+    for s in textwrap.dedent(code).split('\n'):
+        if m := re.match(r'\s*In \[\d+\]: ?', s):
+            kind = 'in'
+            out.append(['in', s[m.end():]])
+        elif m := re.match(r'\s*\.{3,}: ?', s):
+            if out:
+                out[-1][1] += '\n' + s[m.end():]
+        elif m := re.match(r'\s*Out ?\[\d+\]: ?', s):
+            kind = 'out'
+            out.append(['out', s[m.end():]])
+        elif kind == 'in' and s.strip():
+            if out[-1][1].startswith('%%'):   # セル全体に効くマジックは、続きの行もコード
+                out[-1][1] += '\n' + s
+            else:
+                kind = 'out'
+                out.append(['out', s])
+        elif out:
+            out[-1][1] += '\n' + s
+    return [[k, b.strip('\n')] for k, b in out if b.strip()]
+
+
 def fence(t, lang, title=''):
     t = '\n'.join(s.rstrip() for s in t.strip('\n').split('\n'))
     f = '```' if '```' not in t else '````'
@@ -287,11 +334,13 @@ def check_doctests(page, blocks):
 
 def api(lib, name):
     """[[名前]] / [[名前|表示]] をAPIリファレンスへのリンクにする"""
-    name, _, label = name.partition('|')
+    name, _, label = name.replace('\\|', '|').partition('|')   # 表の中では \| と書く
     n = name.rstrip('()')
     base = LIBS[lib]['base']
     if lib == 'pandas':
         n = LIBS[lib].get('alias', {}).get(n, n)
+        if re.match(r'(DataFrame|Series)GroupBy\.', n):
+            n = 'api.typing.' + n
         u = f'{base}reference/api/pandas.{n}.html'
     elif lib == 'numpy':
         sub = 'reference/random/generated/' if n.startswith('random.') else 'reference/generated/'
@@ -305,13 +354,44 @@ def api(lib, name):
     return f'[`{label or name}`]({u})'
 
 
+@functools.cache
+def anchors(lib, page):
+    """原文のラベル → 訳文の見出しID。見出しの順番で対応させる"""
+    src = SRC / LIBS[lib]['repo'] / pages(lib)[page]['src']
+    lines = src.read_text(encoding='utf-8').split('\n')
+    md = (HERE / 'pages' / lib / f'{page}.md').read_text(encoding='utf-8')
+    md = re.sub(r'(?ms)^```.*?^```', '', md)
+    ids = [re.search(r'\{#([^}]+)\}', h) for h in re.findall(r'(?m)^#{1,6} .+$', md)]
+    ids = [i[1] if i else '' for i in ids]
+    out, wait, n = {}, [], -1
+    for i, s in enumerate(lines):
+        if m := re.match(r'(?:# )?\.\. _([^:`]+):\s*$', s):
+            wait.append(re.sub(r'[^a-z0-9]+', '-', m[1].lower()).strip('-'))
+        elif re.match(r'(?:# )? ?\S', s) and i + 1 < len(lines) and re.match(r'(?:# )?([=\-~^*#"\'`+.:])\1{2,}\s*$', lines[i + 1]) \
+                and not re.match(r'(?:# )?([=\-~^*#"\'`+.:])\1{2,}\s*$', s):
+            n += 1
+            out |= {w: n for w in wait}
+            wait = []
+        elif s.strip() and wait and not re.match(r'(?:# )?([=\-~^*#"\'`+.:])\1{2,}\s*$', s) and not s.startswith(('..', '{{')):
+            out |= {w: max(n, 0) for w in wait}   # 段落に付いたラベルは、その段落のある節へ
+            wait = []
+    if n + 1 != len(ids):
+        print(f'  見出しの数が違う: {page} 原文{n + 1} 訳文{len(ids)}')
+        return {}
+    named = {i: i for i in re.findall(r'<Anchor id="([^"]+)"', md)}
+    return {k: ids[v] for k, v in out.items()} | named
+
+
 def link(lib, m):
     """doc:パス#錨 を、訳があればサイト内へ、なければ原文へのリンクにする"""
     path, _, frag = m[1].partition('#')
-    frag = f'#{frag}' if frag else ''
     for pid, x in pages(lib).items():
         if x['url'] == path and pid in translated(lib):
-            return f'](./{pid}.mdx)'
+            h = anchors(lib, pid).get(frag) if frag else ''
+            if h is None:
+                print(f'  節が決まらないリンク: {m[1]}')
+            return f'](./{pid}.mdx' + (f'#{h}' if h else '') + ')'
+    frag = f'#{frag}' if frag else ''
     return f']({LIBS[lib]["base"]}{path}{frag})'
 
 
@@ -334,6 +414,8 @@ def build(lib, page):
             codes.append(run.plot_file(o['lang']) if o['lang'].endswith('.py') else run.plot(b))
         elif k == 'doctest':
             codes.append(run.doctest(b)); raw[len(codes)] = doc(b)
+        elif PROMPT.search(b):
+            codes.append(run.notebook(session(b)))
         else:
             lang = {'ipython': 'python', '': 'text', 'console': 'bash', 'shell': 'bash'}.get(o.get('lang', ''), o.get('lang'))
             codes.append([fence(b, 'python' if lang == 'text' and re.search(r'^\w+(, \w+)* = |\w\(', b, re.M)

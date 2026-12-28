@@ -1,0 +1,164 @@
+---
+title: "既存の列から新しい列を作る"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/05_add_columns.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/getting_started/intro_tutorials/05_add_columns.html" />
+
+```python title="In [1]"
+import pandas as pd
+```
+
+<details>
+<summary>このチュートリアルで使うデータ：大気質のデータ</summary>
+
+NO<sub>2</sub>についての大気質データを使います。[OpenAQ](https://openaq.org)が公開しているもので、[py-openaq](http://dhhagan.github.io/py-openaq/index.html)パッケージを使って取得しました。`air_quality_no2.csv`データセットには、パリ、アントワープ、ロンドンの測定局*FR04014*、*BETR801*、*London Westminster*のNO<sub>2</sub>の値が入っています。
+
+[元データ](https://github.com/pandas-dev/pandas/tree/main/doc/data/air_quality_no2.csv)
+
+</details>
+
+```python title="In [2]"
+air_quality = pd.read_csv("data/air_quality_no2.csv", index_col=0, parse_dates=True)
+air_quality.head()
+```
+
+```text title="Out[2]"
+                     station_antwerp  station_paris  station_london
+datetime
+2019-05-07 02:00:00              NaN            NaN            23.0
+2019-05-07 03:00:00             50.5           25.0            19.0
+2019-05-07 04:00:00             45.0           27.7            19.0
+2019-05-07 05:00:00              NaN           50.4            16.0
+2019-05-07 06:00:00              NaN           61.9             NaN
+```
+
+![既存の列から新しい列を作る](./img/05_newcolumn_1.svg)
+
+> ロンドンの測定局のNO<sub>2</sub>濃度を、mg/m<sup>3</sup>で表したい。
+>
+> （*気温を25℃、気圧を1013 hPaとすると、換算係数は1.882です*）
+
+```python title="In [3]"
+air_quality["london_mg_per_cubic"] = air_quality["station_london"] * 1.882
+air_quality.head()
+```
+
+```text title="Out[3]"
+                     station_antwerp  ...  london_mg_per_cubic
+datetime                              ...
+2019-05-07 02:00:00              NaN  ...               43.286
+2019-05-07 03:00:00             50.5  ...               35.758
+2019-05-07 04:00:00             45.0  ...               35.758
+2019-05-07 05:00:00              NaN  ...               30.112
+2019-05-07 06:00:00              NaN  ...                  NaN
+
+[5 rows x 4 columns]
+```
+
+新しい列を作るには、代入の左辺で、角括弧`[]`の中に新しい列名を書きます。
+
+:::note
+
+値の計算は**要素ごとに**行われます。つまり、指定した列のすべての値に、一度に1.882が掛けられます。ループを使って各行を反復する必要はありません！
+
+:::
+
+![2つの列から、行ごとに計算して新しい列を作る](./img/05_newcolumn_2.svg)
+
+> パリとアントワープの値の比を調べ、結果を新しい列に保存したい。
+
+```python title="In [4]"
+air_quality["ratio_paris_antwerp"] = (
+    air_quality["station_paris"] / air_quality["station_antwerp"]
+)
+air_quality.head()
+```
+
+```text title="Out[4]"
+                     station_antwerp  ...  ratio_paris_antwerp
+datetime                              ...
+2019-05-07 02:00:00              NaN  ...                  NaN
+2019-05-07 03:00:00             50.5  ...             0.495050
+2019-05-07 04:00:00             45.0  ...             0.615556
+2019-05-07 05:00:00              NaN  ...                  NaN
+2019-05-07 06:00:00              NaN  ...                  NaN
+
+[5 rows x 5 columns]
+```
+
+この計算も要素ごとなので、`/`は*各行の値に*適用されます。
+
+ほかの算術演算子（`+`、`-`、`*`、`/`など）や論理演算子（`<`、`>`、`==`など）も、要素ごとに働きます。論理演算子は、[データの選択のチュートリアル](./03_subset_data.mdx)で、条件式を使って表の行を絞り込むのに使いました。
+
+もっと高度な処理が必要なら、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)で任意のPythonコードを使えます。
+
+> データの列の名前を、[OpenAQ](https://openaq.org/)が使っている測定局の識別子に変えたい。
+
+```python title="In [5]"
+air_quality_renamed = air_quality.rename(
+    columns={
+        "station_antwerp": "BETR801",
+        "station_paris": "FR04014",
+        "station_london": "London Westminster",
+    }
+)
+```
+
+```python title="In [6]"
+air_quality_renamed.head()
+```
+
+```text title="Out[6]"
+                     BETR801  ...  ratio_paris_antwerp
+datetime                      ...
+2019-05-07 02:00:00      NaN  ...                  NaN
+2019-05-07 03:00:00     50.5  ...             0.495050
+2019-05-07 04:00:00     45.0  ...             0.615556
+2019-05-07 05:00:00      NaN  ...                  NaN
+2019-05-07 06:00:00      NaN  ...                  NaN
+
+[5 rows x 5 columns]
+```
+
+[`rename()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rename.html)関数は、行ラベルと列ラベルのどちらにも使えます。現在の名前をキー、新しい名前を値とする辞書を渡すと、対応する名前が更新されます。
+
+対応付けは固定の名前だけに限られず、関数を使うこともできます。たとえば、関数を使って列名を小文字に変換できます。
+
+```python title="In [7]"
+air_quality_renamed = air_quality_renamed.rename(columns=str.lower)
+air_quality_renamed.head()
+```
+
+```text title="Out[7]"
+                     betr801  ...  ratio_paris_antwerp
+datetime                      ...
+2019-05-07 02:00:00      NaN  ...                  NaN
+2019-05-07 03:00:00     50.5  ...             0.495050
+2019-05-07 04:00:00     45.0  ...             0.615556
+2019-05-07 05:00:00      NaN  ...                  NaN
+2019-05-07 06:00:00      NaN  ...                  NaN
+
+[5 rows x 5 columns]
+```
+
+:::info[ユーザーガイド]
+
+列や行のラベルの名前の変更について詳しくは、[ラベルの名前の変更](https://pandas.pydata.org/docs/user_guide/basics.html#basics-rename)の節を参照してください。
+
+:::
+
+:::tip[覚えておくこと]
+
+- `[]`の中に新しい列名を書き、DataFrameに結果を代入すると、新しい列を作れる
+- 操作は要素ごとに行われるので、行を反復する必要はない
+- 行ラベルや列名を変えるには、辞書または関数とともに`rename`を使う
+
+:::
+
+:::info[ユーザーガイド]
+
+[列の追加と削除](./dsintro.mdx#column-selection-addition-deletion)については、独立した節があります。
+
+:::

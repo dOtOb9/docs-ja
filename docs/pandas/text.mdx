@@ -1,0 +1,1680 @@
+---
+title: "テキストデータの扱い"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/text.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/text.html" />
+
+:::note[バージョン3.0で変更]
+
+文字列の推測と動作は、pandas 3.0で大きく変わりました。[文字列の移行ガイド](https://pandas.pydata.org/docs/user_guide/migration.html#string-migration-guide)を参照してください。
+
+:::
+
+## テキストのデータ型 {/* #text-data-types */}
+
+pandasでテキストデータを保存する方法は2つあります。
+
+1. 拡張型[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)
+2. NumPyの`object` dtype
+
+テキストデータの保存には、`dtype="str"`という別名（文字列のdtypeが推測されるときのデフォルト）で[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)を使うことをおすすめします。詳しくは後で説明します。
+
+pandas 1.0より前は、`object` dtypeしか選べませんでした。これには多くの問題がありました。
+
+1. `object` dtypeの配列には、文字列と文字列でないものを、誤って*混ぜて*保存できてしまいます。専用のdtypeがあるほうがよいです。
+2. `object` dtypeでは、[`DataFrame.select_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.select_dtypes.html)のような、dtypeごとの操作がうまく働きません。テキスト*だけ*を選択し、テキストでないobject dtypeの列を除外する、明確な方法がありません。
+3. コードを読むとき、`object` dtypeの配列の内容は、`'string'`ほど明確ではありません。
+
+PyArrowを保存先として[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)を使うと（後述）、`object` dtypeの配列と比べて、特定の操作のメモリと時間が大きく改善されます。PyArrowを保存先として使わない場合、[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)の性能は`object`とほぼ同じです。この場合についても、将来の改良で[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)の性能が大きく上がり、メモリのオーバーヘッドが減ると見込んでいます。
+
+:::note[バージョン3.0で変更]
+
+pandasが文字列の集まりのdtypeを推測するときのデフォルトは、`dtype='str'`になりました。NAの値には`np.nan`が使われます。PyArrowがインストールされていればPyArrowの文字列の配列に、インストールされていなければNumPyの`object`配列に基づきます。
+
+:::
+
+```python title="In [1]"
+pd.Series(["a", "b", "c"])
+```
+
+```text title="Out[1]"
+0    a
+1    b
+2    c
+dtype: str
+```
+
+## `StringDtype`の明示的な指定 {/* #specifying-stringdtype-explicitly */}
+
+dtypeを明示的に指定したい場合は、一般に、NAの値を`np.nan`にしたければ別名`dtype="str"`を、`pd.NA`にしたければ別名`dtype="string"`を使うことをおすすめします。
+
+```python title="In [2]"
+pd.Series(["a", "b", None], dtype="str")
+```
+
+```text title="Out[2]"
+0      a
+1      b
+2    NaN
+dtype: str
+```
+
+```python title="In [3]"
+pd.Series(["a", "b", None], dtype="string")
+```
+
+```text title="Out[3]"
+0       a
+1       b
+2    <NA>
+dtype: string
+```
+
+どちらの別名を指定しても、文字列でないデータは文字列に変換されます。
+
+```python title="In [4]"
+s = pd.Series(["a", 2, np.nan], dtype="str")
+s
+```
+
+```text title="Out[4]"
+0      a
+1      2
+2    NaN
+dtype: str
+```
+
+```python title="In [5]"
+type(s[1])
+```
+
+```text title="Out[5]"
+<class 'str'>
+```
+
+既存のpandasのデータから変換することもできます。
+
+```python title="In [6]"
+s1 = pd.Series([1, 2, pd.NA], dtype="Int64")
+s1
+```
+
+```text title="Out[6]"
+0       1
+1       2
+2    <NA>
+dtype: Int64
+```
+
+```python title="In [7]"
+s2 = s1.astype("string")
+s2
+```
+
+```text title="Out[7]"
+0       1
+1       2
+2    <NA>
+dtype: string
+```
+
+```python title="In [8]"
+type(s2[0])
+```
+
+```text title="Out[8]"
+<class 'str'>
+```
+
+ただし、使える[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)の種類は4つあります。詳しくは、下の[StringDtypeの4つの種類](#the-four-stringdtype-variants)の節を参照してください。
+
+## 文字列メソッド {/* #string-methods */}
+
+SeriesとIndexには、配列の各要素を簡単に操作できる、文字列処理のメソッドがそろっています。おそらく最も重要なのは、これらのメソッドが欠損値/NAの値を自動的に除外することです。`str`属性からアクセスでき、一般に、対応する（スカラーの）組み込みの文字列メソッドと同じ名前が付いています。
+
+```python title="In [9]"
+s = pd.Series(
+    ["A", "B", "C", "Aaba", np.nan, "dog", "cat"],
+    dtype="str",
+)
+s.str.lower()
+```
+
+```text title="Out[9]"
+0       a
+1       b
+2       c
+3    aaba
+4     NaN
+5     dog
+6     cat
+dtype: str
+```
+
+```python title="In [10]"
+s.str.upper()
+```
+
+```text title="Out[10]"
+0       A
+1       B
+2       C
+3    AABA
+4     NaN
+5     DOG
+6     CAT
+dtype: str
+```
+
+```python title="In [11]"
+s.str.len()
+```
+
+```text title="Out[11]"
+0    1.0
+1    1.0
+2    1.0
+3    4.0
+4    NaN
+5    3.0
+6    3.0
+dtype: float64
+```
+
+```python title="In [12]"
+idx = pd.Index([" jack", "jill ", " jesse ", "frank"])
+idx.str.strip()
+```
+
+```text title="Out[12]"
+Index(['jack', 'jill', 'jesse', 'frank'], dtype='str')
+```
+
+```python title="In [13]"
+idx.str.lstrip()
+```
+
+```text title="Out[13]"
+Index(['jack', 'jill ', 'jesse ', 'frank'], dtype='str')
+```
+
+```python title="In [14]"
+idx.str.rstrip()
+```
+
+```text title="Out[14]"
+Index([' jack', 'jill', ' jesse', 'frank'], dtype='str')
+```
+
+Indexの文字列メソッドは、DataFrameの列を整えたり変換したりするのに特に役立ちます。たとえば、列名の前後に空白があることがあります。
+
+```python title="In [15]"
+df = pd.DataFrame(
+    np.random.randn(3, 2),
+    columns=[" Column A ", " Column B "],
+    index=range(3),
+)
+df
+```
+
+```text title="Out[15]"
+   Column A   Column B
+0   0.469112  -0.282863
+1  -1.509059  -1.135632
+2   1.212112  -0.173215
+```
+
+`df.columns`はIndexオブジェクトなので、`.str`アクセサーを使えます。
+
+```python title="In [16]"
+df.columns.str.strip()
+```
+
+```text title="Out[16]"
+Index(['Column A', 'Column B'], dtype='str')
+```
+
+```python title="In [17]"
+df.columns.str.lower()
+```
+
+```text title="Out[17]"
+Index([' column a ', ' column b '], dtype='str')
+```
+
+これらの文字列メソッドを使って、必要に応じて列名を整えられます。ここでは、前後の空白を取り除き、すべての名前を小文字にし、残った空白をアンダースコアに置き換えます。
+
+```python title="In [18]"
+df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
+df
+```
+
+```text title="Out[18]"
+   column_a  column_b
+0  0.469112 -0.282863
+1 -1.509059 -1.135632
+2  1.212112 -0.173215
+```
+
+:::note
+
+多くの要素が繰り返されている`Series`がある場合（つまり、`Series`の重複しない要素の数が、`Series`の長さよりずっと小さい場合）は、元の`Series`を`category`型に変換してから、`.str.<method>`や`.dt.<property>`を使うほうが速いことがあります。性能の違いは、`category`型の`Series`では、文字列の操作が`Series`の各要素ではなく`.categories`に対して行われることから生じます。
+
+ただし、文字列の`.categories`を持つ`category`型の`Series`には、文字列型の`Series`と比べていくつかの制限があります（たとえば、文字列どうしを足せません。`s`が`category`型の`Series`の場合、`s + " " + s`は動作しません）。また、`list`型の要素を操作する`.str`のメソッドは、このような`Series`では使えません。
+
+:::
+
+:::warning
+
+Seriesの型は推測され、使える型（つまり文字列）のうちの1つになります。
+
+一般に、`.str`アクセサーは文字列だけに使うことを想定しています。ごくわずかな例外を除いて、ほかの使い方には対応しておらず、将来使えなくなる可能性があります。
+
+:::
+
+## 文字列の分割と置換 {/* #splitting-and-replacing-strings */}
+
+`split`のようなメソッドは、リストのSeriesを返します。
+
+```python title="In [19]"
+s2 = pd.Series(["a_b_c", "c_d_e", np.nan, "f_g_h"], dtype="str")
+s2.str.split("_")
+```
+
+```text title="Out[19]"
+0    [a, b, c]
+1    [c, d, e]
+2          NaN
+3    [f, g, h]
+dtype: object
+```
+
+分割したリストの要素には、`get`や`[]`表記を使ってアクセスできます。
+
+```python title="In [20]"
+s2.str.split("_").str.get(1)
+```
+
+```text title="Out[20]"
+0      b
+1      d
+2    NaN
+3      g
+dtype: object
+```
+
+```python title="In [21]"
+s2.str.split("_").str[1]
+```
+
+```text title="Out[21]"
+0      b
+1      d
+2    NaN
+3      g
+dtype: object
+```
+
+`expand`を使うと、簡単に展開してDataFrameを返せます。
+
+```python title="In [22]"
+s2.str.split("_", expand=True)
+```
+
+```text title="Out[22]"
+     0    1    2
+0    a    b    c
+1    c    d    e
+2  NaN  NaN  NaN
+3    f    g    h
+```
+
+元の`Series`が[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)の場合、出力の列もすべて[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)になります。
+
+分割の回数を制限することもできます。
+
+```python title="In [23]"
+s2.str.split("_", expand=True, n=1)
+```
+
+```text title="Out[23]"
+     0    1
+0    a  b_c
+1    c  d_e
+2  NaN  NaN
+3    f  g_h
+```
+
+`rsplit`は`split`に似ていますが、逆方向、つまり文字列の末尾から先頭に向かって動作します。
+
+```python title="In [24]"
+s2.str.rsplit("_", expand=True, n=1)
+```
+
+```text title="Out[24]"
+     0    1
+0  a_b    c
+1  c_d    e
+2  NaN  NaN
+3  f_g    h
+```
+
+`replace`では、[正規表現](https://docs.python.org/ja/3/library/re.html)を使うこともできます。
+
+```python title="In [25]"
+s3 = pd.Series(
+    ["A", "B", "C", "Aaba", "Baca", "", np.nan, "CABA", "dog", "cat"],
+    dtype="str",
+)
+s3
+```
+
+```text title="Out[25]"
+0       A
+1       B
+2       C
+3    Aaba
+4    Baca
+5
+6     NaN
+7    CABA
+8     dog
+9     cat
+dtype: str
+```
+
+```python title="In [26]"
+s3.str.replace("^.a|dog", "XX-XX ", case=False, regex=True)
+```
+
+```text title="Out[26]"
+0           A
+1           B
+2           C
+3    XX-XX ba
+4    XX-XX ca
+5
+6         NaN
+7    XX-XX BA
+8      XX-XX
+9     XX-XX t
+dtype: str
+```
+
+:::note[バージョン2.0で変更]
+
+`regex=True`の場合、1文字のパターンも正規表現として扱われるようになりました。
+
+:::
+
+```python title="In [27]"
+s4 = pd.Series(["a.b", ".", "b", np.nan, ""], dtype="str")
+s4
+```
+
+```text title="Out[27]"
+0    a.b
+1      .
+2      b
+3    NaN
+4
+dtype: str
+```
+
+```python title="In [28]"
+s4.str.replace(".", "a", regex=True)
+```
+
+```text title="Out[28]"
+0    aaa
+1      a
+2      a
+3    NaN
+4
+dtype: str
+```
+
+（[`str.replace()`](https://docs.python.org/ja/3/library/stdtypes.html#str.replace)と同じように）文字列をそのまま置換したい場合は、各文字をエスケープする代わりに、省略可能な`regex`引数を`False`に設定できます。この場合、`pat`と`repl`はどちらも文字列でなければなりません。
+
+```python title="In [29]"
+dollars = pd.Series(["12", "-$10", "$10,000"], dtype="str")
+# These lines are equivalent
+dollars.str.replace(r"-\$", "-", regex=True)
+```
+
+```text title="Out[29]"
+0         12
+1        -10
+2    $10,000
+dtype: str
+```
+
+```python title="In [30]"
+dollars.str.replace("-$", "-", regex=False)
+```
+
+```text title="Out[30]"
+0         12
+1        -10
+2    $10,000
+dtype: str
+```
+
+`replace`メソッドには、置換する値として呼び出し可能オブジェクトも渡せます。[`re.sub()`](https://docs.python.org/ja/3/library/re.html#re.sub)を使って、すべての`pat`に対して呼び出されます。呼び出し可能オブジェクトは、1つの位置引数（正規表現のオブジェクト）を受け取り、文字列を返すものにします。
+
+```python title="In [31]"
+# Reverse every lowercase alphabetic word
+pat = r"[a-z]+"
+def repl(m):
+    return m.group(0)[::-1]
+pd.Series(["foo 123", "bar baz", np.nan], dtype="str").str.replace(
+    pat, repl, regex=True
+)
+```
+
+```text title="Out[31]"
+0    oof 123
+1    rab zab
+2        NaN
+dtype: str
+```
+
+```python title="In [32]"
+# Using regex groups
+pat = r"(?P<one>\w+) (?P<two>\w+) (?P<three>\w+)"
+def repl(m):
+    return m.group("two").swapcase()
+pd.Series(["Foo Bar Baz", np.nan], dtype="str").str.replace(
+    pat, repl, regex=True
+)
+```
+
+```text title="Out[32]"
+0    bAR
+1    NaN
+dtype: str
+```
+
+`replace`メソッドには、パターンとして、[`re.compile()`](https://docs.python.org/ja/3/library/re.html#re.compile)でコンパイルした正規表現オブジェクトも渡せます。フラグは、すべてコンパイルした正規表現オブジェクトに含めておきます。
+
+```python title="In [33]"
+import re
+regex_pat = re.compile(r"^.a|dog", flags=re.IGNORECASE)
+s3.str.replace(regex_pat, "XX-XX ", regex=True)
+```
+
+```text title="Out[33]"
+0           A
+1           B
+2           C
+3    XX-XX ba
+4    XX-XX ca
+5
+6         NaN
+7    XX-XX BA
+8      XX-XX
+9     XX-XX t
+dtype: str
+```
+
+コンパイルした正規表現オブジェクトを使って`replace`を呼び出すときに`flags`引数を渡すと、`ValueError`が送出されます。
+
+```python title="In [34]"
+s3.str.replace(regex_pat, 'XX-XX ', flags=re.IGNORECASE)
+```
+
+```text title="Out[34]"
+---------------------------------------------------------------------------
+ValueError: case and flags cannot be set when pat is a compiled regex
+```
+
+`removeprefix`と`removesuffix`の効果は、[Python 3.9](https://docs.python.org/ja/3/library/stdtypes.html#str.removeprefix)で追加された`str.removeprefix`と`str.removesuffix`と同じです。
+
+```python title="In [35]"
+s = pd.Series(["str_foo", "str_bar", "no_prefix"])
+s.str.removeprefix("str_")
+```
+
+```text title="Out[35]"
+0          foo
+1          bar
+2    no_prefix
+dtype: str
+```
+
+```python title="In [36]"
+s = pd.Series(["foo_str", "bar_str", "no_suffix"])
+s.str.removesuffix("_str")
+```
+
+```text title="Out[36]"
+0          foo
+1          bar
+2    no_suffix
+dtype: str
+```
+
+## 連結 {/* #concatenation */}
+
+`Series`や`Index`を、それ自体やほかのものと連結する方法はいくつかあります。どれも[`cat()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.cat.html)、または`Index.str.cat`に基づいています。
+
+### 1つのSeriesを1つの文字列に連結する {/* #concatenating-a-single-series-into-a-string */}
+
+`Series`（または`Index`）の内容を連結できます。
+
+```python title="In [37]"
+s = pd.Series(["a", "b", "c", "d"], dtype="str")
+s.str.cat(sep=",")
+```
+
+```text title="Out[37]"
+'a,b,c,d'
+```
+
+区切り文字のキーワード`sep`を指定しない場合、デフォルトは空文字列`sep=''`になります。
+
+```python title="In [38]"
+s.str.cat()
+```
+
+```text title="Out[38]"
+'abcd'
+```
+
+デフォルトでは、欠損値は無視されます。`na_rep`を使うと、欠損値を表す文字列を指定できます。
+
+```python title="In [39]"
+t = pd.Series(["a", "b", np.nan, "d"], dtype="str")
+t.str.cat(sep=",")
+```
+
+```text title="Out[39]"
+'a,b,d'
+```
+
+```python title="In [40]"
+t.str.cat(sep=",", na_rep="-")
+```
+
+```text title="Out[40]"
+'a,b,-,d'
+```
+
+### Seriesとリストのようなものを連結してSeriesにする {/* #concatenating-a-series-and-something-list-like-into-a-series */}
+
+[`cat()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.cat.html)の最初の引数には、呼び出し元の`Series`（または`Index`）と長さが一致すれば、リストのようなオブジェクトを渡せます。
+
+```python title="In [41]"
+s.str.cat(["A", "B", "C", "D"])
+```
+
+```text title="Out[41]"
+0    aA
+1    bB
+2    cC
+3    dD
+dtype: str
+```
+
+`na_rep`を指定し*ない*限り、どちらかに欠損値があると、結果も欠損値になります。
+
+```python title="In [42]"
+s.str.cat(t)
+```
+
+```text title="Out[42]"
+0     aa
+1     bb
+2    NaN
+3     dd
+dtype: str
+```
+
+```python title="In [43]"
+s.str.cat(t, na_rep="-")
+```
+
+```text title="Out[43]"
+0    aa
+1    bb
+2    c-
+3    dd
+dtype: str
+```
+
+### Seriesと配列のようなものを連結してSeriesにする {/* #concatenating-a-series-and-something-array-like-into-a-series */}
+
+`others`引数には、2次元のものも渡せます。この場合、行の数は、呼び出し元の`Series`（または`Index`）の長さと一致しなければなりません。
+
+```python title="In [44]"
+d = pd.concat([t, s], axis=1)
+s
+```
+
+```text title="Out[44]"
+0    a
+1    b
+2    c
+3    d
+dtype: str
+```
+
+```python title="In [45]"
+d
+```
+
+```text title="Out[45]"
+     0  1
+0    a  a
+1    b  b
+2  NaN  c
+3    d  d
+```
+
+```python title="In [46]"
+s.str.cat(d, na_rep="-")
+```
+
+```text title="Out[46]"
+0    aaa
+1    bbb
+2    c-c
+3    ddd
+dtype: str
+```
+
+### Seriesとインデックスを持つオブジェクトを整列しながら連結してSeriesにする {/* #concatenating-a-series-and-an-indexed-object-into-a-series-with-alignment */}
+
+`Series`や`DataFrame`との連結では、`join`キーワードを設定して、連結の前にインデックスを整列できます。
+
+```python title="In [47]"
+u = pd.Series(["b", "d", "a", "c"], index=[1, 3, 0, 2], dtype="str")
+s
+```
+
+```text title="Out[47]"
+0    a
+1    b
+2    c
+3    d
+dtype: str
+```
+
+```python title="In [48]"
+u
+```
+
+```text title="Out[48]"
+1    b
+3    d
+0    a
+2    c
+dtype: str
+```
+
+```python title="In [49]"
+s.str.cat(u)
+```
+
+```text title="Out[49]"
+0    aa
+1    bb
+2    cc
+3    dd
+dtype: str
+```
+
+```python title="In [50]"
+s.str.cat(u, join="left")
+```
+
+```text title="Out[50]"
+0    aa
+1    bb
+2    cc
+3    dd
+dtype: str
+```
+
+`join`には、通常のオプション（`'left'`、`'outer'`、`'inner'`、`'right'`のどれか）を使えます。特に、整列を行えば、長さが一致している必要はなくなります。
+
+```python title="In [51]"
+v = pd.Series(["z", "a", "b", "d", "e"], index=[-1, 0, 1, 3, 4], dtype="str")
+s
+```
+
+```text title="Out[51]"
+0    a
+1    b
+2    c
+3    d
+dtype: str
+```
+
+```python title="In [52]"
+v
+```
+
+```text title="Out[52]"
+-1    z
+ 0    a
+ 1    b
+ 3    d
+ 4    e
+dtype: str
+```
+
+```python title="In [53]"
+s.str.cat(v, join="left", na_rep="-")
+```
+
+```text title="Out[53]"
+0    aa
+1    bb
+2    c-
+3    dd
+dtype: str
+```
+
+```python title="In [54]"
+s.str.cat(v, join="outer", na_rep="-")
+```
+
+```text title="Out[54]"
+-1    -z
+0     aa
+1     bb
+2     c-
+3     dd
+4     -e
+dtype: str
+```
+
+`others`が`DataFrame`の場合も、同じ整列を使えます。
+
+```python title="In [55]"
+f = d.loc[[3, 2, 1, 0], :]
+s
+```
+
+```text title="Out[55]"
+0    a
+1    b
+2    c
+3    d
+dtype: str
+```
+
+```python title="In [56]"
+f
+```
+
+```text title="Out[56]"
+     0  1
+3    d  d
+2  NaN  c
+1    b  b
+0    a  a
+```
+
+```python title="In [57]"
+s.str.cat(f, join="left", na_rep="-")
+```
+
+```text title="Out[57]"
+0    aaa
+1    bbb
+2    c-c
+3    ddd
+dtype: str
+```
+
+### Seriesと多くのオブジェクトを連結してSeriesにする {/* #concatenating-a-series-and-many-objects-into-a-series */}
+
+複数の配列のようなもの（具体的には、`Series`、`Index`、1次元の`np.ndarray`）を、リストのような入れ物（イテレーター、`dict`のビューなども含みます）に入れて渡せます。
+
+```python title="In [58]"
+s
+```
+
+```text title="Out[58]"
+0    a
+1    b
+2    c
+3    d
+dtype: str
+```
+
+```python title="In [59]"
+u
+```
+
+```text title="Out[59]"
+1    b
+3    d
+0    a
+2    c
+dtype: str
+```
+
+```python title="In [60]"
+s.str.cat([u, u.to_numpy()], join="left")
+```
+
+```text title="Out[60]"
+0    aab
+1    bbd
+2    cca
+3    ddc
+dtype: str
+```
+
+渡したリストのようなものの中の、インデックスを持たない要素（`np.ndarray`など）は、すべて、呼び出し元の`Series`（または`Index`）と長さが一致しなければなりません。しかし、`Series`と`Index`の長さは、（`join=None`で整列を無効にしない限り）任意でかまいません。
+
+```python title="In [61]"
+v
+```
+
+```text title="Out[61]"
+-1    z
+ 0    a
+ 1    b
+ 3    d
+ 4    e
+dtype: str
+```
+
+```python title="In [62]"
+s.str.cat([v, u, u.to_numpy()], join="outer", na_rep="-")
+```
+
+```text title="Out[62]"
+-1    -z--
+0     aaab
+1     bbbd
+2     c-ca
+3     dddc
+4     -e--
+dtype: str
+```
+
+異なるインデックスを含むリストのような`others`に`join='right'`を使うと、これらのインデックスの和集合が、最終的な連結の基準として使われます。
+
+```python title="In [63]"
+u.loc[[3]]
+```
+
+```text title="Out[63]"
+3    d
+dtype: str
+```
+
+```python title="In [64]"
+v.loc[[-1, 0]]
+```
+
+```text title="Out[64]"
+-1    z
+ 0    a
+dtype: str
+```
+
+```python title="In [65]"
+s.str.cat([u.loc[[3]], v.loc[[-1, 0]]], join="right", na_rep="-")
+```
+
+```text title="Out[65]"
+ 3    dd-
+-1    --z
+ 0    a-a
+dtype: str
+```
+
+## `.str`によるインデックス指定 {/* #indexing-with-str */}
+
+`[]`表記を使って、位置で直接インデックス指定できます。文字列の末尾より後ろを指定すると、結果は`NaN`になります。
+
+```python title="In [66]"
+s = pd.Series(
+    ["A", "B", "C", "Aaba", "Baca", np.nan, "CABA", "dog", "cat"], dtype="str"
+)
+s.str[0]
+```
+
+```text title="Out[66]"
+0      A
+1      B
+2      C
+3      A
+4      B
+5    NaN
+6      C
+7      d
+8      c
+dtype: str
+```
+
+```python title="In [67]"
+s.str[1]
+```
+
+```text title="Out[67]"
+0    NaN
+1    NaN
+2    NaN
+3      a
+4      a
+5    NaN
+6      A
+7      o
+8      a
+dtype: str
+```
+
+## 部分文字列の抽出 {/* #extracting-substrings */}
+
+### 各文字列の最初の一致を抽出する（extract） {/* #extract-first-match-in-each-subject-extract */}
+
+`extract`メソッドには、少なくとも1つのキャプチャグループを持つ[正規表現](https://docs.python.org/ja/3/library/re.html)を渡します。
+
+2つ以上のグループを持つ正規表現で抽出すると、グループごとに1列のDataFrameが返ります。
+
+```python title="In [68]"
+pd.Series(
+    ["a1", "b2", "c3"],
+    dtype="str",
+).str.extract(r"([ab])(\d)", expand=False)
+```
+
+```text title="Out[68]"
+     0    1
+0    a    1
+1    b    2
+2  NaN  NaN
+```
+
+一致しない要素の行は、`NaN`で埋められます。そのため、`get()`でタプルにアクセスしたり、`re.match`オブジェクトを使ったりしなくても、雑然とした文字列のSeriesを、整った、またはもっと役に立つ文字列の、同じインデックスを持つSeriesやDataFrameに「変換」できます。一致するものがなく、結果が`NaN`だけの場合でも、結果のdtypeは必ずobjectになります。
+
+次のような名前付きのグループや、
+
+```python title="In [69]"
+pd.Series(["a1", "b2", "c3"], dtype="str").str.extract(
+    r"(?P<letter>[ab])(?P<digit>\d)", expand=False
+)
+```
+
+```text title="Out[69]"
+  letter digit
+0      a     1
+1      b     2
+2    NaN   NaN
+```
+
+次のような省略可能なグループも使えます。
+
+```python title="In [70]"
+pd.Series(
+    ["a1", "b2", "3"],
+    dtype="str",
+).str.extract(r"([ab])?(\d)", expand=False)
+```
+
+```text title="Out[70]"
+     0  1
+0    a  1
+1    b  2
+2  NaN  3
+```
+
+正規表現のキャプチャグループに名前があれば、列名として使われます。なければ、キャプチャグループの番号が使われることに注意してください。
+
+1つのグループを持つ正規表現で抽出すると、`expand=True`の場合は、1列の`DataFrame`が返ります。
+
+```python title="In [71]"
+pd.Series(["a1", "b2", "c3"], dtype="str").str.extract(r"[ab](\d)", expand=True)
+```
+
+```text title="Out[71]"
+     0
+0    1
+1    2
+2  NaN
+```
+
+`expand=False`の場合は、Seriesが返ります。
+
+```python title="In [72]"
+pd.Series(["a1", "b2", "c3"], dtype="str").str.extract(r"[ab](\d)", expand=False)
+```
+
+```text title="Out[72]"
+0      1
+1      2
+2    NaN
+dtype: str
+```
+
+ちょうど1つのキャプチャグループを持つ正規表現を使って`Index`で呼び出すと、`expand=True`の場合は、1列の`DataFrame`が返ります。
+
+```python title="In [73]"
+s = pd.Series(["a1", "b2", "c3"], ["A11", "B22", "C33"], dtype="str")
+s
+```
+
+```text title="Out[73]"
+A11    a1
+B22    b2
+C33    c3
+dtype: str
+```
+
+```python title="In [74]"
+s.index.str.extract("(?P<letter>[a-zA-Z])", expand=True)
+```
+
+```text title="Out[74]"
+  letter
+0      A
+1      B
+2      C
+```
+
+`expand=False`の場合は、`Index`が返ります。
+
+```python title="In [75]"
+s.index.str.extract("(?P<letter>[a-zA-Z])", expand=False)
+```
+
+```text title="Out[75]"
+Index(['A', 'B', 'C'], dtype='str', name='letter')
+```
+
+2つ以上のキャプチャグループを持つ正規表現を使って`Index`で呼び出すと、`expand=True`の場合は、`DataFrame`が返ります。
+
+```python title="In [76]"
+s.index.str.extract("(?P<letter>[a-zA-Z])([0-9]+)", expand=True)
+```
+
+```text title="Out[76]"
+  letter   1
+0      A  11
+1      B  22
+2      C  33
+```
+
+`expand=False`の場合は、`ValueError`が送出されます。
+
+```python title="In [77]"
+s.index.str.extract("(?P<letter>[a-zA-Z])([0-9]+)", expand=False)
+```
+
+```text title="Out[77]"
+Traceback (most recent call last):
+  ...
+ValueError: only one regex group is supported with Index
+```
+
+次の表は、`extract(expand=False)`の動作をまとめたものです（最初の列は入力、最初の行は正規表現のグループの数を示します）。
+
+|  | 1グループ | 2グループ以上 |
+| --- | --- | --- |
+| Index | Index | ValueError |
+| Series | Series | DataFrame |
+
+### 各文字列のすべての一致を抽出する（extractall） {/* #extract-all-matches-in-each-subject-extractall */}
+
+最初の一致だけを返す`extract`とは違い、
+
+```python title="In [78]"
+s = pd.Series(["a1a2", "b1", "c1"], index=["A", "B", "C"], dtype="str")
+s
+```
+
+```text title="Out[78]"
+A    a1a2
+B      b1
+C      c1
+dtype: str
+```
+
+```python title="In [79]"
+two_groups = "(?P<letter>[a-z])(?P<digit>[0-9])"
+s.str.extract(two_groups, expand=True)
+```
+
+```text title="Out[79]"
+  letter digit
+A      a     1
+B      b     1
+C      c     1
+```
+
+`extractall`メソッドは、すべての一致を返します。`extractall`の結果は、必ず行に`MultiIndex`を持つ`DataFrame`になります。`MultiIndex`の最後のレベルには`match`という名前が付き、文字列の中での順序を示します。
+
+```python title="In [80]"
+s.str.extractall(two_groups)
+```
+
+```text title="Out[80]"
+        letter digit
+  match
+A 0          a     1
+  1          a     2
+B 0          b     1
+C 0          c     1
+```
+
+Seriesの各文字列にちょうど1つの一致がある場合、
+
+```python title="In [81]"
+s = pd.Series(["a3", "b3", "c2"], dtype="str")
+s
+```
+
+```text title="Out[81]"
+0    a3
+1    b3
+2    c2
+dtype: str
+```
+
+`extractall(pat).xs(0, level='match')`は、`extract(pat)`と同じ結果になります。
+
+```python title="In [82]"
+extract_result = s.str.extract(two_groups, expand=True)
+extract_result
+```
+
+```text title="Out[82]"
+  letter digit
+0      a     3
+1      b     3
+2      c     2
+```
+
+```python title="In [83]"
+extractall_result = s.str.extractall(two_groups)
+extractall_result
+```
+
+```text title="Out[83]"
+        letter digit
+  match
+0 0          a     3
+1 0          b     3
+2 0          c     2
+```
+
+```python title="In [84]"
+extractall_result.xs(0, level="match")
+```
+
+```text title="Out[84]"
+  letter digit
+0      a     3
+1      b     3
+2      c     2
+```
+
+`Index`でも`.str.extractall`を使えます。デフォルトのインデックス（0から始まるもの）を持つ`Series.str.extractall`と同じ結果の`DataFrame`が返ります。
+
+```python title="In [85]"
+pd.Index(["a1a2", "b1", "c1"]).str.extractall(two_groups)
+```
+
+```text title="Out[85]"
+        letter digit
+  match
+0 0          a     1
+  1          a     2
+1 0          b     1
+2 0          c     1
+```
+
+```python title="In [86]"
+pd.Series(["a1a2", "b1", "c1"], dtype="str").str.extractall(two_groups)
+```
+
+```text title="Out[86]"
+        letter digit
+  match
+0 0          a     1
+  1          a     2
+1 0          b     1
+2 0          c     1
+```
+
+## パターンに一致する、またはパターンを含む文字列の検査 {/* #testing-for-strings-that-match-or-contain-a-pattern */}
+
+要素がパターンを含むかどうかを調べられます。
+
+```python title="In [87]"
+pattern = r"[0-9][a-z]"
+pd.Series(
+    ["1", "2", "3a", "3b", "03c", "4dx"],
+    dtype="str",
+).str.contains(pattern)
+```
+
+```text title="Out[87]"
+0    False
+1    False
+2     True
+3     True
+4     True
+5     True
+dtype: bool
+```
+
+要素がパターンに一致するかどうかも調べられます。
+
+```python title="In [88]"
+pd.Series(
+    ["1", "2", "3a", "3b", "03c", "4dx"],
+    dtype="str",
+).str.match(pattern)
+```
+
+```text title="Out[88]"
+0    False
+1    False
+2     True
+3     True
+4    False
+5     True
+dtype: bool
+```
+
+```python title="In [89]"
+pd.Series(
+    ["1", "2", "3a", "3b", "03c", "4dx"],
+    dtype="str",
+).str.fullmatch(pattern)
+```
+
+```text title="Out[89]"
+0    False
+1    False
+2     True
+3     True
+4    False
+5    False
+dtype: bool
+```
+
+:::note
+
+`match`、`fullmatch`、`contains`の違いは厳密さです。`fullmatch`は、文字列全体が正規表現に一致するかどうかを調べます。`match`は、文字列の最初の文字から始まる、正規表現の一致があるかどうかを調べます。`contains`は、文字列の中の任意の位置に、正規表現の一致があるかどうかを調べます。
+
+これら3つの一致の方法に対応する`re`パッケージの関数は、それぞれ[re.fullmatch](https://docs.python.org/ja/3/library/re.html#re.fullmatch)、[re.match](https://docs.python.org/ja/3/library/re.html#re.match)、[re.search](https://docs.python.org/ja/3/library/re.html#re.search)です。
+
+:::
+
+`match`、`fullmatch`、`contains`、`startswith`、`endswith`のようなメソッドには追加の`na`引数があり、欠損値をTrueかFalseとみなすことができます。
+
+```python title="In [90]"
+s4 = pd.Series(
+    ["A", "B", "C", "Aaba", "Baca", np.nan, "CABA", "dog", "cat"], dtype="str"
+)
+s4.str.contains("A", na=False)
+```
+
+```text title="Out[90]"
+0     True
+1    False
+2    False
+3     True
+4    False
+5    False
+6     True
+7    False
+8    False
+dtype: bool
+```
+
+## 指示変数の作成 {/* #creating-indicator-variables */}
+
+文字列の列からダミー変数を取り出せます。たとえば、`'|'`で区切られている場合は次のようにします。
+
+```python title="In [91]"
+s = pd.Series(["a", "a|b", np.nan, "a|c"], dtype="str")
+s.str.get_dummies(sep="|")
+```
+
+```text title="Out[91]"
+   a  b  c
+0  1  0  0
+1  1  1  0
+2  0  0  0
+3  1  0  1
+```
+
+文字列の`Index`でも`get_dummies`を使え、`MultiIndex`が返ります。
+
+```python title="In [92]"
+idx = pd.Index(["a", "a|b", np.nan, "a|c"])
+idx.str.get_dummies(sep="|")
+```
+
+```text title="Out[92]"
+MultiIndex([(1, 0, 0),
+            (1, 1, 0),
+            (0, 0, 0),
+            (1, 0, 1)],
+           names=['a', 'b', 'c'])
+```
+
+[`get_dummies()`](https://pandas.pydata.org/docs/reference/api/pandas.get_dummies.html)も参照してください。
+
+## 動作の違い {/* #behavior-differences */}
+
+動作の違いは、主にNAの値の種類によって生じます。
+
+### NAの値が`np.nan`の`StringDtype` {/* #stringdtype-with-np-nan-na-values */}
+
+1. `dtype="object"`と同じように、**整数**を出力する[文字列アクセサーのメソッド](https://pandas.pydata.org/docs/reference/series.html#api-series-str)は、NAの値があるかどうかによって、dtypeがintかfloatのNumPy配列を返します。**ブール値**を出力するメソッドは、dtypeがboolのNumPy配列を返し、NAの値は`False`になります。
+
+   ```python title="In [93]"
+   s = pd.Series(["a", None, "b"], dtype="str")
+   s
+   ```
+
+   ```text title="Out[93]"
+   0      a
+   1    NaN
+   2      b
+   dtype: str
+   ```
+
+   ```python title="In [94]"
+   s.str.count("a")
+   ```
+
+   ```text title="Out[94]"
+   0    1.0
+   1    NaN
+   2    0.0
+   dtype: float64
+   ```
+
+   ```python title="In [95]"
+   s.dropna().str.count("a")
+   ```
+
+   ```text title="Out[95]"
+   0    1
+   2    0
+   dtype: int64
+   ```
+
+   NAの値がある場合、出力のdtypeはfloat64になります。しかし、**ブール値**の出力では、NAの値に対する結果は`False`になります。
+
+   ```python title="In [96]"
+   s.str.isdigit()
+   ```
+
+   ```text title="Out[96]"
+   0    False
+   1    False
+   2    False
+   dtype: bool
+   ```
+
+   ```python title="In [97]"
+   s.str.match("a")
+   ```
+
+   ```text title="Out[97]"
+   0     True
+   1    False
+   2    False
+   dtype: bool
+   ```
+
+2. [`Series.str.decode()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.decode.html)のような一部の文字列メソッドは使えません。元の配列に入れられるのは文字列だけで、バイト列は入れられないからです。
+3. 比較演算は、dtypeがboolのNumPy配列を返します。欠損値は、[`np.nan`](https://numpy.org/doc/stable/reference/constants.html#numpy.nan)と同じように、比較すると必ず等しくないと判定されます。
+
+### NAの値が`pd.NA`の`StringDtype` {/* #stringdtype-with-pd-na-na-values */}
+
+1. **整数**を出力する[文字列アクセサーのメソッド](https://pandas.pydata.org/docs/reference/series.html#api-series-str)は、（NAの値があるかどうかによって）intやfloatのdtypeを返すのではなく、必ずNULL許容整数のdtypeを返します。**ブール値**を出力するメソッドは、NULL許容ブールのdtypeを返します。
+
+   ```python title="In [98]"
+   s = pd.Series(["a", None, "b"], dtype="string")
+   s
+   ```
+
+   ```text title="Out[98]"
+   0       a
+   1    <NA>
+   2       b
+   dtype: string
+   ```
+
+   ```python title="In [99]"
+   s.str.count("a")
+   ```
+
+   ```text title="Out[99]"
+   0       1
+   1    <NA>
+   2       0
+   dtype: Int64
+   ```
+
+   ```python title="In [100]"
+   s.dropna().str.count("a")
+   ```
+
+   ```text title="Out[100]"
+   0    1
+   2    0
+   dtype: Int64
+   ```
+
+   どちらの出力も`Int64` dtypeです。ブール値を返すメソッドも同じです。
+
+   ```python title="In [101]"
+   s.str.isdigit()
+   ```
+
+   ```text title="Out[101]"
+   0    False
+   1     <NA>
+   2    False
+   dtype: boolean
+   ```
+
+   ```python title="In [102]"
+   s.str.match("a")
+   ```
+
+   ```text title="Out[102]"
+   0     True
+   1     <NA>
+   2    False
+   dtype: boolean
+   ```
+
+2. [`Series.str.decode()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.decode.html)のような一部の文字列メソッドは使えません。元の配列に入れられるのは文字列だけで、バイト列は入れられないからです。
+3. 比較演算は、`bool` dtypeのオブジェクトではなく、[`BooleanDtype`](https://pandas.pydata.org/docs/reference/api/pandas.BooleanDtype.html)のオブジェクトを返します。欠損値は、[`numpy.nan`](https://numpy.org/doc/stable/reference/constants.html#numpy.nan)のように必ず等しくないと判定されるのではなく、比較演算の中で伝わります。
+
+:::warning[重要]
+
+このドキュメントのこの後の内容は、`'str'`、`'string'`、`object` dtypeのすべてに同じように当てはまります。
+
+:::
+
+## `StringDtype`の4つの種類 {/* #the-four-stringdtype-variants */}
+
+ユーザーが使える[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)の種類は4つあり、[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)の`storage`引数と`na_value`引数で決まります。実行時には、`StringDtype.storage`属性と`StringDtype.na_value`属性で確認できます。
+
+### 保存先がPython、値が`np.nan` {/* #python-storage-with-np-nan-values */}
+
+:::note
+
+これは、*PyArrowがインストールされていないとき*の`dtype='str'`と同じです。
+
+:::
+
+実装にはNumPyのobject配列が使われ、Pythonの文字列オブジェクトが直接保存されます。そのため、ここでの保存先は`'python'`と呼ばれます。この配列のNAの値は、`np.nan`として表され、`np.nan`として動作します。
+
+```python title="In [103]"
+pd.Series(
+    ["a", "b", None, np.nan, pd.NA],
+    dtype=pd.StringDtype(storage="python", na_value=np.nan)
+)
+```
+
+```text title="Out[103]"
+0      a
+1      b
+2    NaN
+3    NaN
+4    NaN
+dtype: str
+```
+
+最後の3つの値は、すべてpandasによってNAの値と推測され、`np.nan`として保存されることに注意してください。
+
+### 保存先がPyArrow、値が`np.nan` {/* #pyarrow-storage-with-np-nan-values */}
+
+:::note
+
+これは、*PyArrowがインストールされているとき*の`dtype='str'`と同じです。
+
+:::
+
+実装にはPyArrowの配列が使われますが、この配列のNAの値は、`np.nan`として表され、`np.nan`として動作します。
+
+```python title="In [104]"
+pd.Series(
+    ["a", "b", None, np.nan, pd.NA],
+    dtype=pd.StringDtype(storage="pyarrow", na_value=np.nan)
+)
+```
+
+```text title="Out[104]"
+0      a
+1      b
+2    NaN
+3    NaN
+4    NaN
+dtype: str
+```
+
+最後の3つの値は、すべてpandasによってNAの値と推測され、`np.nan`として保存されることに注意してください。
+
+### 保存先がPython、値が`pd.NA` {/* #python-storage-with-pd-na-values */}
+
+:::note
+
+これは、*PyArrowがインストールされていないとき*の`dtype='string'`と同じです。
+
+:::
+
+実装にはNumPyのobject配列が使われ、Pythonの文字列オブジェクトが直接保存されます。そのため、ここでの保存先は`'python'`と呼ばれます。この配列のNAの値は、`pd.NA`として表され、`pd.NA`として動作します。
+
+```python title="In [105]"
+pd.Series(
+    ["a", "b", None, np.nan, pd.NA],
+    dtype=pd.StringDtype(storage="python", na_value=pd.NA)
+)
+```
+
+```text title="Out[105]"
+0       a
+1       b
+2    <NA>
+3    <NA>
+4    <NA>
+dtype: string
+```
+
+最後の3つの値は、すべてpandasによってNAの値と推測され、`pd.NA`として保存されることに注意してください。
+
+### 保存先がPyArrow、値が`pd.NA` {/* #pyarrow-storage-with-pd-na-values */}
+
+:::note
+
+これは、*PyArrowがインストールされているとき*の`dtype='string'`と同じです。
+
+:::
+
+実装にはPyArrowの配列が使われます。この配列のNAの値は、`pd.NA`として表され、`pd.NA`として動作します。
+
+```python title="In [106]"
+pd.Series(
+    ["a", "b", None, np.nan, pd.NA],
+    dtype=pd.StringDtype(storage="pyarrow", na_value=pd.NA)
+)
+```
+
+```text title="Out[106]"
+0       a
+1       b
+2    <NA>
+3    <NA>
+4    <NA>
+dtype: string
+```
+
+最後の3つの値は、すべてpandasによってNAの値と推測され、`pd.NA`として保存されることに注意してください。
+
+## メソッドのまとめ {/* #method-summary */}
+
+| メソッド | 説明 |
+| --- | --- |
+| [`cat()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.cat.html) | 文字列を連結する |
+| [`split()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.split.html) | 区切り文字で文字列を分割する |
+| [`rsplit()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.rsplit.html) | 文字列の末尾から、区切り文字で文字列を分割する |
+| [`get()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.get.html) | 各要素の中をインデックス指定する（i番目の要素を取り出す） |
+| [`join()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.join.html) | Seriesの各要素の中の文字列を、渡した区切り文字でつなぐ |
+| [`get_dummies()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.get_dummies.html) | 区切り文字で文字列を分割し、ダミー変数のDataFrameを返す |
+| [`contains()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.contains.html) | 各文字列がパターンや正規表現を含むかどうかを示すブール値の配列を返す |
+| [`replace()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.replace.html) | パターン、正規表現、文字列が現れる箇所を、別の文字列か、それを渡した呼び出し可能オブジェクトの戻り値で置き換える |
+| [`removeprefix()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.removeprefix.html) | 文字列から接頭辞を取り除く。文字列が接頭辞で始まる場合にだけ取り除く |
+| [`removesuffix()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.removesuffix.html) | 文字列から接尾辞を取り除く。文字列が接尾辞で終わる場合にだけ取り除く |
+| [`repeat()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.repeat.html) | 値を繰り返す（`s.str.repeat(3)`は`x * 3`と同じ） |
+| [`pad()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.pad.html) | 文字列の端に空白を追加する |
+| [`center()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.center.html) | `str.center`と同じ |
+| [`ljust()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.ljust.html) | `str.ljust`と同じ |
+| [`rjust()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.rjust.html) | `str.rjust`と同じ |
+| [`zfill()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.zfill.html) | `str.zfill`と同じ |
+| [`wrap()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.wrap.html) | 長い文字列を、指定した幅より短い行に分割する |
+| [`slice()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.slice.html) | Seriesの各文字列をスライスする |
+| [`slice_replace()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.slice_replace.html) | 各文字列のスライスを、渡した値で置き換える |
+| [`count()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.count.html) | パターンが現れる回数を数える |
+| [`startswith()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.startswith.html) | 各要素に対する`str.startswith(pat)`と同じ |
+| [`endswith()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.endswith.html) | 各要素に対する`str.endswith(pat)`と同じ |
+| [`findall()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.findall.html) | 各文字列について、パターンや正規表現が現れるすべての箇所のリストを求める |
+| [`match()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.match.html) | 各要素に対して`re.match`を呼び出し、一致したグループをリストとして返す |
+| [`extract()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.extract.html) | 各要素に対して`re.search`を呼び出し、要素ごとに1行、正規表現のキャプチャグループごとに1列のDataFrameを返す |
+| [`extractall()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.extractall.html) | 各要素に対して`re.findall`を呼び出し、一致ごとに1行、正規表現のキャプチャグループごとに1列のDataFrameを返す |
+| [`len()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.len.html) | 文字列の長さを求める |
+| [`strip()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.strip.html) | `str.strip`と同じ |
+| [`rstrip()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.rstrip.html) | `str.rstrip`と同じ |
+| [`lstrip()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.lstrip.html) | `str.lstrip`と同じ |
+| [`partition()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.partition.html) | `str.partition`と同じ |
+| [`rpartition()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.rpartition.html) | `str.rpartition`と同じ |
+| [`lower()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.lower.html) | `str.lower`と同じ |
+| [`casefold()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.casefold.html) | `str.casefold`と同じ |
+| [`upper()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.upper.html) | `str.upper`と同じ |
+| [`find()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.find.html) | `str.find`と同じ |
+| [`rfind()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.rfind.html) | `str.rfind`と同じ |
+| [`index()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.index.html) | `str.index`と同じ |
+| [`rindex()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.rindex.html) | `str.rindex`と同じ |
+| [`capitalize()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.capitalize.html) | `str.capitalize`と同じ |
+| [`swapcase()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.swapcase.html) | `str.swapcase`と同じ |
+| [`normalize()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.normalize.html) | Unicodeの正規形を返す。`unicodedata.normalize`と同じ |
+| [`translate()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.translate.html) | `str.translate`と同じ |
+| [`isalnum()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.isalnum.html) | `str.isalnum`と同じ |
+| [`isalpha()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.isalpha.html) | `str.isalpha`と同じ |
+| [`isdigit()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.isdigit.html) | `str.isdigit`と同じ |
+| [`isspace()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.isspace.html) | `str.isspace`と同じ |
+| [`islower()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.islower.html) | `str.islower`と同じ |
+| [`isupper()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.isupper.html) | `str.isupper`と同じ |
+| [`istitle()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.istitle.html) | `str.istitle`と同じ |
+| [`isnumeric()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.isnumeric.html) | `str.isnumeric`と同じ |
+| [`isdecimal()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.isdecimal.html) | `str.isdecimal`と同じ |

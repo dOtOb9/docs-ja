@@ -1,0 +1,273 @@
+---
+title: "要約統計量を計算する"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/06_calculate_statistics.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/getting_started/intro_tutorials/06_calculate_statistics.html" />
+
+```python title="In [1]"
+import pandas as pd
+```
+
+<details>
+<summary>このチュートリアルで使うデータ：タイタニック号のデータ</summary>
+
+CSVとして保存されたタイタニック号のデータセットを使います。データは次の列からなります。
+
+- PassengerId：乗客のID
+- Survived：乗客が生存したかどうか。`0`はいいえ、`1`ははい
+- Pclass：3つのチケットの等級（`1`等、`2`等、`3`等）のどれか
+- Name：乗客の名前
+- Sex：乗客の性別
+- Age：乗客の年齢
+- SibSp：同乗している兄弟姉妹または配偶者の数
+- Parch：同乗している親または子の数
+- Ticket：乗客のチケット番号
+- Fare：運賃
+- Cabin：乗客の客室番号
+- Embarked：乗船した港
+
+[元データ](https://github.com/pandas-dev/pandas/raw/main/doc/data/titanic.csv)
+
+</details>
+
+```python title="In [2]"
+titanic = pd.read_csv("data/titanic.csv")
+titanic.head()
+```
+
+```text title="Out[2]"
+   PassengerId  Survived  Pclass  ...     Fare Cabin Embarked
+0            1         0       3  ...   7.2500   NaN        S
+1            2         1       1  ...  71.2833   C85        C
+2            3         1       3  ...   7.9250   NaN        S
+3            4         1       1  ...  53.1000  C123        S
+4            5         0       3  ...   8.0500   NaN        S
+
+[5 rows x 12 columns]
+```
+
+## 統計量の集約 {/* #aggregating-statistics */}
+
+![1つの列を1つの値に集約する](./img/06_aggregate.svg)
+
+> タイタニック号の乗客の平均年齢は？
+
+```python title="In [3]"
+titanic["Age"].mean()
+```
+
+```text title="Out[3]"
+np.float64(29.69911764705882)
+```
+
+さまざまな統計量があり、数値データの列に適用できます。一般に、操作では欠損データが除外され、デフォルトでは行方向に計算されます。
+
+![複数の列をそれぞれ1つの値に集約する](./img/06_reduction.svg)
+
+> タイタニック号の乗客の年齢と運賃の中央値は？
+
+```python title="In [4]"
+titanic[["Age", "Fare"]].median()
+```
+
+```text title="Out[4]"
+Age     28.0000
+Fare    14.4542
+dtype: float64
+```
+
+`DataFrame`の複数の列に適用した統計量は、数値の列ごとに計算されます（2つの列を選択すると`DataFrame`が返ります。[データの選択のチュートリアル](./03_subset_data.mdx)を参照してください）。
+
+複数の列について、集約した統計量を同時に計算できます。[最初のチュートリアル](./01_table_oriented.mdx)の`describe`関数を覚えていますか？
+
+```python title="In [5]"
+titanic[["Age", "Fare"]].describe()
+```
+
+```text title="Out[5]"
+              Age        Fare
+count  714.000000  891.000000
+mean    29.699118   32.204208
+std     14.526497   49.693429
+min      0.420000    0.000000
+25%     20.125000    7.910400
+50%     28.000000   14.454200
+75%     38.000000   31.000000
+max     80.000000  512.329200
+```
+
+定義済みの統計量の代わりに、[`DataFrame.agg()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.agg.html)メソッドを使って、列ごとに集約する統計量の組み合わせを指定できます。
+
+```python title="In [6]"
+titanic.agg(
+    {
+        "Age": ["min", "max", "median", "skew"],
+        "Fare": ["min", "max", "median", "mean"],
+    }
+)
+```
+
+```text title="Out[6]"
+              Age        Fare
+min      0.420000    0.000000
+max     80.000000  512.329200
+median  28.000000   14.454200
+skew     0.389108         NaN
+mean          NaN   32.204208
+```
+
+:::info[ユーザーガイド]
+
+記述統計について詳しくは、[記述統計](https://pandas.pydata.org/docs/user_guide/basics.html#basics-stats)の節を参照してください。
+
+:::
+
+## カテゴリーごとにグループ化した統計量の集約 {/* #aggregating-statistics-grouped-by-category */}
+
+![グループごとに集約する](./img/06_groupby.svg)
+
+> タイタニック号の男性と女性の乗客の平均年齢は、それぞれいくつか？
+
+```python title="In [7]"
+titanic[["Sex", "Age"]].groupby("Sex").mean()
+```
+
+```text title="Out[7]"
+              Age
+Sex
+female  27.915709
+male    30.726645
+```
+
+知りたいのは性別ごとの平均年齢なので、まず`titanic[`"Sex", "Age"`](https://pandas.pydata.org/docs/reference/api/pandas."Sex", "Age".html)`で2つの列を選択しています。次に、`Sex`列に[`groupby()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html)メソッドを適用して、カテゴリーごとにグループを作ります。*性別ごとの*平均年齢が計算されて返ります。
+
+*列のカテゴリーごとに*（`Sex`列のmaleとfemaleなど）、統計量（平均年齢など）を計算するのはよくある処理です。この種の操作には`groupby`メソッドを使います。これは、より一般的な「分割-適用-結合」（split-apply-combine）のパターンに当てはまります。
+
+- データをグループに**分割**する
+- 各グループに独立して関数を**適用**する
+- 結果を1つのデータ構造に**結合**する
+
+pandasでは普通、適用と結合の段階はまとめて行われます。
+
+前の例では、最初に2つの列を明示的に選択しました。選択しない場合は、`numeric_only=True`を渡すと、数値の列すべてに`mean`メソッドが適用されます。
+
+```python title="In [8]"
+titanic.groupby("Sex").mean(numeric_only=True)
+```
+
+```text title="Out[8]"
+        PassengerId  Survived    Pclass  ...     SibSp     Parch       Fare
+Sex                                      ...
+female   431.028662  0.742038  2.159236  ...  0.694268  0.649682  44.479818
+male     454.147314  0.188908  2.389948  ...  0.429809  0.235702  25.523893
+
+[2 rows x 7 columns]
+```
+
+`Pclass`の平均値を求めても、あまり意味はありません。性別ごとの平均年齢だけが必要なら、グループ化したデータでも、いつものように角括弧`[]`で列を選択できます。
+
+```python title="In [9]"
+titanic.groupby("Sex")["Age"].mean()
+```
+
+```text title="Out[9]"
+Sex
+female    27.915709
+male      30.726645
+Name: Age, dtype: float64
+```
+
+![グループ化した後で列を選択して集約する](./img/06_groupby_select_detail.svg)
+
+:::note
+
+`Pclass`列は数値データですが、実際には「1」「2」「3」というラベルの3つのカテゴリー（因子）を表しています。これらの統計量を計算しても、あまり意味はありません。そのため、pandasには、この種のデータを扱う`Categorical`データ型があります。詳しくは、ユーザーガイドの[カテゴリカルデータ](https://pandas.pydata.org/docs/user_guide/categorical.html#categorical)の節を参照してください。
+
+:::
+
+> 性別と客室等級の組み合わせごとの、平均運賃は？
+
+```python title="In [10]"
+titanic.groupby(["Sex", "Pclass"])["Fare"].mean()
+```
+
+```text title="Out[10]"
+Sex     Pclass
+female  1         106.125798
+        2          21.970121
+        3          16.118810
+male    1          67.226127
+        2          19.741782
+        3          12.661633
+Name: Fare, dtype: float64
+```
+
+複数の列で同時にグループ化できます。[`groupby()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html)メソッドに、列名をリストで渡します。
+
+:::info[ユーザーガイド]
+
+分割-適用-結合の方法については、[groupby操作](./groupby.mdx)の節で詳しく説明しています。
+
+:::
+
+## カテゴリーごとのレコード数を数える {/* #count-number-of-records-by-category */}
+
+![カテゴリーごとに件数を数える](./img/06_valuecounts.svg)
+
+> 各客室等級の乗客の数は？
+
+```python title="In [11]"
+titanic["Pclass"].value_counts()
+```
+
+```text title="Out[11]"
+Pclass
+3    491
+1    216
+2    184
+Name: count, dtype: int64
+```
+
+[`value_counts()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.value_counts.html)メソッドは、列のカテゴリーごとのレコード数を数えます。
+
+この関数は短縮形で、実際には、groupby操作と各グループのレコード数の計算を組み合わせたものです。
+
+```python title="In [12]"
+titanic.groupby("Pclass")["Pclass"].count()
+```
+
+```text title="Out[12]"
+Pclass
+1    216
+2    184
+3    491
+Name: Pclass, dtype: int64
+```
+
+:::note
+
+`groupby`と組み合わせて、`size`と`count`のどちらも使えます。`size`は`NaN`の値を含めて単純に行の数（表の大きさ）を返すのに対し、`count`は欠損値を除外します。`value_counts`メソッドでは、`dropna`引数で`NaN`の値を含めるか除外するかを指定します。
+
+:::
+
+:::info[ユーザーガイド]
+
+`value_counts`については独立した節があります。[離散化](https://pandas.pydata.org/docs/user_guide/basics.html#basics-discretization)のページを参照してください。
+
+:::
+
+:::tip[覚えておくこと]
+
+- 集約した統計量は、列全体や行全体に対して計算できる
+- `groupby`を使うと、*分割-適用-結合*のパターンを使える
+- `value_counts`は、変数のカテゴリーごとのエントリ数を数える便利な短縮形である
+
+:::
+
+:::info[ユーザーガイド]
+
+分割-適用-結合の方法については、[groupby操作](./groupby.mdx)のページで詳しく説明しています。
+
+:::

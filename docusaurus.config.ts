@@ -28,6 +28,7 @@ const config: Config = {
       {
         docs: {
           routeBasePath: '/',
+          numberPrefixParser: false, // 01_table_oriented などの番号をそのままURLに使う
           sidebarPath: './sidebars.ts',
           editUrl: `${repo}/edit/main/`,
         },
