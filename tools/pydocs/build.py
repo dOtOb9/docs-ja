@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SRC = Path(os.environ.get('PYDOCS_SRC', ROOT.parent / 'pydocs-src'))
+SRC = Path(os.environ.get('PYDOCS_SRC', ROOT.parent / 'pydocs-src')).resolve()
 LIBS = json.loads((HERE / 'toc.json').read_text(encoding='utf-8'))
 
 
@@ -140,6 +140,7 @@ class Runner:
         plt.close('all')
         plt.show = lambda *a, **k: None
         if lib == 'pandas':  # 原文の conf.py と同じ表示設定
+            os.chdir(SRC / LIBS[lib]['repo'] / 'doc')   # data/titanic.csv などを原文と同じパスで読む
             exec('import numpy as np, pandas as pd\nnp.random.seed(123456)\n'
                  'np.set_printoptions(precision=4, suppress=True)\npd.options.display.max_rows = 15', self.ns)
 
@@ -198,6 +199,10 @@ class Runner:
             if want:
                 out.append(['fig', self.save(self.plt.gcf())])
                 self.plt.close('all')
+        return self.notebook(out)
+
+    def notebook(self, out):
+        """('in' / 'out' / 'fig', 本体) の列を、ノートブックと同じ In [n] / Out[n] の枠にする"""
         cells = []
         for k, t in out:
             if k == 'in' and cells and cells[-1][0] == 'in':   # 出力のない文は次の文とまとめる
@@ -213,12 +218,31 @@ class Runner:
                 r.append(t if k == 'fig' else fence(t, 'text', f'Out[{self.n}]'))
         return r
 
+    def doctest(self, code):
+        """>>> 付きのコードを、入力と原文の出力に分ける"""
+        out = []
+        for e in doctest.DocTestParser().parse(code + '\n'):
+            if isinstance(e, str):
+                gap = len(e) - len(e.lstrip('\n'))
+                if e.strip():   # >>> のない行（%matplotlib inline やコメント）
+                    out.append(['in', '\n' + e.strip('\n') + '\n'])
+                elif gap and out and out[-1][0] == 'in':
+                    out[-1][1] += '\n'
+                continue
+            src = re.sub(r'(?m)[ \t]*#\s*doctest:.*$', '', e.source).rstrip()
+            if src:
+                out.append(['in', src])
+            if e.want.strip():
+                w = re.sub(r'(?m)^<BLANKLINE>$', '', e.want)
+                out.append(['out', re.sub(r'[ \t]*#\s*doctest:.*', '', textwrap.dedent(w))])
+        return self.notebook(out)
+
     def plot(self, code):
         """NumPy：doctest形式の .. plot:: を実行する"""
         py = ''.join(e.source for e in doctest.DocTestParser().get_examples(code + '\n'))
         self.plt.close('all')
         exec(compile(py, self.page, 'exec'), self.ns)
-        return [doc(code)] + self.figures()
+        return self.doctest(code) + self.figures()
 
     def plot_file(self, name):
         """NumPy：.. plot:: に渡されたファイルを実行する。コードは直前の本文にあるので、図だけを返す"""
@@ -295,7 +319,7 @@ def build(lib, page):
     print(f'{lib}/{page}')
     x, conf = pages(lib)[page], LIBS[lib]
     blocks = scan(lib, page)
-    run, codes = Runner(lib, page), []
+    run, codes, raw = Runner(lib, page), [], {}
     for k, b, o in blocks:
         if k in ('text', 'setup'):
             continue
@@ -309,7 +333,7 @@ def build(lib, page):
         elif k == 'plot':
             codes.append(run.plot_file(o['lang']) if o['lang'].endswith('.py') else run.plot(b))
         elif k == 'doctest':
-            codes.append([doc(b)])
+            codes.append(run.doctest(b)); raw[len(codes)] = doc(b)
         else:
             lang = {'ipython': 'python', '': 'text', 'console': 'bash', 'shell': 'bash'}.get(o.get('lang', ''), o.get('lang'))
             codes.append([fence(b, 'python' if lang == 'text' and re.search(r'^\w+(, \w+)* = |\w\(', b, re.M)
@@ -318,9 +342,10 @@ def build(lib, page):
         check_doctests(page, blocks)
     text = (HERE / 'pages' / lib / f'{page}.md').read_text(encoding='utf-8')
     title, text = re.match(r'# (.+)\n', text)[1], text.split('\n', 1)[1].strip()
-    used = [int(n) for n in re.findall(r'^[ \t]*@@(\d+)@@[ \t]*$', text, re.M)]
+    used = [int(n) for n in re.findall(r'^[ \t]*@@(\d+)(?::raw)?@@[ \t]*$', text, re.M)]
     if used != list(range(1, len(codes) + 1)):
         raise SystemExit(f'コードの番号が合いません：原文は1〜{len(codes)}、訳文は{used}')
+    text = re.sub(r'^([ \t]*)@@(\d+):raw@@[ \t]*$', lambda m: textwrap.indent(raw[int(m[2])], m[1]), text, flags=re.M)   # >>> の書き方を説明する箇所用
     text = re.sub(r'^([ \t]*)@@(\d+)@@[ \t]*$', lambda m: textwrap.indent('\n\n'.join(codes[int(m[2]) - 1]), m[1]), text, flags=re.M)
     text = expand(lib, text)
     url = conf['base'] + x['url']

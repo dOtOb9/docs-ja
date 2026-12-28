@@ -30,35 +30,59 @@ Pythonでは、`x[(exp1, exp2, ..., expN)]`は`x[exp1, exp2, ..., expN]`と同�
 
 単一要素のインデックス指定は、Pythonのほかの標準的なシーケンスとまったく同じように働きます。インデックスは0から始まり、負のインデックスを使うと配列の末尾から数えます。
 
-```python
->>> x = np.arange(10)
->>> x[2]
+```python title="In [1]"
+x = np.arange(10)
+x[2]
+```
+
+```text title="Out[1]"
 2
->>> x[-2]
+```
+
+```python title="In [2]"
+x[-2]
+```
+
+```text title="Out[2]"
 8
 ```
 
 次元ごとにインデックスを別々の角括弧に入れる必要はありません。
 
-```python
->>> x = x.reshape((2, 5))  # now x is 2-dimensional
->>> x[1, 3]
+```python title="In [3]"
+x = x.reshape((2, 5))  # now x is 2-dimensional
+x[1, 3]
+```
+
+```text title="Out[3]"
 8
->>> x[1, -1]
+```
+
+```python title="In [4]"
+x[1, -1]
+```
+
+```text title="Out[4]"
 9
 ```
 
 多次元配列に、次元の数より少ないインデックスを指定すると、次元の少ない部分配列が得られます。例を示します。
 
-```python
->>> x[0]
+```python title="In [5]"
+x[0]
+```
+
+```text title="Out[5]"
 array([0, 1, 2, 3, 4])
 ```
 
 つまり、指定した各インデックスによって、残りの次元に対応する配列が選択されます。上の例で0を指定すると、長さ5の残りの次元は指定されないままなので、その次元と大きさの配列が返ります。返される配列は[ビュー](https://numpy.org/doc/stable/glossary.html#term-view)であることに注意してください。つまり、元の配列のコピーではなく、メモリ上の同じ値を指しています。この例では、最初の位置（0）にある1次元配列が返ります。したがって、返された配列に1つのインデックスを使うと、1つの要素が返ります。
 
-```python
->>> x[0][2]
+```python title="In [6]"
+x[0][2]
+```
+
+```text title="Out[6]"
 2
 ```
 
@@ -88,35 +112,59 @@ NumPyのスライスは、文字列、タプル、リストなどのPythonの組
 
 - スライスの基本的な構文は`i:j:k`です。*i*は開始インデックス、*j*は終了インデックス、*k*は刻み幅（*k* ≠ 0）です。これは、対応する次元の中で、インデックスの値が*i*、*i + k*、……、*i + (m - 1) k*である*m*個の要素を選択します。*q*と*r*を、*j - i*を*k*で割った商と余り（*j - i = q k + r*）とすると、*m*は、*r* ≠ 0なら*q* + 1、*r* = 0なら*q*です。したがって、*i + (m - 1) k &lt; j*になります。例を示します。
 
-  ```python
-  >>> x = np.array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-  >>> x[1:7:2]
+  ```python title="In [7]"
+  x = np.array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  x[1:7:2]
+  ```
+
+  ```text title="Out[7]"
   array([1, 3, 5])
   ```
 
 - 負の*i*と*j*は、*n + i*と*n + j*と解釈されます。*n*は、対応する次元の要素の数です。*k*が負の場合は、小さいインデックスの方へ進みます。上の例を使うと、次のようになります。
 
-  ```python
-  >>> x[-2:10]
+  ```python title="In [8]"
+  x[-2:10]
+  ```
+
+  ```text title="Out[8]"
   array([8, 9])
-  >>> x[-3:3:-1]
+  ```
+
+  ```python title="In [9]"
+  x[-3:3:-1]
+  ```
+
+  ```text title="Out[9]"
   array([7, 6, 5, 4])
   ```
 
 - スライスする次元の要素の数を*n*とします。*i*を省略すると、*k > 0*なら0、*k &lt; 0*なら*n - 1*になります。*j*を省略すると、*k > 0*なら*n*、*k &lt; 0*なら<em>-n-1</em>になります。*k*を省略すると1になります。`::`は`:`と同じで、その軸のすべてのインデックスを選択します。上の例を使うと、次のようになります。
 
-  ```python
-  >>> x[5:]
+  ```python title="In [10]"
+  x[5:]
+  ```
+
+  ```text title="Out[10]"
   array([5, 6, 7, 8, 9])
   ```
 
 - 選択のタプルに含まれるオブジェクトの数が*N*より少ない場合、残りの次元には`:`が指定されたとみなされます。例を示します。
 
-  ```python
-  >>> x = np.array([[[1],[2],[3]], [[4],[5],[6]]])
-  >>> x.shape
+  ```python title="In [11]"
+  x = np.array([[[1],[2],[3]], [[4],[5],[6]]])
+  x.shape
+  ```
+
+  ```text title="Out[11]"
   (2, 3, 1)
-  >>> x[1:2]
+  ```
+
+  ```python title="In [12]"
+  x[1:2]
+  ```
+
+  ```text title="Out[12]"
   array([[[4],
           [5],
           [6]]])
@@ -144,34 +192,52 @@ NumPyのスライスは、文字列、タプル、リストなどのPythonの組
 
 [Ellipsis](https://docs.python.org/ja/3/library/constants.html#Ellipsis)は、選択のタプルがすべての次元を指定するのに必要な数の`:`オブジェクトに展開されます。ほとんどの場合、展開された選択のタプルの長さは`x.ndim`になります。省略記号は1つしか使えません。上の例を使うと、次のようになります。
 
-```python
->>> x[..., 0]
+```python title="In [13]"
+x[..., 0]
+```
+
+```text title="Out[13]"
 array([[1, 2, 3],
       [4, 5, 6]])
 ```
 
 これは次と同じです。
 
-```python
->>> x[:, :, 0]
+```python title="In [14]"
+x[:, :, 0]
+```
+
+```text title="Out[14]"
 array([[1, 2, 3],
       [4, 5, 6]])
 ```
 
 選択のタプルの中の各[`newaxis`](https://numpy.org/doc/stable/reference/constants.html#numpy.newaxis)オブジェクトは、結果の次元を、長さ1の次元1つ分だけ増やします。追加される次元の位置は、選択のタプルの中の[`newaxis`](https://numpy.org/doc/stable/reference/constants.html#numpy.newaxis)オブジェクトの位置です。[`newaxis`](https://numpy.org/doc/stable/reference/constants.html#numpy.newaxis)は`None`の別名なので、代わりに`None`を使っても同じ結果になります。上の例を使うと、次のようになります。
 
-```python
->>> x[:, np.newaxis, :, :].shape
+```python title="In [15]"
+x[:, np.newaxis, :, :].shape
+```
+
+```text title="Out[15]"
 (2, 1, 3, 1)
->>> x[:, None, :, :].shape
+```
+
+```python title="In [16]"
+x[:, None, :, :].shape
+```
+
+```text title="Out[16]"
 (2, 1, 3, 1)
 ```
 
 これは、ほかの方法では形状を明示的に変える必要がある形で、2つの配列を組み合わせるときに便利です。例を示します。
 
-```python
->>> x = np.arange(5)
->>> x[:, np.newaxis] + x[np.newaxis, :]
+```python title="In [17]"
+x = np.arange(5)
+x[:, np.newaxis] + x[np.newaxis, :]
+```
+
+```text title="Out[17]"
 array([[0, 1, 2, 3, 4],
       [1, 2, 3, 4, 5],
       [2, 3, 4, 5, 6],
@@ -197,24 +263,48 @@ array([[0, 1, 2, 3, 4],
 
 インデックスの配列では負の値を使えます。単一のインデックスやスライスの場合と同じように働きます。
 
-```python
->>> x = np.arange(10, 1, -1)
->>> x
+```python title="In [18]"
+x = np.arange(10, 1, -1)
+x
+```
+
+```text title="Out[18]"
 array([10,  9,  8,  7,  6,  5,  4,  3,  2])
->>> x[np.array([3, 3, 1, 8])]
+```
+
+```python title="In [19]"
+x[np.array([3, 3, 1, 8])]
+```
+
+```text title="Out[19]"
 array([7, 7, 9, 2])
->>> x[np.array([3, 3, -3, 8])]
+```
+
+```python title="In [20]"
+x[np.array([3, 3, -3, 8])]
+```
+
+```text title="Out[20]"
 array([7, 7, 4, 2])
 ```
 
 インデックスの値が範囲外の場合は、`IndexError`が送出されます。
 
-```python
->>> x = np.array([[1, 2], [3, 4], [5, 6]])
->>> x[np.array([1, -1])]
+```python title="In [21]"
+x = np.array([[1, 2], [3, 4], [5, 6]])
+x[np.array([1, -1])]
+```
+
+```text title="Out[21]"
 array([[3, 4],
       [5, 6]])
->>> x[np.array([3, 4])]
+```
+
+```python title="In [22]"
+x[np.array([3, 4])]
+```
+
+```text title="Out[22]"
 Traceback (most recent call last):
   ...
 IndexError: index 3 is out of bounds for axis 0 with size 3
@@ -233,15 +323,24 @@ result[i_1, ..., i_M] == x[ind_1[i_1, ..., i_M], ind_2[i_1, ..., i_M],
 
 多次元のインデックス配列によるインデックス指定はあまり一般的ではありませんが、使うことができ、問題によっては役立ちます。最も単純な多次元の場合から始めましょう。
 
-```python
->>> y = np.arange(35).reshape(5, 7)
->>> y
+```python title="In [23]"
+y = np.arange(35).reshape(5, 7)
+y
+```
+
+```text title="Out[23]"
 array([[ 0,  1,  2,  3,  4,  5,  6],
        [ 7,  8,  9, 10, 11, 12, 13],
        [14, 15, 16, 17, 18, 19, 20],
        [21, 22, 23, 24, 25, 26, 27],
        [28, 29, 30, 31, 32, 33, 34]])
->>> y[np.array([0, 2, 4]), np.array([0, 1, 2])]
+```
+
+```python title="In [24]"
+y[np.array([0, 2, 4]), np.array([0, 1, 2])]
+```
+
+```text title="Out[24]"
 array([ 0, 15, 30])
 ```
 
@@ -249,8 +348,11 @@ array([ 0, 15, 30])
 
 インデックス配列の形状が異なる場合は、同じ形状へのブロードキャストが試みられます。同じ形状にブロードキャストできない場合は、例外が送出されます。
 
-```python
->>> y[np.array([0, 2, 4]), np.array([0, 1])]
+```python title="In [25]"
+y[np.array([0, 2, 4]), np.array([0, 1])]
+```
+
+```text title="Out[25]"
 Traceback (most recent call last):
   ...
 IndexError: shape mismatch: indexing arrays could not be broadcast
@@ -259,15 +361,21 @@ together with shapes (3,) (2,)
 
 ブロードキャストの仕組みによって、インデックス配列を、ほかのインデックスのスカラーと組み合わせられます。その結果、スカラー値が、インデックス配列の対応するすべての値に対して使われます。
 
-```python
->>> y[np.array([0, 2, 4]), 1]
+```python title="In [26]"
+y[np.array([0, 2, 4]), 1]
+```
+
+```text title="Out[26]"
 array([ 1, 15, 29])
 ```
 
 さらに複雑な段階に進むと、配列の一部の次元だけをインデックス配列で指定することもできます。このとき何が起きるかを理解するには、少し考える必要があります。たとえば、yに1つのインデックス配列だけを使うと、次のようになります。
 
-```python
->>> y[np.array([0, 2, 4])]
+```python title="In [27]"
+y[np.array([0, 2, 4])]
+```
+
+```text title="Out[27]"
 array([[ 0,  1,  2,  3,  4,  5,  6],
        [14, 15, 16, 17, 18, 19, 20],
        [28, 29, 30, 31, 32, 33, 34]])
@@ -281,9 +389,12 @@ array([[ 0,  1,  2,  3,  4,  5,  6],
 
 各行から、特定の要素を1つずつ選択します。行のインデックスは`[0, 1, 2]`です。列のインデックスは、対応する行で選ぶ要素を指定するもので、ここでは`[0, 1, 0]`です。両方を組み合わせると、高度なインデックス指定で次のように解決できます。
 
-```python
->>> x = np.array([[1, 2], [3, 4], [5, 6]])
->>> x[[0, 1, 2], [0, 1, 0]]
+```python title="In [28]"
+x = np.array([[1, 2], [3, 4], [5, 6]])
+x[[0, 1, 2], [0, 1, 0]]
+```
+
+```text title="Out[28]"
 array([1, 4, 5])
 ```
 
@@ -293,45 +404,63 @@ array([1, 4, 5])
 
 高度なインデックス指定を使って、4x3の配列から四隅の要素を選択します。つまり、列が`[0, 2]`のどれかで、行が`[0, 3]`のどれかである要素をすべて選ぶ必要があります。高度なインデックス指定では、すべての要素を*明示的に*選択する必要があります。先ほど説明した方法を使うと、次のように書けます。
 
-```python
->>> x = np.array([[ 0,  1,  2],
-...               [ 3,  4,  5],
-...               [ 6,  7,  8],
-...               [ 9, 10, 11]])
->>> rows = np.array([[0, 0],
-...                  [3, 3]], dtype=np.intp)
->>> columns = np.array([[0, 2],
-...                     [0, 2]], dtype=np.intp)
->>> x[rows, columns]
+```python title="In [29]"
+x = np.array([[ 0,  1,  2],
+              [ 3,  4,  5],
+              [ 6,  7,  8],
+              [ 9, 10, 11]])
+rows = np.array([[0, 0],
+                 [3, 3]], dtype=np.intp)
+columns = np.array([[0, 2],
+                    [0, 2]], dtype=np.intp)
+x[rows, columns]
+```
+
+```text title="Out[29]"
 array([[ 0,  2],
        [ 9, 11]])
 ```
 
 しかし、上のインデックス配列は同じ値を繰り返しているだけなので、ブロードキャストを使って（`rows[:, np.newaxis] + columns`のような演算と比べてみてください）、次のように簡単にできます。
 
-```python
->>> rows = np.array([0, 3], dtype=np.intp)
->>> columns = np.array([0, 2], dtype=np.intp)
->>> rows[:, np.newaxis]
+```python title="In [30]"
+rows = np.array([0, 3], dtype=np.intp)
+columns = np.array([0, 2], dtype=np.intp)
+rows[:, np.newaxis]
+```
+
+```text title="Out[30]"
 array([[0],
        [3]])
->>> x[rows[:, np.newaxis], columns]
+```
+
+```python title="In [31]"
+x[rows[:, np.newaxis], columns]
+```
+
+```text title="Out[31]"
 array([[ 0,  2],
        [ 9, 11]])
 ```
 
 このブロードキャストは[`ix_`](https://numpy.org/doc/stable/reference/generated/numpy.ix_.html)関数を使っても行えます。
 
-```python
->>> x[np.ix_(rows, columns)]
+```python title="In [32]"
+x[np.ix_(rows, columns)]
+```
+
+```text title="Out[32]"
 array([[ 0,  2],
        [ 9, 11]])
 ```
 
 `np.ix_`を呼び出さないと、対角要素だけが選択されることに注意してください。
 
-```python
->>> x[rows, columns]
+```python title="In [33]"
+x[rows, columns]
+```
+
+```text title="Out[33]"
 array([ 0, 11])
 ```
 
@@ -349,18 +478,24 @@ array([ 0, 11])
 
 よくある使い方は、必要な値の要素を抽出することです。たとえば、配列から[numpy.nan](https://numpy.org/doc/stable/reference/constants.html#numpy.nan)でないものをすべて選択したい場合があります。
 
-```python
->>> x = np.array([[1., 2.], [np.nan, 3.], [np.nan, np.nan]])
->>> x[~np.isnan(x)]
+```python title="In [34]"
+x = np.array([[1., 2.], [np.nan, 3.], [np.nan, np.nan]])
+x[~np.isnan(x)]
+```
+
+```text title="Out[34]"
 array([1., 2., 3.])
 ```
 
 または、負の要素すべてに定数を足したい場合もあります。
 
-```python
->>> x = np.array([1., -1., -2., 3])
->>> x[x < 0] += 20
->>> x
+```python title="In [35]"
+x = np.array([1., -1., -2., 3])
+x[x < 0] += 20
+x
+```
+
+```text title="Out[35]"
 array([ 1., 19., 18., 3.])
 ```
 
@@ -370,12 +505,21 @@ array([ 1., 19., 18., 3.])
 
 一般に、ブール配列の次元が、対象の配列の次元より少ない場合は、`x[b, ...]`と同じです。つまり、xはbでインデックス指定され、その後に、xの次元を満たすのに必要な数の`:`が続きます。したがって、結果の形状は、ブール配列のTrueの要素の数を表す1つの次元の後に、対象の配列の残りの次元が続くものになります。
 
-```python
->>> x = np.arange(35).reshape(5, 7)
->>> b = x > 20
->>> b[:, 5]
+```python title="In [36]"
+x = np.arange(35).reshape(5, 7)
+b = x > 20
+b[:, 5]
+```
+
+```text title="Out[36]"
 array([False, False, False,  True,  True])
->>> x[b[:, 5]]
+```
+
+```python title="In [37]"
+x[b[:, 5]]
+```
+
+```text title="Out[37]"
 array([[21, 22, 23, 24, 25, 26, 27],
       [28, 29, 30, 31, 32, 33, 34]])
 ```
@@ -386,10 +530,13 @@ array([[21, 22, 23, 24, 25, 26, 27],
 
 配列から、合計が2以下の行をすべて選択します。
 
-```python
->>> x = np.array([[0, 1], [1, 1], [2, 2]])
->>> rowsum = x.sum(-1)
->>> x[rowsum <= 2, :]
+```python title="In [38]"
+x = np.array([[0, 1], [1, 1], [2, 2]])
+rowsum = x.sum(-1)
+x[rowsum <= 2, :]
+```
+
+```text title="Out[38]"
 array([[0, 1],
        [1, 1]])
 ```
@@ -400,16 +547,25 @@ array([[0, 1],
 
 ブールインデックス指定を使って、合計が偶数になる行をすべて選択します。同時に、高度な整数インデックスを使って、列0と2を選択します。[`ix_`](https://numpy.org/doc/stable/reference/generated/numpy.ix_.html)関数を使うと、次のように書けます。
 
-```python
->>> x = np.array([[ 0,  1,  2],
-...               [ 3,  4,  5],
-...               [ 6,  7,  8],
-...               [ 9, 10, 11]])
->>> rows = (x.sum(-1) % 2) == 0
->>> rows
+```python title="In [39]"
+x = np.array([[ 0,  1,  2],
+              [ 3,  4,  5],
+              [ 6,  7,  8],
+              [ 9, 10, 11]])
+rows = (x.sum(-1) % 2) == 0
+rows
+```
+
+```text title="Out[39]"
 array([False,  True, False,  True])
->>> columns = [0, 2]
->>> x[np.ix_(rows, columns)]
+```
+
+```python title="In [40]"
+columns = [0, 2]
+x[np.ix_(rows, columns)]
+```
+
+```text title="Out[40]"
 array([[ 3,  5],
        [ 9, 11]])
 ```
@@ -418,9 +574,12 @@ array([[ 3,  5],
 
 または、`np.ix_`を使わずに次のようにもできます（整数配列の例と比べてみてください）。
 
-```python
->>> rows = rows.nonzero()[0]
->>> x[rows[:, np.newaxis], columns]
+```python title="In [41]"
+rows = rows.nonzero()[0]
+x[rows[:, np.newaxis], columns]
+```
+
+```text title="Out[41]"
 array([[ 3,  5],
        [ 9, 11]])
 ```
@@ -429,17 +588,26 @@ array([[ 3,  5],
 
 Trueの要素が4つある、形状(2, 3)の2次元ブール配列を使って、形状(2, 3, 5)の3次元配列から行を選択すると、形状(4, 5)の2次元の結果が得られます。
 
-```python
->>> x = np.arange(30).reshape(2, 3, 5)
->>> x
+```python title="In [42]"
+x = np.arange(30).reshape(2, 3, 5)
+x
+```
+
+```text title="Out[42]"
 array([[[ 0,  1,  2,  3,  4],
         [ 5,  6,  7,  8,  9],
         [10, 11, 12, 13, 14]],
       [[15, 16, 17, 18, 19],
         [20, 21, 22, 23, 24],
         [25, 26, 27, 28, 29]]])
->>> b = np.array([[True, True, False], [False, True, True]])
->>> x[b]
+```
+
+```python title="In [43]"
+b = np.array([[True, True, False], [False, True, True]])
+x[b]
+```
+
+```text title="Out[43]"
 array([[ 0,  1,  2,  3,  4],
       [ 5,  6,  7,  8,  9],
       [20, 21, 22, 23, 24],
@@ -452,9 +620,12 @@ array([[ 0,  1,  2,  3,  4],
 
 最も単純なのは、*1つの*高度なインデックスとスライスを組み合わせる場合です。例を示します。
 
-```python
->>> y = np.arange(35).reshape(5,7)
->>> y[np.array([0, 2, 4]), 1:3]
+```python title="In [44]"
+y = np.arange(35).reshape(5,7)
+y[np.array([0, 2, 4]), 1:3]
+```
+
+```text title="Out[44]"
 array([[ 1,  2],
        [15, 16],
        [29, 30]])
@@ -462,8 +633,11 @@ array([[ 1,  2],
 
 実質的に、スライスとインデックス配列の操作は独立しています。スライスの操作で、インデックス1と2の列（2番目と3番目の列）を取り出し、次に、インデックス配列の操作で、インデックス0、2、4の行（1番目、3番目、5番目の行）を取り出します。これは次と同じです。
 
-```python
->>> y[:, 1:3][np.array([0, 2, 4]), :]
+```python title="In [45]"
+y[:, 1:3][np.array([0, 2, 4]), :]
+```
+
+```text title="Out[45]"
 array([[ 1,  2],
        [15, 16],
        [29, 30]])
@@ -471,14 +645,23 @@ array([[ 1,  2],
 
 たとえば、1つの高度なインデックスでスライスを置き換えても、結果の配列は同じになります。ただし、それはコピーで、メモリレイアウトが異なることがあります。可能な場合は、スライスのほうが適しています。例を示します。
 
-```python
->>> x = np.array([[ 0,  1,  2],
-...               [ 3,  4,  5],
-...               [ 6,  7,  8],
-...               [ 9, 10, 11]])
->>> x[1:2, 1:3]
+```python title="In [46]"
+x = np.array([[ 0,  1,  2],
+              [ 3,  4,  5],
+              [ 6,  7,  8],
+              [ 9, 10, 11]])
+x[1:2, 1:3]
+```
+
+```text title="Out[46]"
 array([[4, 5]])
->>> x[1:2, [1, 2]]
+```
+
+```python title="In [47]"
+x[1:2, [1, 2]]
+```
+
+```text title="Out[47]"
 array([[4, 5]])
 ```
 
@@ -501,16 +684,25 @@ array([[4, 5]])
 
 スライスはブロードキャストされたブールインデックスと組み合わせられます。
 
-```python
->>> x = np.arange(35).reshape(5, 7)
->>> b = x > 20
->>> b
+```python title="In [48]"
+x = np.arange(35).reshape(5, 7)
+b = x > 20
+b
+```
+
+```text title="Out[48]"
 array([[False, False, False, False, False, False, False],
       [False, False, False, False, False, False, False],
       [False, False, False, False, False, False, False],
       [ True,  True,  True,  True,  True,  True,  True],
       [ True,  True,  True,  True,  True,  True,  True]])
->>> x[b[:, 5], 1:3]
+```
+
+```python title="In [49]"
+x[b[:, 5], 1:3]
+```
+
+```text title="Out[49]"
 array([[22, 23],
       [29, 30]])
 ```
@@ -531,15 +723,36 @@ array([[22, 23],
 
 アクセスしたフィールドが部分配列の場合は、部分配列の次元が結果の形状に付け加えられます。例を示します。
 
-```python
->>> x = np.zeros((2, 2), dtype=[('a', np.int32), ('b', np.float64, (3, 3))])
->>> x['a'].shape
+```python title="In [50]"
+x = np.zeros((2, 2), dtype=[('a', np.int32), ('b', np.float64, (3, 3))])
+x['a'].shape
+```
+
+```text title="Out[50]"
 (2, 2)
->>> x['a'].dtype
+```
+
+```python title="In [51]"
+x['a'].dtype
+```
+
+```text title="Out[51]"
 dtype('int32')
->>> x['b'].shape
+```
+
+```python title="In [52]"
+x['b'].shape
+```
+
+```text title="Out[52]"
 (2, 2, 3, 3)
->>> x['b'].dtype
+```
+
+```python title="In [53]"
+x['b'].dtype
+```
+
+```text title="Out[53]"
 dtype('float64')
 ```
 
@@ -551,24 +764,33 @@ dtype('float64')
 
 これまで述べたように、単一のインデックス、スライス、インデックス配列、マスク配列を使って、代入の対象となる配列の部分集合を選択できます。インデックス指定した配列に代入する値の形状は、整合していなければなりません（インデックスが作る形状と同じか、その形状にブロードキャスト可能であること）。たとえば、スライスに定数を代入できます。
 
-```python
->>> x = np.arange(10)
->>> x[2:7] = 1
+```python title="In [54]"
+x = np.arange(10)
+x[2:7] = 1
 ```
 
 正しい大きさの配列も代入できます。
 
-```python
->>> x[2:7] = np.arange(5)
+```python title="In [55]"
+x[2:7] = np.arange(5)
 ```
 
 高い型を低い型に代入すると（浮動小数点数を整数に代入するなど）、値が変わることがあります。例外が送出されることもあります（複素数を浮動小数点数や整数に代入する場合）。
 
-```python
->>> x[1] = 1.2
->>> x[1]
+```python title="In [56]"
+x[1] = 1.2
+x[1]
+```
+
+```text title="Out[56]"
 1
->>> x[1] = 1.2j
+```
+
+```python title="In [57]"
+x[1] = 1.2j
+```
+
+```text title="Out[57]"
 Traceback (most recent call last):
   ...
 TypeError: can't convert complex to int
@@ -576,12 +798,21 @@ TypeError: can't convert complex to int
 
 一部の参照（配列インデックスやマスクインデックスなど）と違って、代入は必ず配列の元のデータに対して行われます（実際、そうでなければ意味がありません）。ただし、単純に期待したとおりには動かない操作もあります。次の例はよく驚かれます。
 
-```python
->>> x = np.arange(0, 50, 10)
->>> x
+```python title="In [58]"
+x = np.arange(0, 50, 10)
+x
+```
+
+```text title="Out[58]"
 array([ 0, 10, 20, 30, 40])
->>> x[np.array([1, 1, 3, 1])] += 1
->>> x
+```
+
+```python title="In [59]"
+x[np.array([1, 1, 3, 1])] += 1
+x
+```
+
+```text title="Out[59]"
 array([ 0, 11, 20, 31, 40])
 ```
 
@@ -591,10 +822,13 @@ array([ 0, 11, 20, 31, 40])
 
 インデックス指定の構文はとても強力ですが、可変個のインデックスを扱うときには制約になります。たとえば、さまざまな次元の数の引数を扱える関数を、考えられる次元の数ごとに特別なコードを書かずに作るには、どうすればよいでしょうか。インデックスにタプルを渡すと、そのタプルはインデックスのリストとして解釈されます。例を示します。
 
-```python
->>> z = np.arange(81).reshape(3, 3, 3, 3)
->>> indices = (1, 1, 1, 1)
->>> z[indices]
+```python title="In [60]"
+z = np.arange(81).reshape(3, 3, 3, 3)
+indices = (1, 1, 1, 1)
+z[indices]
+```
+
+```text title="Out[60]"
 40
 ```
 
@@ -602,17 +836,23 @@ array([ 0, 11, 20, 31, 40])
 
 Pythonのslice()関数を使うと、プログラムの中でスライスを指定できます。例を示します。
 
-```python
->>> indices = (1, 1, 1, slice(0, 2))  # same as [1, 1, 1, 0:2]
->>> z[indices]
+```python title="In [61]"
+indices = (1, 1, 1, slice(0, 2))  # same as [1, 1, 1, 0:2]
+z[indices]
+```
+
+```text title="Out[61]"
 array([39, 40])
 ```
 
 同じように、Ellipsisオブジェクトを使うと、コードで省略記号を指定できます。
 
-```python
->>> indices = (1, Ellipsis, 1)  # same as [1, ..., 1]
->>> z[indices]
+```python title="In [62]"
+indices = (1, Ellipsis, 1)  # same as [1, ..., 1]
+z[indices]
+```
+
+```text title="Out[62]"
 array([[28, 31, 34],
        [37, 40, 43],
        [46, 49, 52]])
@@ -622,11 +862,20 @@ array([[28, 31, 34],
 
 タプルは特別に扱われるため、リストのように自動的に配列に変換されることはありません。例を示します。
 
-```python
->>> z[[1, 1, 1, 1]]  # produces a large array
+```python title="In [63]"
+z[[1, 1, 1, 1]]  # produces a large array
+```
+
+```text title="Out[63]"
 array([[[[27, 28, 29],
          [30, 31, 32], ...
->>> z[(1, 1, 1, 1)]  # returns a single value
+```
+
+```python title="In [64]"
+z[(1, 1, 1, 1)]  # returns a single value
+```
+
+```text title="Out[64]"
 40
 ```
 

@@ -79,16 +79,22 @@ Pythonのリストは、優れた汎用のコンテナです。「異種混在�
 
 配列を初期化する方法の1つは、リストなどのPythonのシーケンスを使うことです。例を示します。
 
-```python
->>> a = np.array([1, 2, 3, 4, 5, 6])
->>> a
+```python title="In [2]"
+a = np.array([1, 2, 3, 4, 5, 6])
+a
+```
+
+```text title="Out[2]"
 array([1, 2, 3, 4, 5, 6])
 ```
 
 配列の要素には、[さまざまな方法](./quickstart.mdx)でアクセスできます。たとえば、元のリストの要素にアクセスするのと同じように、角括弧の中に要素の整数インデックスを書いて、この配列の個々の要素にアクセスできます。
 
-```python
->>> a[0]
+```python title="In [3]"
+a[0]
+```
+
+```text title="Out[3]"
 1
 ```
 
@@ -100,27 +106,42 @@ Pythonの組み込みシーケンスと同じように、NumPy配列のインデ
 
 元のリストと同じように、配列は変更できます。
 
-```python
->>> a[0] = 10
->>> a
+```python title="In [4]"
+a[0] = 10
+a
+```
+
+```text title="Out[4]"
 array([10,  2,  3,  4,  5,  6])
 ```
 
 これも元のリストと同じように、Pythonのスライス記法をインデックス指定に使えます。
 
-```python
->>> a[:3]
+```python title="In [5]"
+a[:3]
+```
+
+```text title="Out[5]"
 array([10, 2, 3])
 ```
 
 大きな違いが1つあります。リストをスライスでインデックス指定すると、要素が新しいリストにコピーされますが、配列をスライスすると*ビュー*が返ります。ビューは、元の配列のデータを参照するオブジェクトです。ビューを使って、元の配列を変更できます。
 
-```python
->>> b = a[3:]
->>> b
+```python title="In [6]"
+b = a[3:]
+b
+```
+
+```text title="Out[6]"
 array([4, 5, 6])
->>> b[0] = 40
->>> a
+```
+
+```python title="In [7]"
+b[0] = 40
+a
+```
+
+```text title="Out[7]"
 array([ 10,  2,  3, 40,  5,  6])
 ```
 
@@ -128,9 +149,12 @@ array([ 10,  2,  3, 40,  5,  6])
 
 2次元以上の配列は、入れ子にしたPythonのシーケンスから初期化できます。
 
-```python
->>> a = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
->>> a
+```python title="In [8]"
+a = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
+a
+```
+
+```text title="Out[8]"
 array([[ 1,  2,  3,  4],
        [ 5,  6,  7,  8],
        [ 9, 10, 11, 12]])
@@ -140,8 +164,11 @@ NumPyでは、配列の次元を「軸」（axis）と呼ぶことがありま�
 
 配列とリストのリストには、もう1つ違いがあります。配列の要素には、*1組の*角括弧の中に、各軸のインデックスをカンマで区切って指定してアクセスできます。たとえば、要素`8`は行`1`、列`3`にあります。
 
-```python
->>> a[1, 3]
+```python title="In [9]"
+a[1, 3]
+```
+
+```text title="Out[9]"
 8
 ```
 
@@ -165,34 +192,58 @@ NumPyでは、配列の次元を「軸」（axis）と呼ぶことがありま�
 
 配列の次元の数は`ndim`属性に入っています。
 
-```python
->>> a.ndim
+```python title="In [10]"
+a.ndim
+```
+
+```text title="Out[10]"
 2
 ```
 
 配列の形状は、各次元の要素の数を表す、負でない整数のタプルです。
 
-```python
->>> a.shape
+```python title="In [11]"
+a.shape
+```
+
+```text title="Out[11]"
 (3, 4)
->>> len(a.shape) == a.ndim
+```
+
+```python title="In [12]"
+len(a.shape) == a.ndim
+```
+
+```text title="Out[12]"
 True
 ```
 
 配列の要素の総数は固定されていて、`size`属性に入っています。
 
-```python
->>> a.size
+```python title="In [13]"
+a.size
+```
+
+```text title="Out[13]"
 12
->>> import math
->>> a.size == math.prod(a.shape)
+```
+
+```python title="In [14]"
+import math
+a.size == math.prod(a.shape)
+```
+
+```text title="Out[14]"
 True
 ```
 
 配列は普通「均質」です。つまり、1つの「データ型」の要素だけを含みます。データ型は`dtype`属性に記録されています。
 
-```python
->>> a.dtype
+```python title="In [15]"
+a.dtype
+```
+
+```text title="Out[15]"
 dtype('int64')  # "int" for integer, "64" for 64-bit
 ```
 
@@ -206,44 +257,61 @@ dtype('int64')  # "int" for integer, "64" for 64-bit
 
 要素のシーケンスから配列を作るほかに、`0`で埋めた配列を簡単に作れます。
 
-```python
->>> np.zeros(2)
+```python title="In [16]"
+np.zeros(2)
+```
+
+```text title="Out[16]"
 array([0., 0.])
 ```
 
 `1`で埋めた配列も作れます。
 
-```python
->>> np.ones(2)
+```python title="In [17]"
+np.ones(2)
+```
+
+```text title="Out[17]"
 array([1., 1.])
 ```
 
 空の配列さえ作れます！`empty`関数が作る配列の最初の内容はランダムで、メモリの状態によって決まります。`zeros`（や同様の関数）ではなく`empty`を使う理由は、速度です。後で必ずすべての要素を埋めてください！
 
-```python
->>> # Create an empty array with 2 elements
->>> np.empty(2)
+```python title="In [18]"
+np.empty(2)
+```
+
+```text title="Out[18]"
 array([3.14, 42.  ])  # may vary
 ```
 
 ある範囲の要素を持つ配列を作れます。
 
-```python
->>> np.arange(4)
+```python title="In [19]"
+np.arange(4)
+```
+
+```text title="Out[19]"
 array([0, 1, 2, 3])
 ```
 
 等間隔に並んだ値の範囲を含む配列も作れます。それには、**最初の数**、**最後の数**、**刻み幅**を指定します。
 
-```python
->>> np.arange(2, 9, 2)
+```python title="In [20]"
+np.arange(2, 9, 2)
+```
+
+```text title="Out[20]"
 array([2, 4, 6, 8])
 ```
 
 `np.linspace()`を使うと、指定した区間に等間隔に並ぶ値の配列を作れます。
 
-```python
->>> np.linspace(0, 10, num=5)
+```python title="In [21]"
+np.linspace(0, 10, num=5)
+```
+
+```text title="Out[21]"
 array([ 0. ,  2.5,  5. ,  7.5, 10. ])
 ```
 
@@ -251,9 +319,12 @@ array([ 0. ,  2.5,  5. ,  7.5, 10. ])
 
 デフォルトのデータ型は浮動小数点数（`np.float64`）ですが、`dtype`キーワードを使うと、必要なデータ型を明示的に指定できます。
 
-```python
->>> x = np.ones(2, dtype=np.int64)
->>> x
+```python title="In [22]"
+x = np.ones(2, dtype=np.int64)
+x
+```
+
+```text title="Out[22]"
 array([1, 1])
 ```
 
@@ -269,14 +340,17 @@ array([1, 1])
 
 次の配列から始めるとします。
 
-```python
->>> arr = np.array([2, 1, 5, 3, 7, 4, 6, 8])
+```python title="In [23]"
+arr = np.array([2, 1, 5, 3, 7, 4, 6, 8])
 ```
 
 次のようにすると、数値を昇順にすばやく並べ替えられます。
 
-```python
->>> np.sort(arr)
+```python title="In [24]"
+np.sort(arr)
+```
+
+```text title="Out[24]"
 array([1, 2, 3, 4, 5, 6, 7, 8])
 ```
 
@@ -291,29 +365,35 @@ array([1, 2, 3, 4, 5, 6, 7, 8])
 
 次の2つの配列から始めるとします。
 
-```python
->>> a = np.array([1, 2, 3, 4])
->>> b = np.array([5, 6, 7, 8])
+```python title="In [25]"
+a = np.array([1, 2, 3, 4])
+b = np.array([5, 6, 7, 8])
 ```
 
 `np.concatenate()`で連結できます。
 
-```python
->>> np.concatenate((a, b))
+```python title="In [26]"
+np.concatenate((a, b))
+```
+
+```text title="Out[26]"
 array([1, 2, 3, 4, 5, 6, 7, 8])
 ```
 
 また、次の配列から始める場合は、
 
-```python
->>> x = np.array([[1, 2], [3, 4]])
->>> y = np.array([[5, 6]])
+```python title="In [27]"
+x = np.array([[1, 2], [3, 4]])
+y = np.array([[5, 6]])
 ```
 
 次のように連結できます。
 
-```python
->>> np.concatenate((x, y), axis=0)
+```python title="In [28]"
+np.concatenate((x, y), axis=0)
+```
+
+```text title="Out[28]"
 array([[1, 2],
        [3, 4],
        [5, 6]])
@@ -337,35 +417,44 @@ concatenateについて詳しくは、[`concatenate`](https://numpy.org/doc/stab
 
 たとえば、次の配列を作ったとします。
 
-```python
->>> array_example = np.array([[[0, 1, 2, 3],
-...                            [4, 5, 6, 7]],
-...
-...                           [[0, 1, 2, 3],
-...                            [4, 5, 6, 7]],
-...
-...                           [[0 ,1 ,2, 3],
-...                            [4, 5, 6, 7]]])
+```python title="In [29]"
+array_example = np.array([[[0, 1, 2, 3],
+                           [4, 5, 6, 7]],
+
+                          [[0, 1, 2, 3],
+                           [4, 5, 6, 7]],
+
+                          [[0 ,1 ,2, 3],
+                           [4, 5, 6, 7]]])
 ```
 
 配列の次元の数を調べるには、次を実行します。
 
-```python
->>> array_example.ndim
+```python title="In [30]"
+array_example.ndim
+```
+
+```text title="Out[30]"
 3
 ```
 
 配列の要素の総数を調べるには、次を実行します。
 
-```python
->>> array_example.size
+```python title="In [31]"
+array_example.size
+```
+
+```text title="Out[31]"
 24
 ```
 
 配列の形状を調べるには、次を実行します。
 
-```python
->>> array_example.shape
+```python title="In [32]"
+array_example.shape
+```
+
+```text title="Out[32]"
 (3, 2, 4)
 ```
 
@@ -381,17 +470,23 @@ concatenateについて詳しくは、[`concatenate`](https://numpy.org/doc/stab
 
 次の配列から始めるとします。
 
-```python
->>> a = np.arange(6)
->>> print(a)
+```python title="In [33]"
+a = np.arange(6)
+print(a)
+```
+
+```text title="Out[33]"
 [0 1 2 3 4 5]
 ```
 
 `reshape()`を使って、配列の形状を変えられます。たとえば、この配列を3行2列の配列に変えられます。
 
-```python
->>> b = a.reshape(3, 2)
->>> print(b)
+```python title="In [34]"
+b = a.reshape(3, 2)
+print(b)
+```
+
+```text title="Out[34]"
 [[0 1]
  [2 3]
  [4 5]]
@@ -399,8 +494,11 @@ concatenateについて詳しくは、[`concatenate`](https://numpy.org/doc/stab
 
 `np.reshape`では、省略可能な引数をいくつか指定できます。
 
-```python
->>> np.reshape(a, shape=(1, 6), order='C')
+```python title="In [35]"
+np.reshape(a, shape=(1, 6), order='C')
+```
+
+```text title="Out[35]"
 array([[0, 1, 2, 3, 4, 5]])
 ```
 
@@ -426,33 +524,45 @@ CとFortranの順序について詳しく知りたい場合は、[NumPy配列の
 
 たとえば、次の配列から始めるとします。
 
-```python
->>> a = np.array([1, 2, 3, 4, 5, 6])
->>> a.shape
+```python title="In [36]"
+a = np.array([1, 2, 3, 4, 5, 6])
+a.shape
+```
+
+```text title="Out[36]"
 (6,)
 ```
 
 `np.newaxis`を使って、新しい軸を追加できます。
 
-```python
->>> a2 = a[np.newaxis, :]
->>> a2.shape
+```python title="In [37]"
+a2 = a[np.newaxis, :]
+a2.shape
+```
+
+```text title="Out[37]"
 (1, 6)
 ```
 
 `np.newaxis`を使うと、1次元配列を、行ベクトルか列ベクトルに明示的に変換できます。たとえば、最初の次元に軸を挿入すると、1次元配列を行ベクトルに変換できます。
 
-```python
->>> row_vector = a[np.newaxis, :]
->>> row_vector.shape
+```python title="In [38]"
+row_vector = a[np.newaxis, :]
+row_vector.shape
+```
+
+```text title="Out[38]"
 (1, 6)
 ```
 
 列ベクトルにするには、2番目の次元に軸を挿入します。
 
-```python
->>> col_vector = a[:, np.newaxis]
->>> col_vector.shape
+```python title="In [39]"
+col_vector = a[:, np.newaxis]
+col_vector.shape
+```
+
+```text title="Out[39]"
 (6, 1)
 ```
 
@@ -460,25 +570,34 @@ CとFortranの順序について詳しく知りたい場合は、[NumPy配列の
 
 たとえば、次の配列から始めるとします。
 
-```python
->>> a = np.array([1, 2, 3, 4, 5, 6])
->>> a.shape
+```python title="In [40]"
+a = np.array([1, 2, 3, 4, 5, 6])
+a.shape
+```
+
+```text title="Out[40]"
 (6,)
 ```
 
 `np.expand_dims`を使うと、次のようにインデックス1の位置に軸を追加できます。
 
-```python
->>> b = np.expand_dims(a, axis=1)
->>> b.shape
+```python title="In [41]"
+b = np.expand_dims(a, axis=1)
+b.shape
+```
+
+```text title="Out[41]"
 (6, 1)
 ```
 
 次のようにすると、インデックス0の位置に軸を追加できます。
 
-```python
->>> c = np.expand_dims(a, axis=0)
->>> c.shape
+```python title="In [42]"
+c = np.expand_dims(a, axis=0)
+c.shape
+```
+
+```text title="Out[42]"
 (1, 6)
 ```
 
@@ -488,16 +607,37 @@ CとFortranの順序について詳しく知りたい場合は、[NumPy配列の
 
 NumPy配列は、Pythonのリストをスライスするのと同じ方法で、インデックス指定やスライスができます。
 
-```python
->>> data = np.array([1, 2, 3])
+```python title="In [43]"
+data = np.array([1, 2, 3])
 
->>> data[1]
+data[1]
+```
+
+```text title="Out[43]"
 2
->>> data[0:2]
+```
+
+```python title="In [44]"
+data[0:2]
+```
+
+```text title="Out[44]"
 array([1, 2])
->>> data[1:]
+```
+
+```python title="In [45]"
+data[1:]
+```
+
+```text title="Out[45]"
 array([2, 3])
->>> data[-2:]
+```
+
+```python title="In [46]"
+data[-2:]
+```
+
+```text title="Out[46]"
 array([2, 3])
 ```
 
@@ -511,46 +651,61 @@ array([2, 3])
 
 たとえば、次の配列から始めるとします。
 
-```python
->>> a = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
+```python title="In [47]"
+a = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
 ```
 
 配列の中で、5より小さい値をすべて簡単に表示できます。
 
-```python
->>> print(a[a < 5])
+```python title="In [48]"
+print(a[a < 5])
+```
+
+```text title="Out[48]"
 [1 2 3 4]
 ```
 
 たとえば、5以上の数を選ぶ条件を作り、その条件を使って配列をインデックス指定することもできます。
 
-```python
->>> five_up = (a >= 5)
->>> print(a[five_up])
+```python title="In [49]"
+five_up = (a >= 5)
+print(a[five_up])
+```
+
+```text title="Out[49]"
 [ 5  6  7  8  9 10 11 12]
 ```
 
 2で割り切れる要素を選択できます。
 
-```python
->>> divisible_by_2 = a[a%2==0]
->>> print(divisible_by_2)
+```python title="In [50]"
+divisible_by_2 = a[a%2==0]
+print(divisible_by_2)
+```
+
+```text title="Out[50]"
 [ 2  4  6  8 10 12]
 ```
 
 `&`演算子と`|`演算子を使って、2つの条件を組み合わせて要素を選択することもできます。
 
-```python
->>> c = a[(a > 2) & (a < 11)]
->>> print(c)
+```python title="In [51]"
+c = a[(a > 2) & (a < 11)]
+print(c)
+```
+
+```text title="Out[51]"
 [ 3  4  5  6  7  8  9 10]
 ```
 
 論理演算子の`&`と`|`を使って、配列の値が特定の条件を満たすかどうかを示すブール値を返すこともできます。これは、名前などのカテゴリー値を含む配列で役立つことがあります。
 
-```python
->>> five_up = (a > 5) | (a == 5)
->>> print(five_up)
+```python title="In [52]"
+five_up = (a > 5) | (a == 5)
+print(five_up)
+```
+
+```text title="Out[52]"
 [[False False False False]
  [ True  True  True  True]
  [ True  True  True True]]
@@ -560,15 +715,18 @@ array([2, 3])
 
 次の配列から始めます。
 
-```python
->>> a = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
+```python title="In [53]"
+a = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
 ```
 
 `np.nonzero()`を使って、たとえば5より小さい要素のインデックスを表示できます。
 
-```python
->>> b = np.nonzero(a < 5)
->>> print(b)
+```python title="In [54]"
+b = np.nonzero(a < 5)
+print(b)
+```
+
+```text title="Out[54]"
 (array([0, 0, 0, 0]), array([0, 1, 2, 3]))
 ```
 
@@ -576,11 +734,14 @@ array([2, 3])
 
 要素がある座標のリストを作りたい場合は、配列をzipでまとめ、座標のリストを反復して表示します。例を示します。
 
-```python
->>> list_of_coordinates= list(zip(b[0], b[1]))
+```python title="In [55]"
+list_of_coordinates= list(zip(b[0], b[1]))
 
->>> for coord in list_of_coordinates:
-...     print(coord)
+for coord in list_of_coordinates:
+    print(coord)
+```
+
+```text title="Out[55]"
 (np.int64(0), np.int64(0))
 (np.int64(0), np.int64(1))
 (np.int64(0), np.int64(2))
@@ -589,16 +750,22 @@ array([2, 3])
 
 `np.nonzero()`を使って、配列の中で5より小さい要素を表示することもできます。
 
-```python
->>> print(a[b])
+```python title="In [56]"
+print(a[b])
+```
+
+```text title="Out[56]"
 [1 2 3 4]
 ```
 
 探している要素が配列にない場合、返されるインデックスの配列は空になります。例を示します。
 
-```python
->>> not_there = np.nonzero(a == 42)
->>> print(not_there)
+```python title="In [57]"
+not_there = np.nonzero(a == 42)
+print(not_there)
+```
+
+```text title="Out[57]"
 (array([], dtype=int64), array([], dtype=int64))
 ```
 
@@ -616,15 +783,18 @@ nonzero関数の使い方について詳しくは、[`nonzero`](https://numpy.or
 
 次の配列があるとします。
 
-```python
->>> a = np.array([1,  2,  3,  4,  5,  6,  7,  8,  9, 10])
+```python title="In [58]"
+a = np.array([1,  2,  3,  4,  5,  6,  7,  8,  9, 10])
 ```
 
 配列のどこをスライスするかを指定すれば、いつでも配列の一部から新しい配列を作れます。
 
-```python
->>> arr1 = a[3:8]
->>> arr1
+```python title="In [59]"
+arr1 = a[3:8]
+arr1
+```
+
+```text title="Out[59]"
 array([4, 5, 6, 7, 8])
 ```
 
@@ -634,18 +804,21 @@ array([4, 5, 6, 7, 8])
 
 2つの既存の配列を、縦にも横にも積み重ねられます。2つの配列`a1`と`a2`があるとします。
 
-```python
->>> a1 = np.array([[1, 1],
-...                [2, 2]])
+```python title="In [60]"
+a1 = np.array([[1, 1],
+               [2, 2]])
 
->>> a2 = np.array([[3, 3],
-...                [4, 4]])
+a2 = np.array([[3, 3],
+               [4, 4]])
 ```
 
 `vstack`を使うと、縦に積み重ねられます。
 
-```python
->>> np.vstack((a1, a2))
+```python title="In [61]"
+np.vstack((a1, a2))
+```
+
+```text title="Out[61]"
 array([[1, 1],
        [2, 2],
        [3, 3],
@@ -654,8 +827,11 @@ array([[1, 1],
 
 `hstack`を使うと、横に積み重ねられます。
 
-```python
->>> np.hstack((a1, a2))
+```python title="In [62]"
+np.hstack((a1, a2))
+```
+
+```text title="Out[62]"
 array([[1, 1, 3, 3],
        [2, 2, 4, 4]])
 ```
@@ -664,31 +840,40 @@ array([[1, 1, 3, 3],
 
 次の配列があるとします。
 
-```python
->>> x = np.arange(1, 25).reshape(2, 12)
->>> x
+```python title="In [63]"
+x = np.arange(1, 25).reshape(2, 12)
+x
+```
+
+```text title="Out[63]"
 array([[ 1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12],
        [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]])
 ```
 
 この配列を同じ形状の3つの配列に分割するには、次を実行します。
 
-```python
->>> np.hsplit(x, 3)
-  [array([[ 1,  2,  3,  4],
-         [13, 14, 15, 16]]), array([[ 5,  6,  7,  8],
-         [17, 18, 19, 20]]), array([[ 9, 10, 11, 12],
-         [21, 22, 23, 24]])]
+```python title="In [64]"
+np.hsplit(x, 3)
+```
+
+```text title="Out[64]"
+[array([[ 1,  2,  3,  4],
+       [13, 14, 15, 16]]), array([[ 5,  6,  7,  8],
+       [17, 18, 19, 20]]), array([[ 9, 10, 11, 12],
+       [21, 22, 23, 24]])]
 ```
 
 3列目の後と4列目の後で配列を分割するには、次を実行します。
 
-```python
->>> np.hsplit(x, (3, 4))
-  [array([[ 1,  2,  3],
-         [13, 14, 15]]), array([[ 4],
-         [16]]), array([[ 5,  6,  7,  8,  9, 10, 11, 12],
-         [17, 18, 19, 20, 21, 22, 23, 24]])]
+```python title="In [65]"
+np.hsplit(x, (3, 4))
+```
+
+```text title="Out[65]"
+[array([[ 1,  2,  3],
+       [13, 14, 15]]), array([[ 4],
+       [16]]), array([[ 5,  6,  7,  8,  9, 10, 11, 12],
+       [17, 18, 19, 20, 21, 22, 23, 24]])]
 ```
 
 [配列の積み重ねと分割について詳しくはこちら](./quickstart.mdx)
@@ -699,20 +884,35 @@ array([[ 1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12],
 
 次の配列を作ったとします。
 
-```python
->>> a = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
+```python title="In [66]"
+a = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
 ```
 
 ここで、`a`をスライスして配列`b1`を作り、`b1`の最初の要素を変更します。すると、`a`の対応する要素も変更されます！
 
-```python
->>> b1 = a[0, :]
->>> b1
+```python title="In [67]"
+b1 = a[0, :]
+b1
+```
+
+```text title="Out[67]"
 array([1, 2, 3, 4])
->>> b1[0] = 99
->>> b1
+```
+
+```python title="In [68]"
+b1[0] = 99
+b1
+```
+
+```text title="Out[68]"
 array([99,  2,  3,  4])
->>> a
+```
+
+```python title="In [69]"
+a
+```
+
+```text title="Out[69]"
 array([[99,  2,  3,  4],
        [ 5,  6,  7,  8],
        [ 9, 10, 11, 12]])
@@ -720,8 +920,8 @@ array([[99,  2,  3,  4],
 
 `copy`メソッドを使うと、配列とそのデータの完全なコピーが作られます（*深いコピー*）。配列に対して使うには、次を実行します。
 
-```python
->>> b2 = a.copy()
+```python title="In [70]"
+b2 = a.copy()
 ```
 
 [コピーとビューについて詳しくはこちら](./quickstart.mdx)
@@ -738,10 +938,13 @@ array([[99,  2,  3,  4],
 
 プラス記号で、配列どうしを足せます。
 
-```python
->>> data = np.array([1, 2])
->>> ones = np.ones(2, dtype=np.int_)
->>> data + ones
+```python title="In [71]"
+data = np.array([1, 2])
+ones = np.ones(2, dtype=np.int_)
+data + ones
+```
+
+```text title="Out[71]"
 array([2, 3])
 ```
 
@@ -749,12 +952,27 @@ array([2, 3])
 
 加算以外もできます！
 
-```python
->>> data - ones
+```python title="In [72]"
+data - ones
+```
+
+```text title="Out[72]"
 array([0, 1])
->>> data * data
+```
+
+```python title="In [73]"
+data * data
+```
+
+```text title="Out[73]"
 array([1, 4])
->>> data / data
+```
+
+```python title="In [74]"
+data / data
+```
+
+```text title="Out[74]"
 array([1., 1.])
 ```
 
@@ -762,10 +980,13 @@ array([1., 1.])
 
 NumPyでは、基本的な演算は簡単です。配列の要素の合計を求めるには、`sum()`を使います。これは、1次元配列、2次元配列、さらに高次元の配列でも使えます。
 
-```python
->>> a = np.array([1, 2, 3, 4])
+```python title="In [75]"
+a = np.array([1, 2, 3, 4])
 
->>> a.sum()
+a.sum()
+```
+
+```text title="Out[75]"
 10
 ```
 
@@ -773,21 +994,27 @@ NumPyでは、基本的な演算は簡単です。配列の要素の合計を求
 
 次の配列から始めるとします。
 
-```python
->>> b = np.array([[1, 1], [2, 2]])
+```python title="In [76]"
+b = np.array([[1, 1], [2, 2]])
 ```
 
 次のようにすると、行の軸に沿って合計できます。
 
-```python
->>> b.sum(axis=0)
+```python title="In [77]"
+b.sum(axis=0)
+```
+
+```text title="Out[77]"
 array([3, 3])
 ```
 
 次のようにすると、列の軸に沿って合計できます。
 
-```python
->>> b.sum(axis=1)
+```python title="In [78]"
+b.sum(axis=1)
+```
+
+```text title="Out[78]"
 array([2, 4])
 ```
 
@@ -797,9 +1024,12 @@ array([2, 4])
 
 配列と1つの数値の間の演算（*ベクトルとスカラーの間の演算*とも呼ばれます）や、大きさの異なる2つの配列の間の演算を行いたいことがあります。たとえば、配列（ここでは「data」と呼びます）にマイル単位の距離の情報が入っていて、それをキロメートルに変換したいとします。この演算は次のように行えます。
 
-```python
->>> data = np.array([1.0, 2.0])
->>> data * 1.6
+```python title="In [79]"
+data = np.array([1.0, 2.0])
+data * 1.6
+```
+
+```text title="Out[79]"
 array([1.6, 3.2])
 ```
 
@@ -817,13 +1047,28 @@ NumPyは、乗算をそれぞれのマスに対して行うべきことを理解
 
 NumPyは、集約関数も実行できます。`min`、`max`、`sum`のほかに、平均を求める`mean`、要素をすべて掛け合わせた結果を求める`prod`、標準偏差を求める`std`なども簡単に実行できます。
 
-```python
->>> data = np.array([1, 2, 3])
->>> data.max()
+```python title="In [80]"
+data = np.array([1, 2, 3])
+data.max()
+```
+
+```text title="Out[80]"
 3
->>> data.min()
+```
+
+```python title="In [81]"
+data.min()
+```
+
+```text title="Out[81]"
 1
->>> data.sum()
+```
+
+```python title="In [82]"
+data.sum()
+```
+
+```text title="Out[82]"
 6
 ```
 
@@ -831,30 +1076,39 @@ NumPyは、集約関数も実行できます。`min`、`max`、`sum`のほかに
 
 「a」という次の配列から始めましょう。
 
-```python
->>> a = np.array([[0.45053314, 0.17296777, 0.34376245, 0.5510652],
-...               [0.54627315, 0.05093587, 0.40067661, 0.55645993],
-...               [0.12697628, 0.82485143, 0.26590556, 0.56917101]])
+```python title="In [83]"
+a = np.array([[0.45053314, 0.17296777, 0.34376245, 0.5510652],
+              [0.54627315, 0.05093587, 0.40067661, 0.55645993],
+              [0.12697628, 0.82485143, 0.26590556, 0.56917101]])
 ```
 
 行や列に沿って集約したいことはよくあります。デフォルトでは、NumPyの集約関数はすべて、配列全体を集約した値を返します。配列の要素の合計や最小値を求めるには、次を実行します。
 
-```python
->>> a.sum()
+```python title="In [84]"
+a.sum()
+```
+
+```text title="Out[84]"
 4.8595784
 ```
 
 または、次を実行します。
 
-```python
->>> a.min()
+```python title="In [85]"
+a.min()
+```
+
+```text title="Out[85]"
 0.05093587
 ```
 
 集約関数をどの軸に沿って計算するかを指定できます。たとえば、`axis=0`を指定すると、各列の最小値を求められます。
 
-```python
->>> a.min(axis=0)
+```python title="In [86]"
+a.min(axis=0)
+```
+
+```text title="Out[86]"
 array([0.12697628, 0.05093587, 0.26590556, 0.5510652 ])
 ```
 
@@ -866,9 +1120,12 @@ array([0.12697628, 0.05093587, 0.26590556, 0.5510652 ])
 
 Pythonのリストのリストを渡すと、それをNumPyで表す2次元配列（または「行列」）を作れます。
 
-```python
->>> data = np.array([[1, 2], [3, 4], [5, 6]])
->>> data
+```python title="In [87]"
+data = np.array([[1, 2], [3, 4], [5, 6]])
+data
+```
+
+```text title="Out[87]"
 array([[1, 2],
        [3, 4],
        [5, 6]])
@@ -878,13 +1135,28 @@ array([[1, 2],
 
 インデックス指定とスライスの操作は、行列を扱うときに役立ちます。
 
-```python
->>> data[0, 1]
+```python title="In [88]"
+data[0, 1]
+```
+
+```text title="Out[88]"
 2
->>> data[1:3]
+```
+
+```python title="In [89]"
+data[1:3]
+```
+
+```text title="Out[89]"
 array([[3, 4],
        [5, 6]])
->>> data[0:2, 0]
+```
+
+```python title="In [90]"
+data[0:2, 0]
+```
+
+```text title="Out[90]"
 array([1, 3])
 ```
 
@@ -892,12 +1164,27 @@ array([1, 3])
 
 ベクトルを集約したのと同じ方法で、行列を集約できます。
 
-```python
->>> data.max()
+```python title="In [91]"
+data.max()
+```
+
+```text title="Out[91]"
 6
->>> data.min()
+```
+
+```python title="In [92]"
+data.min()
+```
+
+```text title="Out[92]"
 1
->>> data.sum()
+```
+
+```python title="In [93]"
+data.sum()
+```
+
+```text title="Out[93]"
 21
 ```
 
@@ -905,15 +1192,30 @@ array([1, 3])
 
 行列のすべての値を集約することも、`axis`引数を使って列や行に沿って集約することもできます。この点を説明するため、少し変更したデータセットを見てみましょう。
 
-```python
->>> data = np.array([[1, 2], [5, 3], [4, 6]])
->>> data
+```python title="In [94]"
+data = np.array([[1, 2], [5, 3], [4, 6]])
+data
+```
+
+```text title="Out[94]"
 array([[1, 2],
        [5, 3],
        [4, 6]])
->>> data.max(axis=0)
+```
+
+```python title="In [95]"
+data.max(axis=0)
+```
+
+```text title="Out[95]"
 array([5, 6])
->>> data.max(axis=1)
+```
+
+```python title="In [96]"
+data.max(axis=1)
+```
+
+```text title="Out[96]"
 array([2, 5, 6])
 ```
 
@@ -921,10 +1223,13 @@ array([2, 5, 6])
 
 行列を作った後、同じ大きさの行列が2つあれば、算術演算子を使って足したり掛けたりできます。
 
-```python
->>> data = np.array([[1, 2], [3, 4]])
->>> ones = np.array([[1, 1], [1, 1]])
->>> data + ones
+```python title="In [97]"
+data = np.array([[1, 2], [3, 4]])
+ones = np.array([[1, 1], [1, 1]])
+data + ones
+```
+
+```text title="Out[97]"
 array([[2, 3],
        [4, 5]])
 ```
@@ -933,10 +1238,13 @@ array([[2, 3],
 
 大きさの異なる行列でもこれらの算術演算を行えますが、一方の行列が1列だけか1行だけの場合に限ります。この場合、NumPyは演算にブロードキャストの規則を使います。
 
-```python
->>> data = np.array([[1, 2], [3, 4], [5, 6]])
->>> ones_row = np.array([[1, 1]])
->>> data + ones_row
+```python title="In [98]"
+data = np.array([[1, 2], [3, 4], [5, 6]])
+ones_row = np.array([[1, 1]])
+data + ones_row
+```
+
+```text title="Out[98]"
 array([[2, 3],
        [4, 5],
        [6, 7]])
@@ -946,8 +1254,11 @@ array([[2, 3],
 
 NumPyがN次元配列を表示するときは、最後の軸が最も速く、最初の軸が最も遅く反復されることに注意してください。例を示します。
 
-```python
->>> np.ones((4, 3, 2))
+```python title="In [99]"
+np.ones((4, 3, 2))
+```
+
+```text title="Out[99]"
 array([[[1., 1.],
         [1., 1.],
         [1., 1.]],
@@ -967,13 +1278,28 @@ array([[[1., 1.],
 
 NumPyに配列の値を初期化させたいことはよくあります。NumPyには、そのための`ones()`や`zeros()`などの関数と、乱数生成のための`random.Generator`クラスがあります。生成したい要素の数を渡すだけで使えます。
 
-```python
->>> np.ones(3)
+```python title="In [100]"
+np.ones(3)
+```
+
+```text title="Out[100]"
 array([1., 1., 1.])
->>> np.zeros(3)
+```
+
+```python title="In [101]"
+np.zeros(3)
+```
+
+```text title="Out[101]"
 array([0., 0., 0.])
->>> rng = np.random.default_rng()  # the simplest way to generate random numbers
->>> rng.random(3)
+```
+
+```python title="In [102]"
+rng = np.random.default_rng()  # the simplest way to generate random numbers
+rng.random(3)
+```
+
+```text title="Out[102]"
 array([0.63696169, 0.26978671, 0.04097352])
 ```
 
@@ -981,16 +1307,31 @@ array([0.63696169, 0.26978671, 0.04097352])
 
 `ones()`、`zeros()`、`random()`に、行列の次元を表すタプルを渡すと、2次元配列も作れます。
 
-```python
->>> np.ones((3, 2))
+```python title="In [103]"
+np.ones((3, 2))
+```
+
+```text title="Out[103]"
 array([[1., 1.],
        [1., 1.],
        [1., 1.]])
->>> np.zeros((3, 2))
+```
+
+```python title="In [104]"
+np.zeros((3, 2))
+```
+
+```text title="Out[104]"
 array([[0., 0.],
        [0., 0.],
        [0., 0.]])
->>> rng.random((3, 2))
+```
+
+```python title="In [105]"
+rng.random((3, 2))
+```
+
+```text title="Out[105]"
 array([[0.01652764, 0.81327024],
        [0.91275558, 0.60663578],
        [0.72949656, 0.54362499]])  # may vary
@@ -1008,8 +1349,11 @@ array([[0.01652764, 0.81327024],
 
 次のようにすると、0から4までのランダムな整数の2 x 4の配列を生成できます。
 
-```python
->>> rng.integers(5, size=(2, 4))
+```python title="In [106]"
+rng.integers(5, size=(2, 4))
+```
+
+```text title="Out[106]"
 array([[2, 1, 1, 0],
        [0, 0, 0, 4]])  # may vary
 ```
@@ -1026,45 +1370,57 @@ array([[2, 1, 1, 0],
 
 たとえば、次の配列から始めるとします。
 
-```python
->>> a = np.array([11, 11, 12, 13, 14, 15, 16, 17, 12, 13, 11, 14, 18, 19, 20])
+```python title="In [107]"
+a = np.array([11, 11, 12, 13, 14, 15, 16, 17, 12, 13, 11, 14, 18, 19, 20])
 ```
 
 `np.unique`を使って、配列の重複しない値を表示できます。
 
-```python
->>> unique_values = np.unique(a)
->>> print(unique_values)
+```python title="In [108]"
+unique_values = np.unique(a)
+print(unique_values)
+```
+
+```text title="Out[108]"
 [11 12 13 14 15 16 17 18 19 20]
 ```
 
 NumPy配列の重複しない値のインデックス（重複しない値が配列で最初に現れる位置の配列）を求めるには、`np.unique()`に、配列と一緒に`return_index`引数を渡します。
 
-```python
->>> unique_values, indices_list = np.unique(a, return_index=True)
->>> print(indices_list)
+```python title="In [109]"
+unique_values, indices_list = np.unique(a, return_index=True)
+print(indices_list)
+```
+
+```text title="Out[109]"
 [ 0  2  3  4  5  6  7 12 13 14]
 ```
 
 `np.unique()`に、配列と一緒に`return_counts`引数を渡すと、NumPy配列の重複しない値の出現回数を求められます。
 
-```python
->>> unique_values, occurrence_count = np.unique(a, return_counts=True)
->>> print(occurrence_count)
+```python title="In [110]"
+unique_values, occurrence_count = np.unique(a, return_counts=True)
+print(occurrence_count)
+```
+
+```text title="Out[110]"
 [3 2 2 2 1 1 1 1 1 1]
 ```
 
 これは2次元配列でも使えます！次の配列から始めるとします。
 
-```python
->>> a_2d = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [1, 2, 3, 4]])
+```python title="In [111]"
+a_2d = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [1, 2, 3, 4]])
 ```
 
 次のようにすると、重複しない値を見つけられます。
 
-```python
->>> unique_values = np.unique(a_2d)
->>> print(unique_values)
+```python title="In [112]"
+unique_values = np.unique(a_2d)
+print(unique_values)
+```
+
+```text title="Out[112]"
 [ 1  2  3  4  5  6  7  8  9 10 11 12]
 ```
 
@@ -1072,9 +1428,12 @@ axis引数を渡さないと、2次元配列は平坦化されます。
 
 重複しない行や列を求めるには、必ず`axis`引数を渡してください。重複しない行を求めるには`axis=0`、列を求めるには`axis=1`を指定します。
 
-```python
->>> unique_rows = np.unique(a_2d, axis=0)
->>> print(unique_rows)
+```python title="In [113]"
+unique_rows = np.unique(a_2d, axis=0)
+print(unique_rows)
+```
+
+```text title="Out[113]"
 [[ 1  2  3  4]
  [ 5  6  7  8]
  [ 9 10 11 12]]
@@ -1082,16 +1441,31 @@ axis引数を渡さないと、2次元配列は平坦化されます。
 
 重複しない行、インデックスの位置、出現回数を求めるには、次のようにします。
 
-```python
->>> unique_rows, indices, occurrence_count = np.unique(
-...      a_2d, axis=0, return_counts=True, return_index=True)
->>> print(unique_rows)
+```python title="In [114]"
+unique_rows, indices, occurrence_count = np.unique(
+     a_2d, axis=0, return_counts=True, return_index=True)
+print(unique_rows)
+```
+
+```text title="Out[114]"
 [[ 1  2  3  4]
  [ 5  6  7  8]
  [ 9 10 11 12]]
->>> print(indices)
+```
+
+```python title="In [115]"
+print(indices)
+```
+
+```text title="Out[115]"
 [0 1 2]
->>> print(occurrence_count)
+```
+
+```python title="In [116]"
+print(occurrence_count)
+```
+
+```text title="Out[116]"
 [2 1 1]
 ```
 
@@ -1109,11 +1483,20 @@ axis引数を渡さないと、2次元配列は平坦化されます。
 
 行列の次元を入れ替える必要があることもあります。たとえば、モデルが想定する入力の形状が、データセットの形状と異なる場合です。このようなときに`reshape`メソッドが役立ちます。行列に必要な新しい次元を渡すだけです。
 
-```python
->>> data.reshape(2, 3)
+```python title="In [117]"
+data.reshape(2, 3)
+```
+
+```text title="Out[117]"
 array([[1, 2, 3],
        [4, 5, 6]])
->>> data.reshape(3, 2)
+```
+
+```python title="In [118]"
+data.reshape(3, 2)
+```
+
+```text title="Out[118]"
 array([[1, 2],
        [3, 4],
        [5, 6]])
@@ -1125,17 +1508,23 @@ array([[1, 2],
 
 次の配列から始めるとします。
 
-```python
->>> arr = np.arange(6).reshape((2, 3))
->>> arr
+```python title="In [119]"
+arr = np.arange(6).reshape((2, 3))
+arr
+```
+
+```text title="Out[119]"
 array([[0, 1, 2],
        [3, 4, 5]])
 ```
 
 `arr.transpose()`で配列を転置できます。
 
-```python
->>> arr.transpose()
+```python title="In [120]"
+arr.transpose()
+```
+
+```text title="Out[120]"
 array([[0, 3],
        [1, 4],
        [2, 5]])
@@ -1143,8 +1532,11 @@ array([[0, 3],
 
 `arr.T`も使えます。
 
-```python
->>> arr.T
+```python title="In [121]"
+arr.T
+```
+
+```text title="Out[121]"
 array([[0, 3],
        [1, 4],
        [2, 5]])
@@ -1164,20 +1556,23 @@ NumPyの`np.flip()`関数を使うと、配列の内容を軸に沿って反転�
 
 次のような1次元配列から始めるとします。
 
-```python
->>> arr = np.array([1, 2, 3, 4, 5, 6, 7, 8])
+```python title="In [122]"
+arr = np.array([1, 2, 3, 4, 5, 6, 7, 8])
 ```
 
 次のようにすると反転できます。
 
-```python
->>> reversed_arr = np.flip(arr)
+```python title="In [123]"
+reversed_arr = np.flip(arr)
 ```
 
 反転した配列を表示するには、次を実行します。
 
-```python
->>> print('Reversed Array: ', reversed_arr)
+```python title="In [124]"
+print('Reversed Array: ', reversed_arr)
+```
+
+```text title="Out[124]"
 Reversed Array:  [8 7 6 5 4 3 2 1]
 ```
 
@@ -1187,15 +1582,18 @@ Reversed Array:  [8 7 6 5 4 3 2 1]
 
 次の配列から始めるとします。
 
-```python
->>> arr_2d = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
+```python title="In [125]"
+arr_2d = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
 ```
 
 次のようにすると、すべての行とすべての列の内容を反転できます。
 
-```python
->>> reversed_arr = np.flip(arr_2d)
->>> print(reversed_arr)
+```python title="In [126]"
+reversed_arr = np.flip(arr_2d)
+print(reversed_arr)
+```
+
+```text title="Out[126]"
 [[12 11 10  9]
  [ 8  7  6  5]
  [ 4  3  2  1]]
@@ -1203,9 +1601,12 @@ Reversed Array:  [8 7 6 5 4 3 2 1]
 
 次のようにすると、*行*だけを簡単に反転できます。
 
-```python
->>> reversed_arr_rows = np.flip(arr_2d, axis=0)
->>> print(reversed_arr_rows)
+```python title="In [127]"
+reversed_arr_rows = np.flip(arr_2d, axis=0)
+print(reversed_arr_rows)
+```
+
+```text title="Out[127]"
 [[ 9 10 11 12]
  [ 5  6  7  8]
  [ 1  2  3  4]]
@@ -1213,9 +1614,12 @@ Reversed Array:  [8 7 6 5 4 3 2 1]
 
 次のようにすると、*列*だけを反転できます。
 
-```python
->>> reversed_arr_columns = np.flip(arr_2d, axis=1)
->>> print(reversed_arr_columns)
+```python title="In [128]"
+reversed_arr_columns = np.flip(arr_2d, axis=1)
+print(reversed_arr_columns)
+```
+
+```text title="Out[128]"
 [[ 4  3  2  1]
  [ 8  7  6  5]
  [12 11 10  9]]
@@ -1223,9 +1627,12 @@ Reversed Array:  [8 7 6 5 4 3 2 1]
 
 1つの列や行の内容だけを反転することもできます。たとえば、インデックス1の位置の行（2番目の行）の内容を反転できます。
 
-```python
->>> arr_2d[1] = np.flip(arr_2d[1])
->>> print(arr_2d)
+```python title="In [129]"
+arr_2d[1] = np.flip(arr_2d[1])
+print(arr_2d)
+```
+
+```text title="Out[129]"
 [[ 1  2  3  4]
  [ 8  7  6  5]
  [ 9 10 11 12]]
@@ -1233,9 +1640,12 @@ Reversed Array:  [8 7 6 5 4 3 2 1]
 
 インデックス1の位置の列（2番目の列）も反転できます。
 
-```python
->>> arr_2d[:,1] = np.flip(arr_2d[:,1])
->>> print(arr_2d)
+```python title="In [130]"
+arr_2d[:,1] = np.flip(arr_2d[:,1])
+print(arr_2d)
+```
+
+```text title="Out[130]"
 [[ 1 10  3  4]
  [ 8  7  6  5]
  [ 9  2 11 12]]
@@ -1253,14 +1663,17 @@ Reversed Array:  [8 7 6 5 4 3 2 1]
 
 次の配列から始めるとします。
 
-```python
->>> x = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
+```python title="In [131]"
+x = np.array([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])
 ```
 
 `flatten`を使って、配列を1次元配列に平坦化できます。
 
-```python
->>> x.flatten()
+```python title="In [132]"
+x.flatten()
+```
+
+```text title="Out[132]"
 array([ 1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12])
 ```
 
@@ -1268,14 +1681,23 @@ array([ 1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12])
 
 例を示します。
 
-```python
->>> a1 = x.flatten()
->>> a1[0] = 99
->>> print(x)  # Original array
+```python title="In [133]"
+a1 = x.flatten()
+a1[0] = 99
+print(x)  # Original array
+```
+
+```text title="Out[133]"
 [[ 1  2  3  4]
  [ 5  6  7  8]
  [ 9 10 11 12]]
->>> print(a1)  # New array
+```
+
+```python title="In [134]"
+print(a1)  # New array
+```
+
+```text title="Out[134]"
 [99  2  3  4  5  6  7  8  9 10 11 12]
 ```
 
@@ -1283,14 +1705,23 @@ array([ 1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12])
 
 例を示します。
 
-```python
->>> a2 = x.ravel()
->>> a2[0] = 98
->>> print(x)  # Original array
+```python title="In [135]"
+a2 = x.ravel()
+a2[0] = 98
+print(x)  # Original array
+```
+
+```text title="Out[135]"
 [[98  2  3  4]
  [ 5  6  7  8]
  [ 9 10 11 12]]
->>> print(a2)  # New array
+```
+
+```python title="In [136]"
+print(a2)  # New array
+```
+
+```text title="Out[136]"
 [98  2  3  4  5  6  7  8  9 10 11 12]
 ```
 
@@ -1306,8 +1737,11 @@ array([ 1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12])
 
 例を示します。
 
-```python
->>> help(max)
+```python title="In [137]"
+help(max)
+```
+
+```text title="Out[137]"
 Help on built-in function max in module builtins:
 
 max(...)
@@ -1340,8 +1774,8 @@ Type:      builtin_function_or_method
 
 次の配列を作ったとします。
 
-```python
->>> a = np.array([1, 2, 3, 4, 5, 6])
+```python title="In [138]"
+a = np.array([1, 2, 3, 4, 5, 6])
 ```
 
 すると、多くの役立つ情報が得られます（最初に`a`自体の詳細、続いて、`a`がそのインスタンスである`ndarray`のdocstringが表示されます）。
@@ -1383,10 +1817,10 @@ shape : tuple of ints
 
 たとえば、次の関数を作ったとします。
 
-```python
->>> def double(a):
-...   '''Return a * 2'''
-...   return a * 2
+```python title="In [139]"
+def double(a):
+  '''Return a * 2'''
+  return a * 2
 ```
 
 関数についての情報は次のように得られます。
@@ -1472,26 +1906,29 @@ NumPyでは、この式を簡単に、そのまま実装できます。
 
 `np.save()`を使うと、配列の保存と読み込みは簡単です。保存する配列とファイル名を必ず指定してください。たとえば、次の配列を作ったとします。
 
-```python
->>> a = np.array([1, 2, 3, 4, 5, 6])
+```python title="In [140]"
+a = np.array([1, 2, 3, 4, 5, 6])
 ```
 
 次のようにすると、「filename.npy」として保存できます。
 
-```python
->>> np.save('filename', a)
+```python title="In [141]"
+np.save('filename', a)
 ```
 
 `np.load()`を使うと、配列を再構築できます。
 
-```python
->>> b = np.load('filename.npy')
+```python title="In [142]"
+b = np.load('filename.npy')
 ```
 
 配列を確認するには、次を実行します。
 
-```python
->>> print(b)
+```python title="In [143]"
+print(b)
+```
+
+```text title="Out[143]"
 [1 2 3 4 5 6]
 ```
 
@@ -1499,20 +1936,23 @@ NumPyでは、この式を簡単に、そのまま実装できます。
 
 たとえば、次の配列を作ったとします。
 
-```python
->>> csv_arr = np.array([1, 2, 3, 4, 5, 6, 7, 8])
+```python title="In [144]"
+csv_arr = np.array([1, 2, 3, 4, 5, 6, 7, 8])
 ```
 
 次のようにすると、「new_file.csv」という名前の.csvファイルとして簡単に保存できます。
 
-```python
->>> np.savetxt('new_file.csv', csv_arr)
+```python title="In [145]"
+np.savetxt('new_file.csv', csv_arr)
 ```
 
 `loadtxt()`を使うと、保存したテキストファイルをすばやく簡単に読み込めます。
 
-```python
->>> np.loadtxt('new_file.csv')
+```python title="In [146]"
+np.loadtxt('new_file.csv')
+```
+
+```text title="Out[146]"
 array([1., 2., 3., 4., 5., 6., 7., 8.])
 ```
 
@@ -1526,20 +1966,26 @@ array([1., 2., 3., 4., 5., 6., 7., 8.])
 
 既存の情報が入ったCSVを読み込むのは簡単です。最も簡単でよい方法は、[pandas](https://pandas.pydata.org)を使うことです。
 
-```python
->>> import pandas as pd
+```python title="In [147]"
+import pandas as pd
 
->>> # If all of your columns are the same type:
->>> x = pd.read_csv('music.csv', header=0).values
->>> print(x)
+x = pd.read_csv('music.csv', header=0).values
+print(x)
+```
+
+```text title="Out[147]"
 [['Billie Holiday' 'Jazz' 1300000 27000000]
  ['Jimmie Hendrix' 'Rock' 2700000 70000000]
  ['Miles Davis' 'Jazz' 1500000 48000000]
  ['SIA' 'Pop' 2000000 74000000]]
+```
 
->>> # You can also simply select the columns you need:
->>> x = pd.read_csv('music.csv', usecols=['Artist', 'Plays']).values
->>> print(x)
+```python title="In [148]"
+x = pd.read_csv('music.csv', usecols=['Artist', 'Plays']).values
+print(x)
+```
+
+```text title="Out[148]"
 [['Billie Holiday' 27000000]
  ['Jimmie Hendrix' 70000000]
  ['Miles Davis' 48000000]
@@ -1552,18 +1998,21 @@ pandasを使うと、配列の書き出しも簡単です。NumPyに慣れてい
 
 次の配列「a」を作ったとします。
 
-```python
->>> a = np.array([[-2.58289208,  0.43014843, -1.24082018, 1.59572603],
-...               [ 0.99027828, 1.17150989,  0.94125714, -0.14692469],
-...               [ 0.76989341,  0.81299683, -0.95068423, 0.11769564],
-...               [ 0.20484034,  0.34784527,  1.96979195, 0.51992837]])
+```python title="In [149]"
+a = np.array([[-2.58289208,  0.43014843, -1.24082018, 1.59572603],
+              [ 0.99027828, 1.17150989,  0.94125714, -0.14692469],
+              [ 0.76989341,  0.81299683, -0.95068423, 0.11769564],
+              [ 0.20484034,  0.34784527,  1.96979195, 0.51992837]])
 ```
 
 pandasのデータフレームを作れます。
 
-```python
->>> df = pd.DataFrame(a)
->>> print(df)
+```python title="In [150]"
+df = pd.DataFrame(a)
+print(df)
+```
+
+```text title="Out[150]"
           0         1         2         3
 0 -2.582892  0.430148 -1.240820  1.595726
 1  0.990278  1.171510  0.941257 -0.146925
@@ -1573,22 +2022,22 @@ pandasのデータフレームを作れます。
 
 次のようにすると、データフレームを簡単に保存できます。
 
-```python
->>> df.to_csv('pd.csv')
+```python title="In [151]"
+df.to_csv('pd.csv')
 ```
 
 次のようにすると、CSVを読み込めます。
 
-```python
->>> data = pd.read_csv('pd.csv')
+```python title="In [152]"
+data = pd.read_csv('pd.csv')
 ```
 
 ![pd.read_csvで読み込んだデータ](./img/np_readcsv.png)
 
 NumPyの`savetxt`メソッドを使って配列を保存することもできます。
 
-```python
->>> np.savetxt('np.csv', a, fmt='%.2f', delimiter=',', header='1,  2,  3,  4')
+```python title="In [153]"
+np.savetxt('np.csv', a, fmt='%.2f', delimiter=',', header='1,  2,  3,  4')
 ```
 
 コマンドラインを使っているなら、次のようなコマンドで、保存したCSVをいつでも表示できます。
@@ -1612,14 +2061,14 @@ pandasについて詳しく知りたい場合は、[pandasの公式ドキュメ�
 
 たとえば、次のような配列があるとします。
 
-```python
->>> a = np.array([2, 1, 5, 7, 4, 6, 8, 14, 10, 9, 18, 20, 22])
+```python title="In [154]"
+a = np.array([2, 1, 5, 7, 4, 6, 8, 14, 10, 9, 18, 20, 22])
 ```
 
 Matplotlibがすでにインストールされていれば、次のようにインポートできます。
 
-```python
->>> import matplotlib.pyplot as plt
+```python title="In [155]"
+import matplotlib.pyplot as plt
 
 # If you're using Jupyter Notebook, you may also want to run the following
 # line of code to display your code in the notebook:
@@ -1629,8 +2078,8 @@ Matplotlibがすでにインストールされていれば、次のようにイ�
 
 値をグラフにするには、次を実行するだけです。
 
-```python
->>> plt.plot(a)
+```python title="In [156]"
+plt.plot(a)
 
 # If you are running from a command line, you may need to do this:
 # >>> plt.show()
@@ -1640,27 +2089,27 @@ Matplotlibがすでにインストールされていれば、次のようにイ�
 
 次のように、1次元配列をグラフにすることもできます。
 
-```python
->>> x = np.linspace(0, 5, 20)
->>> y = np.linspace(0, 10, 20)
->>> plt.plot(x, y, 'purple') # line
->>> plt.plot(x, y, 'o')      # dots
+```python title="In [157]"
+x = np.linspace(0, 5, 20)
+y = np.linspace(0, 10, 20)
+plt.plot(x, y, 'purple') # line
+plt.plot(x, y, 'o')      # dots
 ```
 
 ![NumPy: the absolute basics for beginners：図2](./img/absolute_beginners-02.png)
 
 Matplotlibでは非常に多くの可視化の方法を選べます。
 
-```python
->>> fig = plt.figure()
->>> ax = fig.add_subplot(projection='3d')
->>> X = np.arange(-5, 5, 0.15)
->>> Y = np.arange(-5, 5, 0.15)
->>> X, Y = np.meshgrid(X, Y)
->>> R = np.sqrt(X**2 + Y**2)
->>> Z = np.sin(R)
+```python title="In [158]"
+fig = plt.figure()
+ax = fig.add_subplot(projection='3d')
+X = np.arange(-5, 5, 0.15)
+Y = np.arange(-5, 5, 0.15)
+X, Y = np.meshgrid(X, Y)
+R = np.sqrt(X**2 + Y**2)
+Z = np.sin(R)
 
->>> ax.plot_surface(X, Y, Z, rstride=1, cstride=1, cmap='viridis')
+ax.plot_surface(X, Y, Z, rstride=1, cstride=1, cmap='viridis')
 ```
 
 ![NumPy: the absolute basics for beginners：図3](./img/absolute_beginners-03.png)

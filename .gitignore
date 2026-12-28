@@ -22,3 +22,4 @@ yarn-error.log*
 # 引き継ぎ用（公開しない）
 /HANDOFF.md
 /docs-ja*.tgz
+__pycache__/

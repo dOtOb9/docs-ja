@@ -183,3 +183,45 @@
 [data-theme='dark'] .code-removed {
   background: #4a2525;
 }
+
+/* ノートブックのセル。番号を左に置き、出力は枠なしで入力のすぐ下に続ける */
+.cell {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+  margin-bottom: var(--ifm-leading);
+}
+.cell:has(+ .cellOut) {
+  margin-bottom: 0.25rem;
+}
+.cell > .theme-code-block {
+  margin: 0;
+  box-shadow: none;
+}
+.cell pre {
+  --ifm-pre-padding: 0.6rem;
+}
+.cellPrompt {
+  padding-top: 0.75rem;
+  color: var(--muted);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.75rem;
+  user-select: none;
+}
+.cellIn > .theme-code-block {
+  border: 1px solid var(--ifm-color-emphasis-300);
+}
+.cellIn > .cellPrompt {
+  color: var(--ifm-color-primary);
+}
+.cellOut > .theme-code-block,
+.cellOut pre {
+  background: none !important;
+}
+@media (max-width: 600px) {
+  .cell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cellPrompt {
+    padding: 0 0 0.15rem;
+  }
+}
