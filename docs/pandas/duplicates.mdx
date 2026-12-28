@@ -1,0 +1,332 @@
+---
+title: "重複するラベル"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/duplicates.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/duplicates.html" />
+
+[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)オブジェクトに重複があってもかまいません。行や列のラベルは重複できます。これは、最初は少し戸惑うかもしれません。SQLを知っている方なら、行ラベルはテーブルの主キーに似ていて、SQLのテーブルに重複があってほしくないことをご存じでしょう。しかし、pandasの役割の1つは、雑然とした現実のデータを、後段のシステムに渡す前に整えることです。そして現実のデータには、重複しないはずの項目にも重複があります。
+
+この節では、重複するラベルが特定の操作の動作をどう変えるか、操作の途中で重複が生じるのをどう防ぐか、重複が生じた場合にどう検出するかを説明します。
+
+```python title="In [1]"
+import pandas as pd
+import numpy as np
+```
+
+## 重複するラベルの影響 {/* #consequences-of-duplicate-labels */}
+
+pandasのメソッドの中には、重複があると動作しないものがあります（たとえば[`Series.reindex()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.reindex.html)）。出力を決められないので、pandasは例外を送出します。
+
+```python title="In [2]"
+s1 = pd.Series([0, 1, 2], index=["a", "b", "b"])
+s1.reindex(["a", "b", "c"])
+```
+
+```text title="Out[2]"
+Traceback (most recent call last):
+  ...
+ValueError: cannot reindex on an axis with duplicate labels
+```
+
+インデックス指定のようなほかのメソッドでは、とても意外な結果になることがあります。普通、スカラーでインデックス指定すると、*次元が減ります*。`DataFrame`をスカラーでスライスすると、`Series`が返ります。`Series`をスカラーでスライスすると、スカラーが返ります。しかし、重複があると、そうなりません。
+
+```python title="In [3]"
+df1 = pd.DataFrame([[0, 1, 2], [3, 4, 5]], columns=["A", "A", "B"])
+df1
+```
+
+```text title="Out[3]"
+   A  A  B
+0  0  1  2
+1  3  4  5
+```
+
+列に重複があります。`'B'`をスライスすると、`Series`が返ります。
+
+```python title="In [4]"
+df1["B"]  # a series
+```
+
+```text title="Out[4]"
+0    2
+1    5
+Name: B, dtype: int64
+```
+
+しかし、`'A'`をスライスすると、`DataFrame`が返ります。
+
+```python title="In [5]"
+df1["A"]  # a DataFrame
+```
+
+```text title="Out[5]"
+   A  A
+0  0  1
+1  3  4
+```
+
+これは行ラベルにも当てはまります。
+
+```python title="In [6]"
+df2 = pd.DataFrame({"A": [0, 1, 2]}, index=["a", "a", "b"])
+df2
+```
+
+```text title="Out[6]"
+   A
+a  0
+a  1
+b  2
+```
+
+```python title="In [7]"
+df2.loc["b", "A"]  # a scalar
+```
+
+```text title="Out[7]"
+np.int64(2)
+```
+
+```python title="In [8]"
+df2.loc["a", "A"]  # a Series
+```
+
+```text title="Out[8]"
+a    0
+a    1
+Name: A, dtype: int64
+```
+
+## 重複するラベルの検出 {/* #duplicate-label-detection */}
+
+（行や列のラベルを保存する）[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)に重複がないかどうかは、[`Index.is_unique`](https://pandas.pydata.org/docs/reference/api/pandas.Index.is_unique.html)で確認できます。
+
+```python title="In [9]"
+df2
+```
+
+```text title="Out[9]"
+   A
+a  0
+a  1
+b  2
+```
+
+```python title="In [10]"
+df2.index.is_unique
+```
+
+```text title="Out[10]"
+False
+```
+
+```python title="In [11]"
+df2.columns.is_unique
+```
+
+```text title="Out[11]"
+True
+```
+
+:::note
+
+インデックスに重複がないかどうかの確認は、大きなデータセットではいくらかコストがかかります。pandasはこの結果をキャッシュするので、同じインデックスをもう一度確認するのはとても高速です。
+
+:::
+
+[`Index.duplicated()`](https://pandas.pydata.org/docs/reference/api/pandas.Index.duplicated.html)は、ラベルが繰り返されているかどうかを示すブール値のndarrayを返します。
+
+```python title="In [12]"
+df2.index.duplicated()
+```
+
+```text title="Out[12]"
+array([False,  True, False])
+```
+
+これをブール値の絞り込みに使って、重複する行を取り除けます。
+
+```python title="In [13]"
+df2.loc[~df2.index.duplicated(), :]
+```
+
+```text title="Out[13]"
+   A
+a  0
+b  2
+```
+
+この方法では、各ラベルの最初に現れたものが残ります。代わりに最後に現れたものを残すには、`keep="last"`を渡します。
+
+```python title="In [14]"
+df2.loc[~df2.index.duplicated(keep="last"), :]
+```
+
+```text title="Out[14]"
+   A
+a  1
+b  2
+```
+
+重複しているラベルをすべて取り除きたい場合は、`keep=False`を使います。
+
+```python title="In [15]"
+df2.loc[~df2.index.duplicated(keep=False), :]
+```
+
+```text title="Out[15]"
+   A
+b  2
+```
+
+重複するラベルを、単に取り除くのではなく、何らかの方法で処理する必要がある場合は、インデックスに対して[`groupby()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html)を使うのがよくある方法です。たとえば、同じラベルを持つすべての行の平均を取って、重複を解消します。
+
+```python title="In [16]"
+df2.groupby(level=0).mean()
+```
+
+```text title="Out[16]"
+     A
+a  0.5
+b  2.0
+```
+
+## 重複するラベルの禁止 {/* #disallowing-duplicate-labels */}
+
+上で述べたように、重複の処理は、生データを読み込むときの重要な機能です。とはいえ、データ処理パイプラインの中で（[`concat()`](https://pandas.pydata.org/docs/reference/api/pandas.concat.html)や[`rename()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rename.html)などのメソッドによって）重複が生じるのは避けたいこともあるでしょう。[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)はどちらも、`.set_flags(allows_duplicate_labels=False)`を呼び出すと、重複するラベルを*禁止*します（デフォルトでは許可されています）。重複するラベルがあると、例外が送出されます。
+
+```python title="In [17]"
+pd.Series([0, 1, 2], index=["a", "b", "b"]).set_flags(allows_duplicate_labels=False)
+```
+
+```text title="Out[17]"
+Traceback (most recent call last):
+  ...
+pandas.errors.DuplicateLabelError: Index has duplicates.
+      positions
+label
+b        [1, 2]
+```
+
+[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)では、行と列の両方のラベルに当てはまります。
+
+```python title="In [18]"
+pd.DataFrame([[0, 1, 2], [3, 4, 5]], columns=["A", "B", "C"],).set_flags(
+    allows_duplicate_labels=False
+)
+```
+
+```text title="Out[18]"
+   A  B  C
+0  0  1  2
+1  3  4  5
+```
+
+この属性は、`DataFrame.flags.allows_duplicate_labels`で確認や設定ができます。オブジェクトが重複するラベルを持てるかどうかを示します。
+
+```python title="In [19]"
+df = pd.DataFrame({"A": [0, 1, 2, 3]}, index=["x", "y", "X", "Y"]).set_flags(
+    allows_duplicate_labels=False
+)
+df
+```
+
+```text title="Out[19]"
+   A
+x  0
+y  1
+X  2
+Y  3
+```
+
+```python title="In [20]"
+df.flags.allows_duplicate_labels
+```
+
+```text title="Out[20]"
+False
+```
+
+[`DataFrame.set_flags()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.set_flags.html)を使うと、`allows_duplicate_labels`のような属性を特定の値に設定した新しい`DataFrame`を返せます。
+
+```python title="In [21]"
+df2 = df.set_flags(allows_duplicate_labels=True)
+df2.flags.allows_duplicate_labels
+```
+
+```text title="Out[21]"
+True
+```
+
+返される新しい`DataFrame`は、古い`DataFrame`と同じデータのビューです。同じオブジェクトのプロパティを直接設定することもできます。
+
+```python title="In [22]"
+df2.flags.allows_duplicate_labels = False
+df2.flags.allows_duplicate_labels
+```
+
+```text title="Out[22]"
+False
+```
+
+雑然とした生データを処理するときは、まず（重複するラベルがあるかもしれない）データを読み込み、重複を取り除いてから、その後の重複を禁止するとよいでしょう。こうすると、データパイプラインで重複が生じないようにできます。
+
+```python
+>>> raw = pd.read_csv("...")
+>>> deduplicated = raw.groupby(level=0).first()  # remove duplicates
+>>> deduplicated.flags.allows_duplicate_labels = False  # disallow going forward
+```
+
+重複するラベルを持つ`Series`や`DataFrame`に`allows_duplicate_labels=False`を設定した場合や、重複を禁止している`Series`や`DataFrame`に、重複するラベルを生じさせる操作を行った場合は、[`errors.DuplicateLabelError`](https://pandas.pydata.org/docs/reference/api/pandas.errors.DuplicateLabelError.html)が送出されます。
+
+```python title="In [23]"
+df.rename(str.upper)
+```
+
+```text title="Out[23]"
+Traceback (most recent call last):
+  ...
+pandas.errors.DuplicateLabelError: Index has duplicates.
+      positions
+label
+X        [0, 2]
+Y        [1, 3]
+```
+
+このエラーメッセージには、重複しているラベルと、`Series`や`DataFrame`の中のすべての重複（「元の」ものも含む）の位置の番号が含まれます。
+
+### 重複するラベルの設定の引き継ぎ {/* #duplicate-label-propagation */}
+
+一般に、重複の禁止は「粘着的」で、操作を通して保たれます。
+
+```python title="In [24]"
+s1 = pd.Series(0, index=["a", "b"]).set_flags(allows_duplicate_labels=False)
+s1
+```
+
+```text title="Out[24]"
+a    0
+b    0
+dtype: int64
+```
+
+```python title="In [25]"
+s1.head().rename({"a": "b"})
+```
+
+```text title="Out[25]"
+Traceback (most recent call last):
+  ...
+pandas.errors.DuplicateLabelError: Index has duplicates.
+      positions
+label
+b        [0, 1]
+```
+
+:::warning
+
+多くのメソッドは、まだ`allows_duplicate_labels`の値を結果に引き継ぎません。長期的な目標は、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)や[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)を受け取るか返すすべてのメソッドが、この値を保つようにすることです。
+
+:::

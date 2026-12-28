@@ -1,0 +1,908 @@
+---
+title: "性能の向上"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/enhancingperf.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/enhancingperf.html" />
+
+チュートリアルのこの部分では、Cython、Numba、[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)を使って、pandasの[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)を操作する特定の関数を高速化する方法を調べます。一般に、CythonとNumbaを使うと、[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)を使うより大きく高速化できますが、ずっと多くのコードが必要になります。
+
+:::note
+
+性能の向上に関心がある場合は、このチュートリアルの手順に従うことに加えて、pandasの[推奨の依存ライブラリ](https://pandas.pydata.org/docs/getting_started/install.html#install-recommended-dependencies)をインストールすることを強くおすすめします。これらの依存ライブラリは、多くの場合デフォルトではインストールされませんが、あれば速度が向上します。
+
+:::
+
+## Cython（pandasのC拡張を書く） {/* #cython-writing-c-extensions-for-pandas */}
+
+多くの用途では、純粋なPythonとNumPyでpandasを書けば十分です。しかし、計算量の多い用途では、処理を[cython](https://cython.org/)に任せることで、かなり高速化できることがあります。
+
+このチュートリアルは、Pythonでできる限りのリファクタリングを済ませていることを前提としています。たとえば、forループを取り除いたり、NumPyのベクトル化を利用したりすることです。まずPythonで最適化することには、常に価値があります。
+
+このチュートリアルでは、遅い計算をCython化する「典型的な」手順を説明します。[Cythonのドキュメントの例](https://docs.cython.org/en/latest/src/quickstart/cythonize.html)を、pandasで使います。最終的なCython化した方法は、純粋なPythonの方法より約100倍高速です。
+
+:::note[訳注]
+
+このページの実行時間は、この訳のためにコードを実行し直して測ったものです。環境が違うため、本文に書かれた倍率とは一致しないことがあります。
+
+:::
+
+### 純粋なPython {/* #pure-python */}
+
+行ごとに関数を適用したい[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)があります。
+
+```python title="In [1]"
+df = pd.DataFrame(
+    {
+        "a": np.random.randn(1000),
+        "b": np.random.randn(1000),
+        "N": np.random.randint(100, 1000, (1000), dtype="int64"),
+        "x": "x",
+    }
+)
+df
+```
+
+```text title="Out[1]"
+            a         b    N  x
+0    0.469112 -0.218470  585  x
+1   -0.282863 -0.061645  841  x
+2   -1.509059 -0.723780  251  x
+3   -1.135632  0.551225  972  x
+4    1.212112 -0.497767  181  x
+..        ...       ...  ... ..
+995 -1.512743  0.874737  374  x
+996  0.933753  1.120790  246  x
+997 -0.308013  0.198768  157  x
+998 -0.079915  1.757555  977  x
+999 -1.010589 -1.115680  770  x
+
+[1000 rows x 4 columns]
+```
+
+純粋なPythonの関数は次のとおりです。
+
+```python title="In [2]"
+def f(x):
+    return x * (x - 1)
+def integrate_f(a, b, N):
+    s = 0
+    dx = (b - a) / N
+    for i in range(N):
+        s += f(a + i * dx)
+    return s * dx
+```
+
+[`DataFrame.apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)を（行ごとに）使って、結果を得ます。
+
+```python title="In [3]"
+%timeit df.apply(lambda x: integrate_f(x["a"], x["b"], x["N"]), axis=1)
+```
+
+```text title="Out[3]"
+70.8 ms +- 2.7 ms per loop (mean +- std. dev. of 7 runs, 5 loops each)
+```
+
+[IPythonのマジック関数prun](https://ipython.readthedocs.io/en/stable/interactive/magics.html#magic-prun)を使って、この操作のどこに時間がかかっているかを見てみましょう。
+
+```python title="In [4]"
+# most time consuming 4 calls
+%prun -l 4 df.apply(lambda x: integrate_f(x['a'], x['b'], x['N']), axis=1)
+```
+
+```text title="Out[4]"
+         617888 function calls (617863 primitive calls) in 0.206 seconds
+
+   Ordered by: internal time
+   List reduced from 173 to 4 due to restriction <4>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+     1000    0.116    0.000    0.174    0.000 <input>:1(integrate_f)
+   552423    0.057    0.000    0.057    0.000 <input>:1(f)
+     3000    0.004    0.000    0.022    0.000 series.py:1088(__getitem__)
+     3000    0.003    0.000    0.004    0.000 base.py:3771(get_loc)
+```
+
+時間の大部分は`integrate_f`か`f`の中で使われているので、この2つの関数のCython化に力を注ぎます。
+
+### 単純なCython {/* #plain-cython */}
+
+まず、CythonのマジックをIPythonにインポートする必要があります。
+
+```python title="In [5]"
+%load_ext Cython
+```
+
+では、関数をそのままCythonにコピーしましょう。
+
+```python title="In [6]"
+%%cython
+def f_plain(x):
+    return x * (x - 1)
+def integrate_f_plain(a, b, N):
+    s = 0
+    dx = (b - a) / N
+    for i in range(N):
+        s += f_plain(a + i * dx)
+    return s * dx
+```
+
+```python title="In [7]"
+%timeit df.apply(lambda x: integrate_f_plain(x["a"], x["b"], x["N"]), axis=1)
+```
+
+```text title="Out[7]"
+49 ms +- 632 us per loop (mean +- std. dev. of 7 runs, 5 loops each)
+```
+
+これで、純粋なPythonの方法と比べて、性能が3分の1向上しました。
+
+### Cの型の宣言 {/* #declaring-c-types */}
+
+関数の変数と戻り値の型に注釈を付け、`cdef`と`cpdef`を使うと、性能を向上させられます。
+
+```python title="In [8]"
+%%cython
+cdef double f_typed(double x) except? -2:
+    return x * (x - 1)
+cpdef double integrate_f_typed(double a, double b, int N):
+    cdef int i
+    cdef double s, dx
+    s = 0
+    dx = (b - a) / N
+    for i in range(N):
+        s += f_typed(a + i * dx)
+    return s * dx
+```
+
+```python title="In [9]"
+%timeit df.apply(lambda x: integrate_f_typed(x["a"], x["b"], x["N"]), axis=1)
+```
+
+```text title="Out[9]"
+16.9 ms +- 3.73 ms per loop (mean +- std. dev. of 7 runs, 20 loops each)
+```
+
+関数にCの型の注釈を付けると、元のPythonの実装と比べて、性能が10倍以上向上します。
+
+### ndarrayを使う {/* #using-ndarray */}
+
+もう一度プロファイルを取ると、各行から[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)を作り、インデックスとSeriesの両方から`__getitem__`を（各行で3回）呼び出すことに時間がかかっています。これらのPython関数の呼び出しはコストが高く、`np.ndarray`を渡すと改善できます。
+
+```python title="In [10]"
+%prun -l 4 df.apply(lambda x: integrate_f_typed(x['a'], x['b'], x['N']), axis=1)
+```
+
+```text title="Out[10]"
+         64465 function calls (64440 primitive calls) in 0.064 seconds
+
+   Ordered by: internal time
+   List reduced from 171 to 4 due to restriction <4>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+     3000    0.008    0.000    0.042    0.000 series.py:1088(__getitem__)
+     3000    0.006    0.000    0.011    0.000 series.py:1063(_ixs)
+     3000    0.006    0.000    0.022    0.000 series.py:1172(_get_value)
+     3000    0.005    0.000    0.007    0.000 indexing.py:3765(check_dict_or_set_indexers)
+```
+
+```python title="In [11]"
+%%cython
+cimport numpy as np
+import numpy as np
+np.import_array()
+cdef double f_typed(double x) except? -2:
+    return x * (x - 1)
+cpdef double integrate_f_typed(double a, double b, int N):
+    cdef int i
+    cdef double s, dx
+    s = 0
+    dx = (b - a) / N
+    for i in range(N):
+        s += f_typed(a + i * dx)
+    return s * dx
+cpdef np.ndarray[double] apply_integrate_f(np.ndarray col_a, np.ndarray col_b,
+                                           np.ndarray col_N):
+    assert (col_a.dtype == np.float64
+            and col_b.dtype == np.float64 and col_N.dtype == np.dtype(int))
+    cdef Py_ssize_t i, n = len(col_N)
+    assert (len(col_a) == len(col_b) == n)
+    cdef np.ndarray[double] res = np.empty(n)
+    for i in range(len(col_a)):
+        res[i] = integrate_f_typed(col_a[i], col_b[i], col_N[i])
+    return res
+```
+
+この実装は、0の配列を作り、`integrate_f_typed`を各行に適用した結果を入れます。Cythonでは、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)オブジェクトをループするより、`ndarray`をループするほうが高速です。
+
+`apply_integrate_f`は`np.ndarray`を受け取るように型付けされているので、この関数を使うには[`Series.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)の呼び出しが必要です。
+
+```python title="In [12]"
+%timeit apply_integrate_f(df['a'].to_numpy(), df['b'].to_numpy(), df['N'].to_numpy())
+```
+
+```text title="Out[12]"
+1.05 ms +- 81.6 us per loop (mean +- std. dev. of 7 runs, 200 loops each)
+```
+
+前の実装と比べて、性能が10倍近く向上しました。
+
+### コンパイラー指示子の無効化 {/* #disabling-compiler-directives */}
+
+時間の大部分は、`apply_integrate_f`で使われるようになりました。Cythonの`boundscheck`と`wraparound`の確認を無効にすると、さらに性能を高められます。
+
+```python title="In [13]"
+%prun -l 4 apply_integrate_f(df['a'].to_numpy(), df['b'].to_numpy(), df['N'].to_numpy())
+```
+
+```text title="Out[13]"
+         195 function calls in 0.001 seconds
+
+   Ordered by: internal time
+   List reduced from 48 to 4 due to restriction <4>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.001    0.001    0.001    0.001 <string>:1(<module>)
+        1    0.000    0.000    0.001    0.001 {built-in method builtins.exec}
+        3    0.000    0.000    0.000    0.000 array.py:1046(__getitem__)
+        3    0.000    0.000    0.000    0.000 managers.py:1241(iget)
+```
+
+```python title="In [14]"
+%%cython
+cimport cython
+cimport numpy as np
+import numpy as np
+np.import_array()
+cdef np.float64_t f_typed(np.float64_t x) except? -2:
+    return x * (x - 1)
+cpdef np.float64_t integrate_f_typed(np.float64_t a, np.float64_t b, np.int64_t N):
+    cdef np.int64_t i
+    cdef np.float64_t s = 0.0, dx
+    dx = (b - a) / N
+    for i in range(N):
+        s += f_typed(a + i * dx)
+    return s * dx
+@cython.boundscheck(False)
+@cython.wraparound(False)
+cpdef np.ndarray[np.float64_t] apply_integrate_f_wrap(
+    np.ndarray[np.float64_t] col_a,
+    np.ndarray[np.float64_t] col_b,
+    np.ndarray[np.int64_t] col_N
+):
+    cdef np.int64_t i, n = len(col_N)
+    assert len(col_a) == len(col_b) == n
+    cdef np.ndarray[np.float64_t] res = np.empty(n, dtype=np.float64)
+    for i in range(n):
+        res[i] = integrate_f_typed(col_a[i], col_b[i], col_N[i])
+    return res
+```
+
+```python title="In [15]"
+%timeit apply_integrate_f_wrap(df['a'].to_numpy(), df['b'].to_numpy(), df['N'].to_numpy())
+```
+
+```text title="Out[15]"
+772 us +- 49.1 us per loop (mean +- std. dev. of 7 runs, 500 loops each)
+```
+
+ただし、メモリのアクセスが確認されないので、ループのインデックス`i`が配列の無効な位置にアクセスすると、セグメンテーション違反が起こります。`boundscheck`と`wraparound`について詳しくは、Cythonのドキュメントの[コンパイラー指示子](https://cython.readthedocs.io/en/latest/src/userguide/source_files_and_compilation.html#compiler-directives)を参照してください。
+
+## Numba（JITコンパイル） {/* #numba-jit-compilation */}
+
+Cythonのコードを静的にコンパイルする代わりに、[Numba](https://numba.pydata.org/)の動的な実行時（JIT）コンパイラーを使う方法があります。
+
+Numbaでは、純粋なPythonの関数を書き、`@jit`でデコレートすると、ネイティブの機械語にJITコンパイルできます。性能は、C、C++、Fortranと同程度です。
+
+Numbaは、インポート時、実行時、または（付属のpyccツールを使って）静的に、LLVMコンパイラー基盤を使って最適化された機械語を生成します。NumbaはPythonをCPUまたはGPUで動作するようにコンパイルでき、Pythonの科学技術ソフトウェア群と統合できるように設計されています。
+
+:::note
+
+`@jit`のコンパイルは、関数の実行時間にオーバーヘッドを加えるので、特に小さなデータセットでは、性能上の利点が得られないことがあります。関数を実行するたびにコンパイルのオーバーヘッドがかかるのを避けるために、関数の[キャッシュ](https://numba.readthedocs.io/en/stable/developer/caching.html)を検討してください。
+
+:::
+
+Numbaは、pandasで2つの方法で使えます。
+
+1. pandasの一部のメソッドで、`engine="numba"`キーワードを指定する
+2. `@jit`でデコレートした独自のPython関数を定義し、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の基になるNumPy配列を（[`Series.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)を使って）関数に渡す
+
+### pandasのNumbaエンジン {/* #pandas-numba-engine */}
+
+Numbaがインストールされていれば、pandasの一部のメソッドで`engine="numba"`を指定し、Numbaを使ってメソッドを実行できます。`engine="numba"`に対応するメソッドには、`engine_kwargs`キーワードもあります。これは辞書を受け取り、`@jit`デコレーターに渡す`"nogil"`キーと`"parallel"`キーをブール値で指定できます。`engine_kwargs`を指定しない場合、特に断りがなければ、デフォルトは`{"nogil": False, "parallel": False}`です。
+
+:::note
+
+性能に関しては、Numbaのエンジンを使って**関数を初めて実行するときは遅くなります**。Numbaで関数のコンパイルのオーバーヘッドがかかるからです。しかし、JITコンパイルされた関数はキャッシュされるので、以降の呼び出しは高速になります。一般に、Numbaのエンジンは、データ点が多い場合（たとえば100万以上）に高い性能を発揮します。
+
+```python title="In [16]"
+data = pd.Series(range(1_000_000))  # noqa: E225
+roll = data.rolling(10)
+def f(x):
+    return np.sum(x) + 5
+```
+
+```text title="Out[16]"
+# Run the first time, compilation time will affect performance
+```
+
+```python title="In [17]"
+%timeit -r 1 -n 1 roll.apply(f, engine='numba', raw=True)
+```
+
+```text title="Out[17]"
+1.23 s ± 0 ns per loop (mean ± std. dev. of 1 run, 1 loop each)
+# Function is cached and performance will improve
+```
+
+```python title="In [18]"
+%timeit roll.apply(f, engine='numba', raw=True)
+```
+
+```text title="Out[18]"
+188 ms ± 1.93 ms per loop (mean ± std. dev. of 7 runs, 10 loops each)
+```
+
+```python title="In [19]"
+%timeit roll.apply(f, engine='cython', raw=True)
+```
+
+```text title="Out[19]"
+3.92 s ± 59 ms per loop (mean ± std. dev. of 7 runs, 1 loop each)
+```
+
+:::
+
+コンピューターに複数のCPUがある場合は、`parallel`を`True`に設定して1つより多いCPUを利用すると、性能が最も大きく向上します。pandasは内部で、numbaを利用して[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列にわたる計算を並列化します。そのため、この性能上の利点があるのは、列の多い[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の場合だけです。
+
+```python title="In [20]"
+import numba
+numba.set_num_threads(1)
+df = pd.DataFrame(np.random.randn(10_000, 100))
+roll = df.rolling(100)
+%timeit roll.mean(engine="numba", engine_kwargs={"parallel": True})
+```
+
+```text title="Out[20]"
+347 ms ± 26 ms per loop (mean ± std. dev. of 7 runs, 1 loop each)
+```
+
+```python title="In [21]"
+numba.set_num_threads(2)
+%timeit roll.mean(engine="numba", engine_kwargs={"parallel": True})
+```
+
+```text title="Out[21]"
+201 ms ± 2.97 ms per loop (mean ± std. dev. of 7 runs, 1 loop each)
+```
+
+### 独自の関数の例 {/* #custom-function-examples */}
+
+`@jit`でデコレートした独自のPython関数は、[`Series.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)でNumPy配列の表現を渡すと、pandasのオブジェクトで使えます。
+
+```python
+import numba
+
+
+@numba.jit
+def f_plain(x):
+    return x * (x - 1)
+
+
+@numba.jit
+def integrate_f_numba(a, b, N):
+    s = 0
+    dx = (b - a) / N
+    for i in range(N):
+        s += f_plain(a + i * dx)
+    return s * dx
+
+
+@numba.jit
+def apply_integrate_f_numba(col_a, col_b, col_N):
+    n = len(col_N)
+    result = np.empty(n, dtype="float64")
+    assert len(col_a) == len(col_b) == n
+    for i in range(n):
+        result[i] = integrate_f_numba(col_a[i], col_b[i], col_N[i])
+    return result
+
+
+def compute_numba(df):
+    result = apply_integrate_f_numba(
+        df["a"].to_numpy(), df["b"].to_numpy(), df["N"].to_numpy()
+    )
+    return pd.Series(result, index=df.index, name="result")
+```
+
+```python title="In [22]"
+%timeit compute_numba(df)
+```
+
+```text title="Out[22]"
+1000 loops, best of 3: 798 us per loop
+```
+
+この例では、Numbaを使うほうがCythonより高速でした。
+
+Numbaを使って、ベクトルの観測を利用者が明示的にループする必要のない、ベクトル化された関数を書くこともできます。ベクトル化された関数は、自動的に各行に適用されます。各観測を2倍にする次の例を考えてみましょう。
+
+```python
+import numba
+
+
+def double_every_value_nonumba(x):
+    return x * 2
+
+
+@numba.vectorize
+def double_every_value_withnumba(x):  # noqa E501
+    return x * 2
+```
+
+```python title="In [23]"
+%timeit df["col1_doubled"] = df["a"].apply(double_every_value_nonumba)  # noqa E501
+```
+
+```text title="Out[23]"
+1000 loops, best of 3: 797 us per loop
+
+# Standard implementation (faster than a custom function)
+```
+
+```python title="In [24]"
+%timeit df["col1_doubled"] = df["a"] * 2
+```
+
+```text title="Out[24]"
+1000 loops, best of 3: 233 us per loop
+
+# Custom function with numba
+```
+
+```python title="In [25]"
+%timeit df["col1_doubled"] = double_every_value_withnumba(df["a"].to_numpy())
+```
+
+```text title="Out[25]"
+1000 loops, best of 3: 145 us per loop
+```
+
+### 注意点 {/* #caveats */}
+
+Numbaが最も得意とするのは、NumPy配列に数値関数を適用する関数の高速化です。対応していない[Python](https://numba.readthedocs.io/en/stable/reference/pysupported.html)や[NumPy](https://numba.readthedocs.io/en/stable/reference/numpysupported.html)のコードを含む関数を`@jit`でコンパイルしようとすると、コンパイルは[オブジェクトモード](https://numba.readthedocs.io/en/stable/glossary.html#term-object-mode)に戻り、おそらく関数は速くなりません。Numbaのモードの問題の解決方法について詳しくは、[Numbaのトラブルシューティングのページ](https://numba.readthedocs.io/en/stable/user/troubleshoot.html)を参照してください。
+
+`parallel=True`を使う（たとえば`@jit(parallel=True)`）と、スレッドの層が安全でない動作をする場合に、`SIGABRT`が起こることがあります。`parallel=True`のJIT関数を実行する前に、[安全なスレッドの層を指定](https://numba.readthedocs.io/en/stable/user/threading-layer.html#selecting-a-threading-layer-for-safe-parallel-execution)できます。
+
+一般に、Numbaの使用中にセグメンテーション違反（`SIGSEGV`）が起きた場合は、[Numbaのissueトラッカー](https://github.com/numba/numba/issues/new/choose)に報告してください。
+
+## `eval()`による式の評価 {/* #expression-evaluation-via-eval */}
+
+トップレベルの関数[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)は、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の式の評価を実装しています。式の評価では、操作を文字列で表せます。大きな[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)で十分に複雑な式の場合は、算術式とブール式をすべて一度に評価することで、性能が向上する可能性があります。
+
+:::note
+
+単純な式や、小さなDataFrameを含む式には、[`eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)を使わないでください。実際、小さな式やオブジェクトでは、[`eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)は普通のPythonより何桁も遅くなります。目安として、[`eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)を使うのは、行数が100,000を超える[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)があり、**しかも**式に複数の操作が含まれる場合だけにするとよいでしょう。単純な式（たとえば、1つの比較や算術演算）では、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の大きさに関係なく、[`eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)のオーバーヘッドが加わって遅くなります。
+
+:::
+
+### 対応している構文 {/* #supported-syntax */}
+
+[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)は、次の操作に対応しています。
+
+- 左シフト（`<<`）と右シフト（`>>`）の演算子を除く算術演算（例：`df + 2 * pi / s ** 4 % 42 - the_golden_ratio`）
+- 連鎖した比較を含む比較演算（例：`2 < df < df2`）
+- ブール演算（例：`df < df2 and df3 < df4 or not df_bool`）
+- `list`と`tuple`のリテラル（例：`[1, 2]`や`(1, 2)`）
+- 属性へのアクセス（例：`df.a`）
+- 添字の式（例：`df[0]`）
+- 単純な変数の評価（例：`pd.eval("df")`）（あまり役には立ちません）
+- 数学関数：`sin`、`cos`、`exp`、`log`、`expm1`、`log1p`、`sqrt`、`sinh`、`cosh`、`tanh`、`arcsin`、`arccos`、`arctan`、`arccosh`、`arcsinh`、`arctanh`、`abs`、`arctan2`、`log10`
+
+次のPythonの構文は**使えません**。
+
+- 式
+    - 数学関数以外の関数の呼び出し
+    - `is`/`is not`の操作
+    - `if`式
+    - `lambda`式
+    - `list`/`set`/`dict`の内包表記
+    - `dict`と`set`のリテラル式
+    - `yield`式
+    - ジェネレーター式
+    - スカラー値だけからなるブール式
+- 文
+    - [単純文](https://docs.python.org/ja/3/reference/simple_stmts.html)も[複合文](https://docs.python.org/ja/3/reference/compound_stmts.html)も使えない。これには`for`、`while`、`if`が含まれる
+
+### ローカル変数 {/* #local-variables */}
+
+式の中で使いたいローカル変数は、名前の前に`@`の文字を置いて、*明示的に参照*しなければなりません。この仕組みは、[`DataFrame.query()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.query.html)と[`DataFrame.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.eval.html)の両方で同じです。たとえば、次のようにします。
+
+```python title="In [26]"
+df = pd.DataFrame(np.random.randn(5, 2), columns=list("ab"))
+newcol = np.random.randn(len(df))
+df.eval("b + @newcol")
+```
+
+```text title="Out[26]"
+0   -0.206122
+1   -1.029587
+2    0.519726
+3   -2.052589
+4    1.453210
+Name: b, dtype: float64
+```
+
+```python title="In [27]"
+df.query("b < @newcol")
+```
+
+```text title="Out[27]"
+          a         b
+1  0.160268 -0.848896
+3  0.333758 -1.180355
+4  0.572182  0.439895
+```
+
+ローカル変数の前に`@`を付けないと、変数が定義されていないという例外が送出されます。
+
+[`DataFrame.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.eval.html)と[`DataFrame.query()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.query.html)では、これにより、式の中で同じ名前のローカル変数と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列を使えます。
+
+```python title="In [28]"
+a = np.random.randn()
+df.query("@a < a")
+```
+
+```text title="Out[28]"
+          a         b
+0  0.473349  0.891236
+1  0.160268 -0.848896
+2  0.803311  1.662031
+3  0.333758 -1.180355
+4  0.572182  0.439895
+```
+
+```python title="In [29]"
+df.loc[a < df["a"]]  # same as the previous expression
+```
+
+```text title="Out[29]"
+          a         b
+0  0.473349  0.891236
+1  0.160268 -0.848896
+2  0.803311  1.662031
+3  0.333758 -1.180355
+4  0.572182  0.439895
+```
+
+:::warning
+
+`@`の接頭辞がその文脈で定義されていないために使えない場合、[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)は例外を送出します。
+
+```python title="In [30]"
+a, b = 1, 2
+pd.eval("@a + b")
+```
+
+```text title="Out[30]"
+Traceback (most recent call last):
+  ...
+SyntaxError: The '@' prefix is not allowed in top-level eval calls.
+please refer to your variables by name without the '@' prefix.
+```
+
+この場合は、標準のPythonと同じように、変数をそのまま参照してください。
+
+```python title="In [31]"
+pd.eval("a + b")
+```
+
+```text title="Out[31]"
+np.int64(3)
+```
+
+:::
+
+### `pandas.eval()`のパーサー {/* #pandas-eval-parsers */}
+
+式の構文のパーサーは2種類あります。
+
+デフォルトの`'pandas'`パーサーでは、クエリのような操作（比較、論理積、論理和）を、より直感的な構文で表せます。特に、演算子`&`と`|`の優先順位は、対応するブール演算`and`と`or`の優先順位と等しくなります。
+
+たとえば、上の論理積は括弧なしで書けます。または、`'python'`パーサーを使って、Pythonの厳密な意味論に従わせることもできます。
+
+```python title="In [32]"
+nrows, ncols = 20000, 100
+df1, df2, df3, df4 = [pd.DataFrame(np.random.randn(nrows, ncols)) for _ in range(4)]
+expr = "(df1 > 0) & (df2 > 0) & (df3 > 0) & (df4 > 0)"
+x = pd.eval(expr, parser="python")
+expr_no_parens = "df1 > 0 & df2 > 0 & df3 > 0 & df4 > 0"
+y = pd.eval(expr_no_parens, parser="pandas")
+np.all(x == y)
+```
+
+```text title="Out[32]"
+np.True_
+```
+
+同じ式を、[`and`](https://docs.python.org/ja/3/reference/expressions.html#and)という語でつなぐこともできます。
+
+```python title="In [33]"
+expr = "(df1 > 0) & (df2 > 0) & (df3 > 0) & (df4 > 0)"
+x = pd.eval(expr, parser="python")
+expr_with_ands = "df1 > 0 and df2 > 0 and df3 > 0 and df4 > 0"
+y = pd.eval(expr_with_ands, parser="pandas")
+np.all(x == y)
+```
+
+```text title="Out[33]"
+np.True_
+```
+
+ここでの[`and`](https://docs.python.org/ja/3/reference/expressions.html#and)と[`or`](https://docs.python.org/ja/3/reference/expressions.html#or)の演算子の優先順位は、Pythonと同じです。
+
+### `pandas.eval()`のエンジン {/* #pandas-eval-engines */}
+
+式のエンジンは2種類あります。
+
+`'numexpr'`エンジンは、より性能の高いエンジンで、大きな[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)では、標準のPythonの構文と比べて性能が向上する可能性があります。このエンジンには、任意の依存ライブラリ`numexpr`をインストールする必要があります。
+
+`'python'`エンジンは、ほかの評価エンジンと比べるテストを除いて、一般に役に**立ちません**。[`eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)を`engine='python'`で使っても、性能上の利点は**まったくなく**、かえって性能が悪くなることもあります。
+
+```python title="In [34]"
+%timeit df1 + df2 + df3 + df4
+```
+
+```text title="Out[34]"
+23.2 ms +- 5.25 ms per loop (mean +- std. dev. of 7 runs, 20 loops each)
+```
+
+```python title="In [35]"
+%timeit pd.eval("df1 + df2 + df3 + df4", engine="python")
+```
+
+```text title="Out[35]"
+23.2 ms +- 3.37 ms per loop (mean +- std. dev. of 7 runs, 10 loops each)
+```
+
+### `DataFrame.eval()`メソッド {/* #the-dataframe-eval-method */}
+
+トップレベルの[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)関数に加えて、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の「文脈」で式を評価することもできます。
+
+```python title="In [36]"
+df = pd.DataFrame(np.random.randn(5, 2), columns=["a", "b"])
+df.eval("a + b")
+```
+
+```text title="Out[36]"
+0   -0.161099
+1    0.805452
+2    0.747447
+3    1.189042
+4   -2.057490
+dtype: float64
+```
+
+[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)で有効な式は、[`DataFrame.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.eval.html)でもすべて有効です。さらに、評価したい列の前に[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の名前を付けなくてよいという利点があります。
+
+加えて、式の中で列に代入できます。これにより、*数式による評価*ができます。代入先は、新しい列名でも既存の列名でもよく、有効なPythonの識別子でなければなりません。
+
+```python title="In [37]"
+df = pd.DataFrame(dict(a=range(5), b=range(5, 10)))
+df = df.eval("c = a + b")
+df = df.eval("d = a + b + c")
+df = df.eval("a = 1")
+df
+```
+
+```text title="Out[37]"
+   a  b   c   d
+0  1  5   5  10
+1  1  6   7  14
+2  1  7   9  18
+3  1  8  11  22
+4  1  9  13  26
+```
+
+新しい列や変更した列を持つ[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のコピーが返り、元のフレームは変わりません。
+
+```python title="In [38]"
+df
+```
+
+```text title="Out[38]"
+   a  b   c   d
+0  1  5   5  10
+1  1  6   7  14
+2  1  7   9  18
+3  1  8  11  22
+4  1  9  13  26
+```
+
+```python title="In [39]"
+df.eval("e = a - c")
+```
+
+```text title="Out[39]"
+   a  b   c   d   e
+0  1  5   5  10  -4
+1  1  6   7  14  -6
+2  1  7   9  18  -8
+3  1  8  11  22 -10
+4  1  9  13  26 -12
+```
+
+```python title="In [40]"
+df
+```
+
+```text title="Out[40]"
+   a  b   c   d
+0  1  5   5  10
+1  1  6   7  14
+2  1  7   9  18
+3  1  8  11  22
+4  1  9  13  26
+```
+
+複数行の文字列を使うと、複数の列に代入できます。
+
+```python title="In [41]"
+df.eval(
+    """
+c = a + b
+d = a + b + c
+a = 1""",
+)
+```
+
+```text title="Out[41]"
+   a  b   c   d
+0  1  5   6  12
+1  1  6   7  14
+2  1  7   8  16
+3  1  8   9  18
+4  1  9  10  20
+```
+
+標準のPythonで同じことをするには、次のようにします。
+
+```python title="In [42]"
+df = pd.DataFrame(dict(a=range(5), b=range(5, 10)))
+df["c"] = df["a"] + df["b"]
+df["d"] = df["a"] + df["b"] + df["c"]
+df["a"] = 1
+df
+```
+
+```text title="Out[42]"
+   a  b   c   d
+0  1  5   5  10
+1  1  6   7  14
+2  1  7   9  18
+3  1  8  11  22
+4  1  9  13  26
+```
+
+### `eval()`の性能の比較 {/* #eval-performance-comparison */}
+
+[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)は、大きな配列を含む式に向いています。
+
+```python title="In [43]"
+nrows, ncols = 20000, 100
+df1, df2, df3, df4 = [pd.DataFrame(np.random.randn(nrows, ncols)) for _ in range(4)]
+```
+
+[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の算術演算：
+
+```python title="In [44]"
+%timeit df1 + df2 + df3 + df4
+```
+
+```text title="Out[44]"
+26.7 ms +- 5.25 ms per loop (mean +- std. dev. of 7 runs, 10 loops each)
+```
+
+```python title="In [45]"
+%timeit pd.eval("df1 + df2 + df3 + df4")
+```
+
+```text title="Out[45]"
+13.6 ms +- 703 us per loop (mean +- std. dev. of 7 runs, 20 loops each)
+```
+
+[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の比較：
+
+```python title="In [46]"
+%timeit (df1 > 0) & (df2 > 0) & (df3 > 0) & (df4 > 0)
+```
+
+```text title="Out[46]"
+14 ms +- 175 us per loop (mean +- std. dev. of 7 runs, 20 loops each)
+```
+
+```python title="In [47]"
+%timeit pd.eval("(df1 > 0) & (df2 > 0) & (df3 > 0) & (df4 > 0)")
+```
+
+```text title="Out[47]"
+10.6 ms +- 686 us per loop (mean +- std. dev. of 7 runs, 50 loops each)
+```
+
+軸がそろっていない[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の算術演算：
+
+```python title="In [48]"
+s = pd.Series(np.random.randn(50))
+%timeit df1 + df2 + df3 + df4 + s
+```
+
+```text title="Out[48]"
+23.9 ms +- 799 us per loop (mean +- std. dev. of 7 runs, 10 loops each)
+```
+
+```python title="In [49]"
+%timeit pd.eval("df1 + df2 + df3 + df4 + s")
+```
+
+```text title="Out[49]"
+13.1 ms +- 130 us per loop (mean +- std. dev. of 7 runs, 20 loops each)
+```
+
+:::note
+
+次のような操作は、Pythonで行ってください。
+
+```python
+1 and 2  # would parse to 1 & 2, but should evaluate to 2
+3 or 4  # would parse to 3 | 4, but should evaluate to 3
+~1  # this is okay, but slower when using eval
+```
+
+`bool`型でも`np.bool_`型でもないスカラーのオペランドで、ブール演算やビット演算を行おうとすると、例外が送出されます。
+
+:::
+
+計算に使うフレームの大きさと、[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)の実行時間の関係を示すグラフです。2本の線は、2つの異なるエンジンです。
+
+![フレームの行数と、2つのエンジンでのpandas.eval()の実行時間の関係を示すグラフ](./img/eval-perf.png)
+
+[`pandas.eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)で`numexpr`エンジンを使う性能上の利点が得られるのは、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)がおよそ100,000行を超える場合だけです。その場合でも、利点は式の複雑さによって変わります。式に含まれる操作が多いほど、高速化の可能性が大きくなります。単純な式（たとえば`df["a"] + df["b"]`）では、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の大きさに関係なく、標準のPythonやNumPyの操作のほうが高速です。[`eval()`](https://pandas.pydata.org/docs/reference/api/pandas.eval.html)の解析とコンパイルのオーバーヘッドが、`numexpr`による利点を上回るからです。
+
+このグラフは、`numpy.random.randn()`で生成した浮動小数点数の値を含む3列の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)と、式`a + b * (c ** 2 + b ** 2 - a) / (a * c) ** 3`を使って作りました。
+
+### `numexpr`による式の評価の制限 {/* #expression-evaluation-limitations-with-numexpr */}
+
+object dtypeになる式や、`NaT`があるために日時の操作を含む式は、Pythonの空間で評価しなければなりません。しかし、式の一部は`numexpr`で評価できます。例を示します。
+
+```python title="In [50]"
+df = pd.DataFrame(
+    {"strings": np.repeat(list("cba"), 3), "nums": np.repeat(range(3), 3)}
+)
+df
+```
+
+```text title="Out[50]"
+  strings  nums
+0       c     0
+1       c     0
+2       c     0
+3       b     1
+4       b     1
+5       b     1
+6       a     2
+7       a     2
+8       a     2
+```
+
+```python title="In [51]"
+df.query("strings == 'a' and nums == 1")
+```
+
+```text title="Out[51]"
+Empty DataFrame
+Columns: [strings, nums]
+Index: []
+```
+
+比較の数値の部分（`nums == 1`）は`numexpr`が、オブジェクトの部分（`strings == 'a'`）はPythonが評価します。

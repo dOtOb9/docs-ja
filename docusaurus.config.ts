@@ -1,4 +1,6 @@
 import {themes as prismThemes} from 'prism-react-renderer';
+import rehypeKatex from 'rehype-katex';
+import remarkMath from 'remark-math';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 
@@ -30,10 +32,12 @@ const config: Config = {
           routeBasePath: '/',
           numberPrefixParser: false, // 01_table_oriented などの番号をそのままURLに使う
           sidebarPath: './sidebars.ts',
+          remarkPlugins: [[remarkMath, {singleDollarTextMath: false}]], // $$…$$ だけを数式にする（シェルの $ を壊さない）
+          rehypePlugins: [rehypeKatex],
           editUrl: `${repo}/edit/main/`,
         },
         blog: false,
-        theme: {customCss: './src/css/custom.css'},
+        theme: {customCss: ['./src/css/custom.css', './node_modules/katex/dist/katex.min.css']},
       } satisfies Preset.Options,
     ],
   ],

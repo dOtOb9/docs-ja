@@ -1,0 +1,884 @@
+---
+title: "移行ガイド"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/migration.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/migration.html" />
+
+利用者にやさしい形で非推奨にすることが難しい、または不可能な大きな変更について、pandasは`future`設定の下でその変更を実装します。この節では、それぞれの変更を詳しく説明します。
+
+## コピーオンライト（CoW） {/* #copy-on-write */}
+
+:::note
+
+pandas 3.0では、コピーオンライトがデフォルトになりました。
+
+:::
+
+コピーオンライトは、バージョン1.5.0で初めて導入されました。バージョン2.0からは、CoWによって可能になる最適化のほとんどが実装され、使えるようになっています。pandas 2.1からは、可能なすべての最適化に対応しています。
+
+CoWでは、1つの文で複数のオブジェクトを更新できないため、動作が予測しやすくなります。たとえば、インデックス操作やメソッドに副作用がなくなります。さらに、コピーをできるだけ遅らせることで、平均的な性能とメモリの使用量が改善します。
+
+### 以前の動作 {/* #previous-behavior */}
+
+pandasのインデックスの動作は、理解しにくいものです。ビューを返す操作もあれば、コピーを返す操作もあります。操作の結果によっては、あるオブジェクトを変更すると、意図せず別のオブジェクトも変更されることがあります。
+
+```python title="In [1]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+subset = df["foo"]
+subset.iloc[0] = 100
+df
+```
+
+```text title="Out[1]"
+   foo  bar
+0  100    4
+1    2    5
+2    3    6
+```
+
+`subset`を変更する（たとえば値を更新する）と、`df`も更新されました。正確な動作を予測するのは困難でした。コピーオンライトは、意図せず複数のオブジェクトを変更してしまう問題を解決します。そのような変更を明示的に禁止するからです。`df`は変わりません。
+
+```python title="In [2]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+subset = df["foo"]
+subset.iloc[0] = 100
+df
+```
+
+```text title="Out[2]"
+   foo  bar
+0    1    4
+1    2    5
+2    3    6
+```
+
+以降の節では、これが何を意味し、既存のアプリケーションにどう影響するかを説明します。
+
+### コピーオンライトへの移行 {/* #migrating-to-copy-on-write */}
+
+pandas 3.0では、コピーオンライトがデフォルトで、唯一のモードです。つまり、利用者は、コードをCoWの規則に従うように移行する必要があります。
+
+:::note
+
+pandas 2.xでは、`pd.options.mode.copy_on_write = "warn"`で警告モードを使えました。コピーオンライトは常に有効になったので、このオプションはpandas 3.0で非推奨になり、効果はありません。
+
+:::
+
+利用者から見える変更は次のとおりです。
+
+**連鎖代入は決して動作しない**
+
+代わりに`loc`を使ってください。詳しくは、[連鎖代入の節](#chained-assignment)を参照してください。
+
+**pandasのオブジェクトの、基になる配列にアクセスすると、読み取り専用のビューが返る**
+
+```python title="In [3]"
+ser = pd.Series([1, 2, 3])
+ser.to_numpy()
+```
+
+```text title="Out[3]"
+array([1, 2, 3])
+```
+
+この例は、SeriesオブジェクトのビューであるNumPy配列を返します。このビューは変更でき、したがってpandasのオブジェクトも変更できてしまいます。これはCoWの規則に反します。この動作を防ぐために、返される配列は書き込み不可に設定されます。この配列のコピーを作ると、変更できます。pandasのオブジェクトがもう必要ないなら、配列を再び書き込み可能にすることもできます。
+
+詳しくは、[読み取り専用のNumPy配列](#read-only-numpy-arrays)の節を参照してください。
+
+**一度に更新されるpandasのオブジェクトは1つだけ**
+
+CoWがない場合、次のコードは`df`と`subset`の両方を更新していました。
+
+```python title="In [4]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+subset = df["foo"]
+subset.iloc[0] = 100
+df
+```
+
+```text title="Out[4]"
+   foo  bar
+0  100    4
+1    2    5
+2    3    6
+```
+
+CoWの規則はこれを明示的に禁止しているので、CoWではもうできません。1つの列を[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)として更新し、その変更が親の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)に伝わることに頼る場合も、これに含まれます。このような操作の方法は、[連鎖代入の節](#chained-assignment)を参照してください。
+
+[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)から選択した列を、インプレースのメソッドで更新することもできなくなりました。
+
+```python title="In [5]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+df["foo"].replace(1, 5, inplace=True)
+```
+
+```text title="Out[5]"
+ChainedAssignmentError: A value is being set on a copy of a DataFrame or Series through chained assignment using an inplace method.
+Such inplace method never works to update the original DataFrame or Series, because the intermediate object on which we are setting values always behaves as a copy (due to Copy-on-Write).
+
+For example, when doing 'df[col].method(value, inplace=True)', try using 'df.method({col: value}, inplace=True)' instead, to perform the operation inplace on the original object, or try to avoid an inplace operation using 'df[col] = df[col].method(value)'.
+
+See the documentation for a more detailed explanation: https://pandas.pydata.org/docs/dev/user_guide/migration.html#copy-on-write-cow0    5
+1    2
+2    3
+Name: foo, dtype: int64
+```
+
+```python title="In [6]"
+df
+```
+
+```text title="Out[6]"
+   foo  bar
+0    1    4
+1    2    5
+2    3    6
+```
+
+これは連鎖代入の別の形です。一般に、2つの方法で書き直せます。
+
+```python title="In [7]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+df.replace({"foo": {1: 5}}, inplace=True)
+```
+
+```text title="Out[7]"
+   foo  bar
+0    5    4
+1    2    5
+2    3    6
+```
+
+```python title="In [8]"
+df
+```
+
+```text title="Out[8]"
+   foo  bar
+0    5    4
+1    2    5
+2    3    6
+```
+
+もう1つの方法は、`inplace`を使わないことです。
+
+```python title="In [9]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+df["foo"] = df["foo"].replace(1, 5)
+df
+```
+
+```text title="Out[9]"
+   foo  bar
+0    5    4
+1    2    5
+2    3    6
+```
+
+**選択した列に設定した属性は残らない**
+
+列を選択すると、キャッシュされたものではなく、毎回新しい[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)オブジェクトが返るようになりました。そのため、選択した列に[`Series.attrs`](https://pandas.pydata.org/docs/reference/api/pandas.Series.attrs.html)を設定しても（たとえば`df["foo"].attrs[...] = ...`）、その列を次に選択したときには見えません。このようなメタデータは、代わりに親の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の[`attrs`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.attrs.html)に保存してください。
+
+**コンストラクターは、デフォルトでNumPy配列をコピーする**
+
+SeriesとDataFrameのコンストラクターは、特に指定しなければ、デフォルトでNumPy配列をコピーするようになりました。これは、NumPy配列がpandasの外でインプレースに変更されたときに、pandasのオブジェクトが変更されるのを避けるための変更です。`copy=False`を設定すると、このコピーを避けられます。
+
+### 説明 {/* #description */}
+
+CoWでは、別のDataFrameやSeriesから何らかの方法で作られたDataFrameやSeriesは、すべて常にコピーとして動作します。その結果、オブジェクトの値は、そのオブジェクト自体を変更することでしか変えられません。CoWでは、別のDataFrameやSeriesオブジェクトとデータを共有しているDataFrameやSeriesを、インプレースに更新できません。
+
+これにより、値を変更するときの副作用が避けられます。そのため、ほとんどのメソッドでは実際にデータをコピーせずに済み、必要なときにだけコピーが行われます。
+
+次の例は、インプレースに動作します。
+
+```python title="In [10]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+df.iloc[0, 0] = 100
+df
+```
+
+```text title="Out[10]"
+   foo  bar
+0  100    4
+1    2    5
+2    3    6
+```
+
+オブジェクト`df`は、ほかのどのオブジェクトともデータを共有していません。そのため、値を更新してもコピーは行われません。それに対して、次の操作では、CoWの下でデータのコピーが行われます。
+
+```python title="In [11]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+df2 = df.reset_index(drop=True)
+df2.iloc[0, 0] = 100
+df
+```
+
+```text title="Out[11]"
+   foo  bar
+0    1    4
+1    2    5
+2    3    6
+```
+
+```python title="In [12]"
+df2
+```
+
+```text title="Out[12]"
+   foo  bar
+0  100    4
+1    2    5
+2    3    6
+```
+
+`reset_index`は、CoWがない場合はデータをコピーしますが、CoWでは遅延コピーを返します。`df`と`df2`の2つのオブジェクトは同じデータを共有しているので、`df2`を変更するとコピーが行われます。`df2`が変更されても、オブジェクト`df`の値は最初のままです。
+
+`reset_index`の操作を行った後でオブジェクト`df`がもう必要ないなら、`reset_index`の出力を同じ変数に代入することで、インプレースのような操作を再現できます。
+
+```python title="In [13]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+df = df.reset_index(drop=True)
+df.iloc[0, 0] = 100
+df
+```
+
+```text title="Out[13]"
+   foo  bar
+0  100    4
+1    2    5
+2    3    6
+```
+
+`reset_index`の結果が代入し直されると、最初のオブジェクトはすぐにスコープから外れるので、`df`はほかのどのオブジェクトともデータを共有しません。オブジェクトを変更するときのコピーは不要です。これは一般に、[コピーオンライトの最適化](#copy-on-write-optimizations)に挙げたすべてのメソッドに当てはまります。
+
+以前は、ビューを操作すると、ビューと親のオブジェクトの両方が変更されていました。
+
+```python title="In [14]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+subset = df["foo"]
+subset.iloc[0] = 100
+df
+```
+
+```text title="Out[14]"
+   foo  bar
+0  100    4
+1    2    5
+2    3    6
+```
+
+CoWでは、`df`を変更するとコピーが行われ、`view`まで変更されることはありません。
+
+```python title="In [15]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+view = df[:]
+df.iloc[0, 0] = 100
+df
+```
+
+```text title="Out[15]"
+   foo  bar
+0  100    4
+1    2    5
+2    3    6
+```
+
+```python title="In [16]"
+view
+```
+
+```text title="Out[16]"
+   foo  bar
+0    1    4
+1    2    5
+2    3    6
+```
+
+### 連鎖代入 {/* #chained-assignment */}
+
+連鎖代入とは、連続する2つのインデックス操作によってオブジェクトを更新する手法のことです。たとえば、次のようなものです。
+
+```python title="In [17]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+df["foo"][df["bar"] > 5] = 100
+df
+```
+
+```text title="Out[17]"
+   foo  bar
+0    1    4
+1    2    5
+2  100    6
+```
+
+列`bar`が5より大きいところで、列`foo`が更新されました。しかし、ビュー`df["foo"]`と`df`を1つの手順で変更しなければならないので、これはCoWの原則に反していました。そのため、CoWが有効な場合、連鎖代入は一貫して決して動作せず、`ChainedAssignmentError`の警告が出ます。
+
+```python title="In [18]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+df["foo"][df["bar"] > 5] = 100
+```
+
+```text title="Out[18]"
+ChainedAssignmentError: A value is being set on a copy of a DataFrame or Series through chained assignment.
+Such chained assignment never works to update the original DataFrame or Series, because the intermediate object on which we are setting values always behaves as a copy (due to Copy-on-Write).
+
+Try using '.loc[row_indexer, col_indexer] = value' instead, to perform the assignment in a single step.
+
+See the documentation for a more detailed explanation: https://pandas.pydata.org/docs/dev/user_guide/migration.html#chained-assignment
+```
+
+コピーオンライトでは、`loc`を使って行えます。
+
+```python title="In [19]"
+df.loc[df["bar"] > 5, "foo"] = 100
+```
+
+列を名前（`loc`）で、行を位置（`iloc`）で指定する場合は、[`Index.get_loc()`](https://pandas.pydata.org/docs/reference/api/pandas.Index.get_loc.html)を使って列名を位置に変換するか、行の位置をインデックスに変換する必要があります。次の例は、両方の方法を示します。
+
+```python title="In [20]"
+df = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
+df.iloc[0, df.columns.get_loc("foo")] = 100
+df.loc[df.index[1], "bar"] = 200
+df
+```
+
+```text title="Out[20]"
+   foo  bar
+0  100    4
+1    2  200
+2    3    6
+```
+
+`iloc`を使う方法は、連鎖代入`df["foo"].iloc[0] = 100`をそのまま置き換えたものになります。一方、`loc`を使う方法は、まず位置をインデックスに変換し、次にそのインデックスを持つすべての位置を見つけます。こちらのほうが多くの処理を行い、DataFrameの行のインデックスに重複がない場合にだけ同じ結果になります。
+
+コードにこのような文が多くあると、性能が悪くなる可能性があることに注意してください。可能なら、列全体を一度に更新するほうがよいです。ブール値のマスクがある場合は、[`DataFrame.where()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.where.html)も適した方法です。
+
+### 読み取り専用のNumPy配列 {/* #read-only-numpy-arrays */}
+
+DataFrameの基になるNumPy配列にアクセスすると、その配列が元のDataFrameとデータを共有している場合は、読み取り専用の配列が返ります。
+
+元のDataFrameが複数の配列からなる場合、配列はコピーです。
+
+```python title="In [21]"
+df = pd.DataFrame({"a": [1, 2], "b": [1.5, 2.5]})
+df.to_numpy()
+```
+
+```text title="Out[21]"
+array([[1. , 1.5],
+       [2. , 2.5]])
+```
+
+DataFrameが1つのNumPy配列だけからなる場合、配列はDataFrameとデータを共有します。
+
+```python title="In [22]"
+df = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
+df.to_numpy()
+```
+
+```text title="Out[22]"
+array([[1, 3],
+       [2, 4]])
+```
+
+この配列は読み取り専用です。つまり、インプレースに変更できません。
+
+```python title="In [23]"
+arr = df.to_numpy()
+arr[0, 0] = 100
+```
+
+```text title="Out[23]"
+Traceback (most recent call last):
+  ...
+ValueError: assignment destination is read-only
+```
+
+Seriesは常に1つの配列からなるので、Seriesでも同じです。
+
+解決方法は2つ考えられます。
+
+- 配列とメモリを共有しているDataFrameの更新を避けたい場合は、手動でコピーを作る。
+- 配列を書き込み可能にする。こちらのほうが性能は良いものの、コピーオンライトの規則を回避することになるので、注意して使う必要がある。
+
+```python title="In [24]"
+arr = df.to_numpy()
+arr.flags.writeable = True
+arr[0, 0] = 100
+arr
+```
+
+```text title="Out[24]"
+array([[100,   3],
+       [  2,   4]])
+```
+
+### 避けるべきパターン {/* #patterns-to-avoid */}
+
+2つのオブジェクトが同じデータを共有しているときに、一方のオブジェクトをインプレースに変更しても、防御的なコピーは行われません。
+
+```python title="In [25]"
+df = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
+df2 = df.reset_index(drop=True)
+df2.iloc[0, 0] = 100
+```
+
+これは、データを共有する2つのオブジェクトを作るので、setitem操作でコピーが行われます。最初のオブジェクト`df`がもう必要ないなら、このコピーは不要です。同じ変数に代入し直すだけで、オブジェクトが保持している参照は無効になります。
+
+:::note[訳注]
+
+この節の最初の文は原文のとおりに訳していますが、例とその説明が示すとおり、実際には`df2`を変更するときにコピーが行われます。
+
+:::
+
+```python title="In [26]"
+df = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
+df = df.reset_index(drop=True)
+df.iloc[0, 0] = 100
+```
+
+この例では、コピーは不要です。複数の参照を作ると、不要な参照が残り続けるので、コピーオンライトでは性能が悪くなります。
+
+### コピーオンライトの最適化 {/* #copy-on-write-optimizations */}
+
+新しい遅延コピーの仕組みは、対象のオブジェクトが変更されるまでコピーを遅らせ、そのオブジェクトがほかのオブジェクトとデータを共有している場合にだけコピーを行います。この仕組みは、基になるデータのコピーを必要としないメソッドに追加されました。よく使われる例は、`axis=1`での[`DataFrame.drop()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.drop.html)と、[`DataFrame.rename()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.rename.html)です。
+
+コピーオンライトが有効な場合、これらのメソッドはビューを返すので、通常の実行と比べて性能が大きく向上します。
+
+## 新しい文字列データ型 {/* #the-new-string-data-type */}
+
+まもなくリリースされるpandas 3.0では、新しいデフォルトの文字列データ型が導入されます。これにより、pandas 3.0へのアップグレードの際に、おそらくいくらかの作業が必要になります。このページでは、起こりうる問題の概要と、その対処方法を説明します。
+
+この新しいdtypeは、pandas 2.3のリリースですでに使えます。次のようにして有効にできます。
+
+```python
+pd.options.future.infer_string = True
+```
+
+これにより、最終的な3.0のリリースの前に、コードをテストできます。
+
+:::note
+
+この移行ガイドは、現在、文字列データに`object` dtypeを使っている場合に必要な変更と移行の手順に焦点を当てています。pandas 3.0より前では、これがデフォルトです。明示的に選んで使う文字列dtypeのどれかをすでに使っている場合は、変更なしでそのまま使い続けられます。詳しくは、[NULL許容の`StringDtype`をすでに使っている場合](#for-existing-users-of-the-nullable-stringdtype)を参照してください。
+
+:::
+
+### 背景 {/* #background */}
+
+これまでpandasは、テキストデータを保存するデフォルトとして、常にNumPyの`object` dtypeを使ってきました。これには、主に2つの欠点があります。1つ目に、`object` dtypeは文字列専用ではありません。`object` dtypeの配列には、文字列だけでなく任意のPythonオブジェクトを保存できるので、文字列の列のdtypeが`object`と表示されると、利用者は混乱します。2つ目に、（性能の面でもメモリの使用量の面でも）効率が良いとは限りません。
+
+pandas 1.0から、明示的に選んで使う文字列データ型がありますが、これはまだデフォルトになっておらず、欠損値を表すために`pd.NA`のスカラーを使います。
+
+pandas 3.0は、文字列のデフォルトのdtypeを、新しい文字列データ型に変えます。これは、既存の任意選択の文字列データ型の一種ですが、ほかのデフォルトのデータ型と一貫するように、欠損値の印として`NaN`を使います。
+
+性能を向上させるために、新しい文字列データ型は、`pyarrow`パッケージがインストールされていれば、デフォルトでそれを使います（インストールされていなければ、代替として内部でobject dtypeを使います）。
+
+背景と詳細は、[PDEP-14：pandas 3.0の専用の文字列データ型](https://pandas.pydata.org/pdeps/0014-string-dtype.html)を参照してください。
+
+### 新しいデフォルトの文字列dtypeの簡単な紹介 {/* #brief-introduction-to-the-new-default-string-dtype */}
+
+デフォルトでは、pandasは文字列データについて、object dtypeの代わりにこの新しい文字列dtypeを推測します（コンストラクターやIO関数などで、pandasのオブジェクトを作るとき）。
+
+デフォルトのdtypeなので、IOのメソッドやコンストラクターで、dtypeが推測され、入力が文字列データだと推測された場合に、この文字列dtypeが使われます。
+
+```python title="In [27]"
+pd.Series(["a", "b", None])
+```
+
+```text title="Out[27]"
+0      a
+1      b
+2    NaN
+dtype: str
+```
+
+`"str"`という別名で、明示的に指定することもできます。
+
+```python title="In [28]"
+pd.Series(["a", "b", None], dtype="str")
+```
+
+```text title="Out[28]"
+0      a
+1      b
+2    NaN
+dtype: str
+```
+
+同じように、[`read_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)や[`read_parquet()`](https://pandas.pydata.org/docs/reference/api/pandas.read_parquet.html)などの関数も、文字列データを読み込むときに新しい文字列dtypeを使うようになります。
+
+現在のobject dtypeとは違って、新しい文字列dtypeは文字列だけを保存します。つまり、文字列でない値を保存しようとすると、エラーが送出されます（詳しくは下を参照してください）。
+
+新しい文字列dtypeの欠損値は、常に`NaN`（`np.nan`）で表されます。欠損値の動作は、ほかのデフォルトのdtypeと似ています。
+
+それ以外の点では、この新しい文字列dtypeは、利用者が慣れている既存の`object` dtypeと同じように動作するはずです。たとえば、`str`アクセサーを通した文字列専用のメソッドは、すべて同じように動作します。
+
+```python title="In [29]"
+ser = pd.Series(["a", "b", None], dtype="str")
+ser.str.upper()
+```
+
+```text title="Out[29]"
+0    A
+1    B
+2  NaN
+dtype: str
+```
+
+:::note
+
+新しいデフォルトの文字列dtypeは、[`pandas.StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)クラスのインスタンスです。このdtypeは`pd.StringDtype(na_value=np.nan)`で作れますが、一般的な用途では、短い別名`"str"`を使うことをおすすめします。
+
+:::
+
+### 動作の違いの概要と対処方法 {/* #overview-of-behavior-differences-and-how-to-address-them */}
+
+#### dtypeがNumPyの「object」dtypeではなくなる {/* #the-dtype-is-no-longer-a-numpy-object-dtype */}
+
+文字列データを推測したり読み込んだりすると、結果のDataFrameの列やSeriesのデータ型は、特に知らせもなく、NumPyの`"object"` dtypeではなく新しい`"str"` dtypeになります。これは、コードに影響することがあります。
+
+新しい文字列dtypeは、pandasのデータ型（「拡張dtype」）で、NumPyの`np.dtype`のインスタンスではなくなりました。そのため、文字列の列のdtypeをNumPyの関数に渡しても、動作しなくなります（たとえば、NumPyの関数の`dtype=`引数に渡したり、`np.issubdtype`を使ってdtypeを調べたりする場合）。
+
+##### dtypeの確認 {/* #checking-the-dtype */}
+
+dtypeを調べるとき、現在のコードは次のようにしているかもしれません。
+
+```python title="In [30]"
+ser = pd.Series(["a", "b", "c"])
+ser.dtype == "object"
+```
+
+これは、（dtypeが`"object"`かどうかを調べることで）文字列データの列かどうかを調べるものです。pandas 3以降では、`ser.dtype`が新しいデフォルトの文字列dtypeの`"str"`になり、上の確認は`False`を返すので、動作しなくなります。
+
+文字列データの列かどうかを調べるには、代わりに次のようにします。
+
+```python title="In [31]"
+ser.dtype == "str"
+```
+
+**互換性のあるコードの書き方**
+
+pandas 2.xと3.xの両方で動作する必要があるコードでは、[`pandas.api.types.is_string_dtype()`](https://pandas.pydata.org/docs/reference/api/pandas.api.types.is_string_dtype.html)関数を使えます。
+
+```python title="In [32]"
+pd.api.types.is_string_dtype(ser.dtype)
+```
+
+```text title="Out[32]"
+True
+```
+
+これは、object dtypeでも文字列dtypeでも`True`を返します。
+
+##### object dtypeを直接書いている場合 {/* #hardcoded-use-of-object-dtype */}
+
+次のように、コンストラクターでdtypeを直接書いているコードがある場合、
+
+```python title="In [33]"
+pd.Series(["a", "b", "c"], dtype="object")
+```
+
+これは引き続きobject dtypeを使います。新しい文字列dtypeの利点を得られるように、このコードを更新するとよいでしょう。
+
+**互換性のあるコードの書き方**
+
+まず、多くの場合、データ型の指定を取り除いて、pandasに推測させるだけで十分です。明示的に指定したい場合は、`"str"` dtypeを指定できます。
+
+```python title="In [34]"
+pd.Series(["a", "b", "c"], dtype="str")
+```
+
+pandas 3より前では、`dtype="str"`は実質的にobject dtypeの別名として扱われていたので、これは実際にはpandas 2.xとも互換性があります。
+
+:::warning[注意]
+
+コンストラクターで`dtype="str"`を使う方法はpandas 2.xと互換性がありますが、[`astype()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.astype.html)のdtypeとして指定すると、pandas 2.xでは欠損値も文字列にされるという問題が起こります。詳しくは、[欠損値を保つ`astype(str)`](#astype-str-preserving-missing-values)の節を参照してください。
+
+:::
+
+<Anchor id="string-migration-select-dtypes" />
+
+[`select_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.select_dtypes.html)で文字列の列を選択する場合、pandas 2.xと3.xの両方で動作する方法としては、`"str"`は使えません。pandas 3.xでは動作しますが、pandas 2.xではエラーが送出されます。代わりに、`object`（pandas 2.x用）と`"string"`（pandas 3.x用。デフォルトの`str` dtypeも選択され、pandas 2.xでもエラーになりません）の両方を選択できます。
+
+```python title="In [35]"
+# can use ``include=["str"]`` for pandas >= 3
+
+df.select_dtypes(include=["object", "string"])
+```
+
+#### 欠損値の番兵値が常にNaNになる {/* #the-missing-value-sentinel-is-now-always-nan */}
+
+object dtypeを使う場合は、`None`や`np.nan`など、複数の欠損値の番兵値を使えます。新しいデフォルトの文字列dtypeでは、欠損値の番兵値は常にNaN（`np.nan`）です。
+
+```python title="In [36]"
+# with object dtype, None is preserved as None and seen as missing
+
+ser = pd.Series(["a", "b", None], dtype="object")
+ser
+```
+
+```text title="Out[36]"
+0       a
+1       b
+2    None
+dtype: object
+```
+
+```python title="In [37]"
+print(ser[2])
+```
+
+```text title="Out[37]"
+None
+```
+
+```python title="In [38]"
+# with the new string dtype, any missing value like None is coerced to NaN
+
+ser = pd.Series(["a", "b", None], dtype="str")
+ser
+```
+
+```text title="Out[38]"
+0      a
+1      b
+2    NaN
+dtype: str
+```
+
+```python title="In [39]"
+print(ser[2])
+```
+
+```text title="Out[39]"
+nan
+```
+
+pandasのメソッドでの欠損値の動作に頼っている場合は、一般に問題ないはずです（たとえば、`ser.isna()`の結果は以前と同じです）。しかし、値がちょうど`None`であることに頼っていた場合は、コードに影響する可能性があります。
+
+**互換性のあるコードの書き方**
+
+欠損値かどうかを調べるときは、ちょうど`None`や`np.nan`かどうかを調べるのではなく、[`pandas.isna()`](https://pandas.pydata.org/docs/reference/api/pandas.isna.html)関数を使ってください。dtypeや実際の欠損値の番兵値に関係なく動作するので、欠損値を調べる最も確実な方法です。
+
+```python title="In [40]"
+pd.isna(ser[2])
+```
+
+```text title="Out[40]"
+True
+```
+
+注意点が1つあります。この関数は、スカラーにも、配列のようなものにも使え、後者の場合はブール値の配列を返します。真偽値が必要な場所で使うとき（たとえば`if pd.isna(..): ..`）は、必ずスカラーだけを渡してください。
+
+#### 文字列でないデータの「setitem」操作がエラーになる {/* #setitem-operations-will-now-raise-an-error-for-non-string-data */}
+
+新しい文字列dtypeでは、SeriesやDataFrameに文字列でない値を設定しようとすると、エラーが送出されます。
+
+```python title="In [41]"
+ser = pd.Series(["a", "b", None], dtype="str")
+ser[1] = 2.5
+```
+
+```text title="Out[41]"
+---------------------------------------------------------------------------
+TypeError                                 Traceback (most recent call last)
+...
+TypeError: Invalid value '2.5' for dtype 'str'. Value should be a string or missing value, got 'float' instead.
+```
+
+任意のPythonオブジェクトを保持できるというobject dtypeの柔軟さに頼っていて、しかも最初のデータが文字列と推測されていた場合、この変更がコードに影響する可能性があります。
+
+**互換性のあるコードの書き方**
+
+このような列には文字列の値だけを設定するように、コードを更新できます。または、先に列を明示的にobject dtypeにしておくこともできます。それには、コンストラクターでdtypeを明示的に指定するか、[`astype()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.astype.html)メソッドを使います。
+
+```python title="In [42]"
+ser = pd.Series(["a", "b", None], dtype="str")
+ser = ser.astype("object")
+ser[1] = 2.5
+```
+
+pandas 2.xを使う場合、この`astype("object")`の呼び出しは余分ですが、このコードはすべてのバージョンで動作します。
+
+#### 無効なUnicodeの入力 {/* #invalid-unicode-input */}
+
+Pythonの組み込みの`str`オブジェクトは、無効なUnicodeデータを表すことができます。また、`object` dtypeは任意のPythonオブジェクトを保持できるので、次のような無効なUnicodeデータを持つpandasのSeriesを作れます。
+
+```python title="In [43]"
+ser = pd.Series(["\u2600", "\ud83d"], dtype=object)
+ser
+```
+
+```text title="Out[43]"
+0    ☀
+1    \ud83d
+dtype: object
+```
+
+しかし、内部で`pyarrow`を使う文字列dtypeの場合は、有効なUnicodeデータだけを保存でき、それ以外の場合はエラーが送出されます。
+
+```python title="In [44]"
+ser = pd.Series(["\u2600", "\ud83d"])
+```
+
+```text title="Out[44]"
+---------------------------------------------------------------------------
+UnicodeEncodeError                        Traceback (most recent call last)
+...
+UnicodeEncodeError: 'utf-8' codec can't encode character '\ud83d' in position 0: surrogates not allowed
+```
+
+以前の動作を保ちたい場合は、`dtype=object`を明示的に指定して、object dtypeを使い続けられます。
+
+`decode()`を使って文字列に変換したいバイトデータがある場合のために、[`str.decode()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.str.decode.html)メソッドには`dtype`引数が追加され、デフォルトの文字列dtypeの代わりにobject dtypeを指定できるようになりました。
+
+#### `Series.values`が`ExtensionArray`を返すようになる {/* #series-values-now-returns-an-extensionarray */}
+
+object dtypeの場合、Seriesで[`.values`](https://pandas.pydata.org/docs/reference/api/pandas.Series.values.html)を使うと、基になるNumPy配列が返ります。
+
+```python title="In [45]"
+ser = pd.Series(["a", "b", np.nan], dtype="object")
+type(ser.values)
+```
+
+```text title="Out[45]"
+<class 'numpy.ndarray'>
+```
+
+しかし、新しい文字列dtypeの場合は、代わりに基になる[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)が返ります。
+
+```python title="In [46]"
+ser = pd.Series(["a", "b", pd.NA], dtype="str")
+ser.values
+```
+
+```text title="Out[46]"
+<ArrowStringArray>
+['a', 'b', nan]
+Length: 3, dtype: str
+```
+
+コードでNumPy配列が必要な場合は、[`Series.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)を使ってください。
+
+```python title="In [47]"
+ser = pd.Series(["a", "b", pd.NA], dtype="str")
+ser.to_numpy()
+```
+
+```text title="Out[47]"
+['a' 'b' nan]
+```
+
+一般に、[`Series.values`](https://pandas.pydata.org/docs/reference/api/pandas.Series.values.html)よりも、NumPy配列を得る場合は[`Series.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)を、ExtensionArrayを得る場合は[`Series.array`](https://pandas.pydata.org/docs/reference/api/pandas.Series.array.html)を、常に優先して使ってください。
+
+#### 注目すべきバグ修正 {/* #notable-bug-fixes */}
+
+##### 欠損値を保つ`astype(str)` {/* #astype-str-preserving-missing-values */}
+
+欠損値が文字列に変換されることは、[GitHubのissue 25353](https://github.com/pandas-dev/pandas/issues/25353)で議論されているように、以前からある「バグ」、または望ましくない機能です。しかし、これを直すと動作が大きく変わります。
+
+pandas 3より前では、`astype(str)`や`astype("str")`を使うと、欠損値を含むすべての要素が文字列に変換されていました。
+
+```python title="In [48]"
+# OLD behavior in pandas < 3
+
+ser = pd.Series([1.5, np.nan])
+ser
+```
+
+```text title="Out[48]"
+0    1.5
+1    NaN
+dtype: float64
+```
+
+```python title="In [49]"
+ser.astype("str")
+```
+
+```text title="Out[49]"
+0    1.5
+1    nan
+dtype: object
+```
+
+```python title="In [50]"
+ser.astype("str").to_numpy()
+```
+
+```text title="Out[50]"
+array(['1.5', 'nan'], dtype=object)
+```
+
+`NaN`（`np.nan`）が、文字列`"nan"`に変換されたことに注目してください。これは意図した動作ではなく、ほかのdtypeでの欠損値の扱い方とも一貫していませんでした。
+
+pandas 3ではこの動作が修正され、`astype("str")`は新しい文字列dtypeに変換し、欠損値を保つようになりました。
+
+```python title="In [51]"
+# NEW behavior in pandas 3
+
+pd.options.future.infer_string = True
+ser = pd.Series([1.5, np.nan])
+ser.astype("str")
+```
+
+```text title="Out[51]"
+0    1.5
+1    NaN
+dtype: str
+```
+
+```python title="In [52]"
+ser.astype("str").to_numpy()
+```
+
+```text title="Out[52]"
+array(['1.5', nan], dtype=object)
+```
+
+すべてのオブジェクトを文字列に変換する古い動作を保ちたい場合は、代わりに`ser.map(str)`を使えます。pandas 2.xと3.xの両方で動作する方法で、欠損値を保ちながらこのような変換を行いたい場合は、`ser.map(str, na_action="ignore")`を使えます（pandas 3.xだけなら、`ser.astype("str")`を使えます）。
+
+個々の要素を文字列に変換する必要はなく、pandas 2.xではobject、3.xでは文字列のdtypeに変換したい場合は、pandasのバージョンを条件にして分ける必要があります。たとえば、文字列のカテゴリを持つカテゴリカルのSeriesを、object dtypeまたは文字列dtypeの、カテゴリカルでない密な形に変換するには、次のようにします。
+
+```python title="In [53]"
+import pandas as pd
+ser = pd.Series(["a", np.nan], dtype="category")
+ser.astype(object if pd.__version__ < "3" else "str")
+```
+
+##### 文字列データでの`prod()`のエラー {/* #prod-raising-for-string-data */}
+
+pandas 3より前では、文字列データを持つSeriesで[`prod()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.prod.html)メソッドを呼び出すと、Seriesが空の場合や、（欠損値があってもよいものの）文字列が1つだけの場合を除いて、一般にエラーが送出されていました。
+
+```python title="In [54]"
+ser = pd.Series(["a", None], dtype=object)
+ser.prod()
+```
+
+```text title="Out[54]"
+'a'
+```
+
+Seriesに複数の文字列が含まれる場合は、`TypeError`が送出されます。柔軟な`object` dtypeを使う場合、この動作はpandas 3でも同じです。しかし、新しい文字列dtypeを使うと、文字列の数に関係なく、一般に一貫してエラーが送出されます。
+
+```python title="In [55]"
+ser = pd.Series(["a", None], dtype="str")
+ser.prod()
+```
+
+```text title="Out[55]"
+---------------------------------------------------------------------------
+TypeError                                 Traceback (most recent call last)
+...
+TypeError: Cannot perform reduction 'prod' with string dtype
+```
+
+### NULL許容の`StringDtype`をすでに使っている場合 {/* #for-existing-users-of-the-nullable-stringdtype */}
+
+pandas 3.0では新しい*デフォルト*の文字列データ型が導入されますが、pandasにはpandas 1.0から、明示的に選んで使うNULL許容の文字列データ型があり、`dtype="string"`で指定できます。このNULL許容の文字列dtypeは、欠損値の印として`pd.NA`を使います。さらに、pandas 1.5からは、[`ArrowDtype`](https://pandas.pydata.org/docs/reference/api/pandas.ArrowDtype.html)を通して（`dtypes_backend="pyarrow"`を使って）、専用の文字列dtypeを使うこともできました。
+
+`dtype="string"`を指定する、[`convert_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.convert_dtypes.html)を使う、IO関数で`dtype_backend`引数を指定するなどの方法で、NULL許容の文字列dtypeのどれかをすでに使っている場合は、変更なしでそのまま使い続けられます。
+
+上の移行ガイドは、現在（3.0より前）、文字列データにobject dtypeを使っているコードに当てはまります。

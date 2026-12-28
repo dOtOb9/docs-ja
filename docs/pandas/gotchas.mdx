@@ -1,0 +1,653 @@
+---
+title: "よくある質問（FAQ）"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/gotchas.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/gotchas.html" />
+
+## DataFrameのメモリの使用量 {/* #dataframe-memory-usage */}
+
+[`info()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.info.html)を呼び出すと、（インデックスを含む）[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のメモリの使用量が表示されます。設定オプション`display.memory_usage`（[オプションの一覧](./options.mdx#available-options)を参照）は、[`info()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.info.html)メソッドを呼び出したときに、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のメモリの使用量を表示するかどうかを指定します。
+
+たとえば、[`info()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.info.html)を呼び出すと、次の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のメモリの使用量が表示されます。
+
+```python title="In [1]"
+dtypes = [
+    "int64",
+    "float64",
+    "datetime64[ns]",
+    "timedelta64[ns]",
+    "complex128",
+    "object",
+    "bool",
+]
+n = 5000
+data = {t: np.random.randint(100, size=n).astype(t) for t in dtypes}
+df = pd.DataFrame(data)
+df["categorical"] = df["object"].astype("category")
+df.info()
+```
+
+```text title="Out[1]"
+<class 'pandas.DataFrame'>
+RangeIndex: 5000 entries, 0 to 4999
+Data columns (total 8 columns):
+ #   Column           Non-Null Count  Dtype
+---  ------           --------------  -----
+ 0   int64            5000 non-null   int64
+ 1   float64          5000 non-null   float64
+ 2   datetime64[ns]   5000 non-null   datetime64[ns]
+ 3   timedelta64[ns]  5000 non-null   timedelta64[ns]
+ 4   complex128       5000 non-null   complex128
+ 5   object           5000 non-null   object
+ 6   bool             5000 non-null   bool
+ 7   categorical      5000 non-null   category
+dtypes: bool(1), category(1), complex128(1), datetime64[ns](1), float64(1), int64(1), object(1), timedelta64[ns](1)
+memory usage: 284.1+ KB
+```
+
+`+`記号は、実際のメモリの使用量がもっと多い可能性があることを示します。pandasは、`dtype=object`の列の値が使うメモリを数えないからです。
+
+`memory_usage='deep'`を渡すと、含まれるオブジェクトの使用量をすべて計算に入れた、より正確なメモリの使用量が報告されます。このように詳しく調べるのはコストが高くなることがあるため、省略可能になっています。
+
+```python title="In [2]"
+df.info(memory_usage="deep")
+```
+
+```text title="Out[2]"
+<class 'pandas.DataFrame'>
+RangeIndex: 5000 entries, 0 to 4999
+Data columns (total 8 columns):
+ #   Column           Non-Null Count  Dtype
+---  ------           --------------  -----
+ 0   int64            5000 non-null   int64
+ 1   float64          5000 non-null   float64
+ 2   datetime64[ns]   5000 non-null   datetime64[ns]
+ 3   timedelta64[ns]  5000 non-null   timedelta64[ns]
+ 4   complex128       5000 non-null   complex128
+ 5   object           5000 non-null   object
+ 6   bool             5000 non-null   bool
+ 7   categorical      5000 non-null   category
+dtypes: bool(1), category(1), complex128(1), datetime64[ns](1), float64(1), int64(1), object(1), timedelta64[ns](1)
+memory usage: 420.8 KB
+```
+
+デフォルトでは、表示オプションは`True`に設定されています。[`info()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.info.html)を呼び出すときに`memory_usage`引数を渡すと、明示的に変えられます。
+
+各列のメモリの使用量は、[`memory_usage()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.memory_usage.html)メソッドを呼び出して調べられます。列名をインデックスとし、各列のメモリの使用量をバイト単位で示す[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)が返ります。上の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)では、[`memory_usage()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.memory_usage.html)メソッドを使って、各列のメモリの使用量とメモリの合計の使用量を調べられます。
+
+```python title="In [3]"
+df.memory_usage()
+```
+
+```text title="Out[3]"
+Index                132
+int64              40000
+float64            40000
+datetime64[ns]     40000
+timedelta64[ns]    40000
+complex128         80000
+object             40000
+bool                5000
+categorical         5800
+dtype: int64
+```
+
+```python title="In [4]"
+# total memory usage of dataframe
+df.memory_usage().sum()
+```
+
+```text title="Out[4]"
+np.int64(290932)
+```
+
+デフォルトでは、返される[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)に、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のインデックスのメモリの使用量が示されます。`index=False`引数を渡すと、インデックスのメモリの使用量を表示しないようにできます。
+
+```python title="In [5]"
+df.memory_usage(index=False)
+```
+
+```text title="Out[5]"
+int64              40000
+float64            40000
+datetime64[ns]     40000
+timedelta64[ns]    40000
+complex128         80000
+object             40000
+bool                5000
+categorical         5800
+dtype: int64
+```
+
+[`info()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.info.html)メソッドが表示するメモリの使用量は、[`memory_usage()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.memory_usage.html)メソッドを使って求めた[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のメモリの使用量を、人が読みやすい単位（2進数の表現。つまり1KB = 1024バイト）に書式化したものです。
+
+[カテゴリカルのメモリの使用量](./categorical.mdx#memory-usage)も参照してください。
+
+## pandasでのif文と真偽値の判定 {/* #using-if-truth-statements-with-pandas */}
+
+pandasは、何かを`bool`に変換しようとするとエラーを送出するという、NumPyの慣例に従います。これは、`if`文や、ブール演算`and`、`or`、`not`を使うときに起こります。次のコードの結果がどうなるべきかは、はっきりしません。
+
+```python
+>>> if pd.Series([False, True, False]):
+...     pass
+```
+
+長さが0でないので`True`になるべきでしょうか。それとも、`False`の値があるので`False`になるべきでしょうか。はっきりしないので、pandasは代わりに`ValueError`を送出します。
+
+```python title="In [6]"
+if pd.Series([False, True, False]):
+    print("I was true")
+```
+
+```text title="Out[6]"
+Traceback (most recent call last):
+  ...
+ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+```
+
+[`any()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.any.html)、[`all()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.all.html)、[`empty`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.empty.html)を使うなどして、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)で何をしたいかを明示的に選ぶ必要があります。または、pandasのオブジェクトが`None`かどうかを調べたいこともあるでしょう。
+
+```python title="In [7]"
+if pd.Series([False, True, False]) is not None:
+    print("I was not None")
+```
+
+```text title="Out[7]"
+I was not None
+```
+
+値の中に`True`があるかどうかを調べるには、次のようにします。
+
+```python title="In [8]"
+if pd.Series([False, True, False]).any():
+    print("I am any")
+```
+
+```text title="Out[8]"
+I am any
+```
+
+### ビットごとのブール演算 {/* #bitwise-boolean */}
+
+`==`や`!=`のようなブール演算子は、スカラーと比較すると要素ごとの比較を行い、ブール値の[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)を返します。
+
+```python title="In [9]"
+s = pd.Series(range(5))
+s == 4
+```
+
+```text title="Out[9]"
+0    False
+1    False
+2    False
+3    False
+4     True
+dtype: bool
+```
+
+ほかの例は、[ブール値の比較](./basics.mdx#flexible-comparisons)を参照してください。
+
+### `in`演算子の使用 {/* #using-the-in-operator */}
+
+[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)にPythonの`in`演算子を使うと、値に含まれるかどうかではなく、**インデックス**に含まれるかどうかが調べられます。
+
+```python title="In [10]"
+s = pd.Series(range(5), index=list("abcde"))
+2 in s
+```
+
+```text title="Out[10]"
+False
+```
+
+```python title="In [11]"
+'b' in s
+```
+
+```text title="Out[11]"
+True
+```
+
+この動作が意外に思えるなら、Pythonの辞書に`in`を使うと、値ではなくキーが調べられることを思い出してください。[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)は辞書のようなものです。値に含まれるかどうかを調べるには、[`isin()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.isin.html)メソッドを使います。
+
+```python title="In [12]"
+s.isin([2])
+```
+
+```text title="Out[12]"
+a    False
+b    False
+c     True
+d    False
+e    False
+dtype: bool
+```
+
+```python title="In [13]"
+s.isin([2]).any()
+```
+
+```text title="Out[13]"
+np.True_
+```
+
+[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)でも同じように、`in`は列の軸に適用され、列名のリストに含まれるかどうかを調べます。
+
+## ユーザー定義関数（UDF）のメソッドでの変更 {/* #mutating-with-user-defined-function-udf-methods */}
+
+この節は、UDFを取るpandasのメソッドに当てはまります。特に、[`DataFrame.apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)、[`DataFrame.aggregate()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.aggregate.html)、[`DataFrame.transform()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.transform.html)、[`DataFrame.filter()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.filter.html)メソッドです。
+
+反復している間に入れ物を変更してはいけないというのは、プログラミングの一般的な規則です。変更するとイテレーターが無効になり、予期しない動作になります。次の例を考えてみましょう。
+
+```python title="In [14]"
+values = [0, 1, 2, 3, 4, 5]
+n_removed = 0
+for k, value in enumerate(values):
+    idx = k - n_removed
+    if value % 2 == 1:
+        del values[idx]
+        n_removed += 1
+    else:
+        values[idx] = value + 1
+values
+```
+
+```text title="Out[14]"
+[1, 4, 5]
+```
+
+おそらく、結果は`[1, 3, 5]`になると予想したでしょう。UDFを取るpandasのメソッドを使うとき、pandasは内部で[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)などのpandasのオブジェクトを反復していることがよくあります。そのため、UDFが[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)を変更すると、予期しない動作になる可能性があります。
+
+[`DataFrame.apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)を使った似た例を示します。
+
+```python title="In [15]"
+def f(s):
+    s.pop("a")
+    return s
+df = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
+df.apply(f, axis="columns")
+```
+
+```text title="Out[15]"
+Traceback (most recent call last):
+  ...
+KeyError: 'a'
+```
+
+この問題を解決するには、反復している入れ物が変更されないように、コピーを作ります。
+
+```python title="In [16]"
+values = [0, 1, 2, 3, 4, 5]
+n_removed = 0
+for k, value in enumerate(values.copy()):
+    idx = k - n_removed
+    if value % 2 == 1:
+        del values[idx]
+        n_removed += 1
+    else:
+        values[idx] = value + 1
+values
+```
+
+```text title="Out[16]"
+[1, 3, 5]
+```
+
+```python title="In [17]"
+def f(s):
+    s = s.copy()
+    s.pop("a")
+    return s
+df = pd.DataFrame({"a": [1, 2, 3], 'b': [4, 5, 6]})
+df.apply(f, axis="columns")
+```
+
+```text title="Out[17]"
+   b
+0  4
+1  5
+2  6
+```
+
+## NumPyの型での欠損値の表現 {/* #missing-value-representation-for-numpy-types */}
+
+### NumPyの型での`NA`の表現としての`np.nan` {/* #np-nan-as-the-na-representation-for-numpy-types */}
+
+NumPyにもPythonにも、`NA`（欠損値）に対する根本からの対応がないため、`NA`を表す方法としては次のものが考えられました。
+
+- *マスク付き配列*による方法。データの配列と、値があるか欠けているかを示すブール値の配列を使う
+- どのdtypeでも`NA`を表すために、特別な番兵値、ビットパターン、番兵値の集まりを使う
+
+NumPyの型の`NA`の値としては、特別な値`np.nan`（非数）が選ばれました。[`DataFrame.isna()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.isna.html)や[`DataFrame.notna()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.notna.html)のようなAPIの関数を使うと、どのdtypeでもNAの値を検出できます。しかし、この選択には、[整数のNAへの対応](#support-for-integer-na)で示すように、欠損のある整数データが浮動小数点数型に変換されるという欠点があります。
+
+### NumPyの型での`NA`による型の昇格 {/* #na-type-promotions-for-numpy-types */}
+
+[`reindex()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.reindex.html)などの方法で、既存の[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)にNAを入れると、ブール型と整数型は、NAを保存するために別のdtypeに昇格します。昇格を次の表にまとめます。
+
+| 型の分類 | NAを保存するための昇格後のdtype |
+| --- | --- |
+| `floating` | 変更なし |
+| `object` | 変更なし |
+| `integer` | `float64`に変換 |
+| `boolean` | `object`に変換 |
+
+### 整数の`NA`への対応 {/* #support-for-integer-na */}
+
+NumPyに高性能な`NA`への対応が根本から組み込まれていないため、最も大きな影響を受けるのは、整数の配列でNAを表せないことです。例を示します。
+
+```python title="In [18]"
+s = pd.Series([1, 2, 3, 4, 5], index=list("abcde"))
+s
+```
+
+```text title="Out[18]"
+a    1
+b    2
+c    3
+d    4
+e    5
+dtype: int64
+```
+
+```python title="In [19]"
+s.dtype
+```
+
+```text title="Out[19]"
+dtype('int64')
+```
+
+```python title="In [20]"
+s2 = s.reindex(["a", "b", "c", "f", "u"])
+s2
+```
+
+```text title="Out[20]"
+a    1.0
+b    2.0
+c    3.0
+f    NaN
+u    NaN
+dtype: float64
+```
+
+```python title="In [21]"
+s2.dtype
+```
+
+```text title="Out[21]"
+dtype('float64')
+```
+
+このトレードオフは、主にメモリと性能のためであり、結果の[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)が「数値」のままであるようにするためでもあります。
+
+欠損値があるかもしれない整数を表す必要がある場合は、pandasやpyarrowが提供する、NULL許容整数の拡張dtypeのどれかを使ってください。
+
+- [`Int8Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int8Dtype.html)
+- [`Int16Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int16Dtype.html)
+- [`Int32Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int32Dtype.html)
+- [`Int64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int64Dtype.html)
+- [`ArrowDtype`](https://pandas.pydata.org/docs/reference/api/pandas.ArrowDtype.html)
+
+```python title="In [22]"
+s_int = pd.Series([1, 2, 3, 4, 5], index=list("abcde"), dtype=pd.Int64Dtype())
+s_int
+```
+
+```text title="Out[22]"
+a    1
+b    2
+c    3
+d    4
+e    5
+dtype: Int64
+```
+
+```python title="In [23]"
+s_int.dtype
+```
+
+```text title="Out[23]"
+Int64Dtype()
+```
+
+```python title="In [24]"
+s2_int = s_int.reindex(["a", "b", "c", "f", "u"])
+s2_int
+```
+
+```text title="Out[24]"
+a       1
+b       2
+c       3
+f    <NA>
+u    <NA>
+dtype: Int64
+```
+
+```python title="In [25]"
+s2_int.dtype
+```
+
+```text title="Out[25]"
+Int64Dtype()
+```
+
+```python title="In [26]"
+s_int_pa = pd.Series([1, 2, None], dtype="int64[pyarrow]")
+s_int_pa
+```
+
+```text title="Out[26]"
+0       1
+1       2
+2    <NA>
+dtype: int64[pyarrow]
+```
+
+詳しくは、[NULL許容整数データ型](./integer_na.mdx)と[PyArrowの機能](./pyarrow.mdx)を参照してください。
+
+### NumPyをRのようにしない理由 {/* #why-not-make-numpy-like-r */}
+
+NumPyも、統計に特化したプログラミング言語[R](https://www.r-project.org/)にある`NA`への対応をまねればよい、という提案が多く寄せられてきました。そうしない理由の1つは、[NumPyの型の階層](https://numpy.org/doc/stable/user/basics.types.html)にあります。
+
+一方、R言語にある組み込みのデータ型は、`integer`、`numeric`（浮動小数点数）、`character`、`boolean`というわずかなものだけです。`NA`型は、欠損値として使う特別なビットパターンを型ごとに確保することで実装されています。NumPyの型の階層全体でこれを行うことも可能でしょうが、（特に8ビットと16ビットのデータ型では）より大きなトレードオフになり、実装も大がかりになります。
+
+ただし、[`Int64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int64Dtype.html)のようなマスク付きのNumPyの型や、PyArrowの型（[`ArrowDtype`](https://pandas.pydata.org/docs/reference/api/pandas.ArrowDtype.html)）を使うと、Rの`NA`の動作を利用できます。
+
+## 整数のオーバーフロー {/* #integer-overflow */}
+
+pandasは、Pythonの任意精度の整数ではなく、NumPyの固定幅の整数型（デフォルトは`int64`）を使います。そのため、整数の算術演算では、エラーが送出されず、気づかないうちにオーバーフローすることがあります。
+
+```python title="In [27]"
+series = pd.Series([406, 372, 496, 41, 63, 118, 311, 271, 431, 95, 57, 52])
+series.dtype
+```
+
+```text title="Out[27]"
+dtype('int64')
+```
+
+これらの整数の積は`int64`の範囲を超えるので、結果は気づかないうちに循環します。
+
+```python title="In [28]"
+series.prod()
+```
+
+```text title="Out[28]"
+np.int64(3321523566636606464)
+```
+
+これを、任意精度の整数を使い、正しい結果になる純粋なPythonと比べてみてください。
+
+```python title="In [29]"
+python_product = 1
+for val in [406, 372, 496, 41, 63, 118, 311, 271, 431, 95, 57, 52]:
+    python_product *= val
+python_product
+```
+
+```text title="Out[29]"
+233542442569297099243299840
+```
+
+この動作はNumPyから来ていて、[`prod()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.prod.html)だけでなく、すべての整数の算術演算（加算、減算、乗算など）に影響します。詳しくは、[オーバーフローエラーについてのNumPyのドキュメント](https://numpy.org/doc/stable/user/basics.types.html#overflow-errors)を参照してください。
+
+計算が`int64`の範囲を超えるかもしれない場合は、先に`float64`に変換するか（非常に大きな値では精度が落ちます）、`object` dtypeでPythonの組み込みの整数を使えます。
+
+```python title="In [30]"
+series.astype("float64").prod()
+```
+
+```text title="Out[30]"
+np.float64(2.3354244256929707e+26)
+```
+
+```python title="In [31]"
+series.astype("object").prod()
+```
+
+```text title="Out[31]"
+233542442569297099243299840
+```
+
+## NumPyとの互換性のためのキーワード引数 {/* #numpy-compatibility-kwargs */}
+
+pandasの多くのメソッドは、NumPyのAPIとの互換性を保つために、（多くの場合`**kwargs`として渡される）追加のキーワード引数を受け付けます。pandasのオブジェクトをNumPyの関数に渡すと（たとえば`np.sum(df)`）、NumPyは、`out`や`keepdims`のような独自の引数をpandasのメソッドに渡すことがよくあります。エラーを防ぐために、pandasは、これらのキーワードがデフォルト値で渡された場合に受け付けます。
+
+これまでのpandasは、これらの追加の引数の多くを無視していましたが、現在は厳密に検証します（つまり、デフォルト値で渡されていることを確認します）。NumPyとの互換性に必要ない場合は、非推奨にしています。pandasが実装していない引数を渡すと、エラーが送出されるか、非推奨の警告が出ます。pandasのメソッドのシグネチャに明記されている引数だけを使ってください。
+
+## NumPyとの違い {/* #differences-with-numpy */}
+
+[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)オブジェクトの[`var()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.var.html)は、`N-1`で正規化して[母分散の不偏推定量](https://en.wikipedia.org/wiki/Bias_of_an_estimator)を求めます。一方、NumPyの[`numpy.var()`](https://numpy.org/doc/stable/reference/generated/numpy.var.html)は、Nで正規化して標本の分散を求めます。[`cov()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.cov.html)は、pandasでもNumPyでも`N-1`で正規化することに注意してください。
+
+## スレッドセーフ性 {/* #thread-safety */}
+
+pandasは、100%スレッドセーフではありません。既知の問題は、[`copy()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.copy.html)メソッドに関係しています。スレッド間で共有する[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)オブジェクトを何度もコピーする場合は、データのコピーを行うスレッドの中でロックを保持することをおすすめします。
+
+詳しくは[こちらのリンク](https://stackoverflow.com/questions/13592618/python-pandas-dataframe-thread-safe)を参照してください。
+
+## バイト順の問題 {/* #byte-ordering-issues */}
+
+ときには、Pythonを実行しているマシンとはバイト順の異なるマシンで作られたデータを扱うことがあります。この問題のよくある症状は、次のようなエラーです。
+
+```text
+Traceback
+    ...
+ValueError: Big-endian buffer not supported on little-endian compiler
+```
+
+この問題に対処するには、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のコンストラクターに渡す*前に*、次のような方法で、元のNumPy配列をシステムのネイティブなバイト順に変換します。
+
+```python title="In [32]"
+x = np.array(list(range(10)), ">i4")  # big endian
+newx = x.byteswap().view(x.dtype.newbyteorder())  # force native byteorder
+s = pd.Series(newx)
+```
+
+詳しくは、[バイト順についてのNumPyのドキュメント](https://numpy.org/doc/stable/user/byteswapping.html)を参照してください。
+
+## `DataFrame`や`Series`の中へのリストの保存 {/* #storing-lists-inside-a-dataframe-or-series */}
+
+`DataFrame`や`Series`のセルに、Pythonのリスト（などのコレクション）を保存することはできますが、避けるのが最善です。リストを含む列のdtypeは`object`になります。各セルが別々のPythonオブジェクトへの参照を保持するので、ネイティブなdtypeの列よりずっと多くのメモリを使い、その列に対する操作では、pandasのベクトル化された処理を使えません。リストはハッシュ可能でないので、このような列は、グループ化やマージのキーとしても使えません。また、[`drop_duplicates()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.drop_duplicates.html)のように、値をハッシュする必要があるメソッドは`TypeError`を送出します。
+
+```python title="In [33]"
+df = pd.DataFrame(
+    {
+        "name": ["A.J. Price"] * 3,
+        "opponent": ["76ers", "blazers", "bobcats"],
+    }
+)
+df["nearest_neighbors"] = [["Zach LaVine", "Jeremy Lin", "Nate Robinson"]] * 3
+df
+```
+
+```text title="Out[33]"
+         name opponent                         nearest_neighbors
+0  A.J. Price    76ers  [Zach LaVine, Jeremy Lin, Nate Robinson]
+1  A.J. Price  blazers  [Zach LaVine, Jeremy Lin, Nate Robinson]
+2  A.J. Price  bobcats  [Zach LaVine, Jeremy Lin, Nate Robinson]
+```
+
+```python title="In [34]"
+df.dtypes
+```
+
+```text title="Out[34]"
+name                    str
+opponent                str
+nearest_neighbors    object
+dtype: object
+```
+
+代わりに、リストの要素ごとに1行にする「縦長」の形式を使ってください。リストを値とする既存のセルは、[`explode()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.explode.html)で変換できます。
+
+```python title="In [35]"
+exploded = df.explode("nearest_neighbors")
+exploded
+```
+
+```text title="Out[35]"
+         name opponent nearest_neighbors
+0  A.J. Price    76ers       Zach LaVine
+0  A.J. Price    76ers        Jeremy Lin
+0  A.J. Price    76ers     Nate Robinson
+1  A.J. Price  blazers       Zach LaVine
+1  A.J. Price  blazers        Jeremy Lin
+1  A.J. Price  blazers     Nate Robinson
+2  A.J. Price  bobcats       Zach LaVine
+2  A.J. Price  bobcats        Jeremy Lin
+2  A.J. Price  bobcats     Nate Robinson
+```
+
+```python title="In [36]"
+exploded.dtypes
+```
+
+```text title="Out[36]"
+name                 str
+opponent             str
+nearest_neighbors    str
+dtype: object
+```
+
+これで、各要素がネイティブな型の列の1行になり、通常のベクトル化された操作、グループ化、結合をすべて使えるようになります。計算の最後に入れ子の表現が必要な場合は、`agg(list)`でリストを作り直せます。
+
+```python title="In [37]"
+exploded.groupby(["name", "opponent"], sort=False)["nearest_neighbors"].agg(list)
+```
+
+```text title="Out[37]"
+name        opponent
+A.J. Price  76ers       [Zach LaVine, Jeremy Lin, Nate Robinson]
+            blazers     [Zach LaVine, Jeremy Lin, Nate Robinson]
+            bobcats     [Zach LaVine, Jeremy Lin, Nate Robinson]
+Name: nearest_neighbors, dtype: object
+```
+
+区切り文字でつないだ文字列の列では、途中でリストを作らずに、`.str`メソッドで直接、列や指示変数に分割してください。
+
+```python title="In [38]"
+ser = pd.Series(["a|b", "b", "a|c"])
+ser.str.split("|", expand=True)
+```
+
+```text title="Out[38]"
+   0    1
+0  a    b
+1  b  NaN
+2  a    c
+```
+
+```python title="In [39]"
+ser.str.get_dummies(sep="|")
+```
+
+```text title="Out[39]"
+   a  b  c
+0  1  1  0
+1  0  1  0
+2  1  0  1
+```

@@ -1,0 +1,363 @@
+---
+title: "PyArrowの機能"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/pyarrow.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/pyarrow.html" />
+
+pandasは、[PyArrow](https://arrow.apache.org/docs/python/index.html)を利用して機能を拡張し、さまざまなAPIの性能を向上させられます。利点は次のとおりです。
+
+- NumPyより豊富な[データ型](https://arrow.apache.org/docs/python/api/datatypes.html)を使える
+- すべてのデータ型で欠損データ（NA）に対応する
+- 高速なIOの読み込みと統合できる
+- Apache Arrowの仕様に基づくほかのデータフレームライブラリ（polars、cuDFなど）と相互運用しやすくなる
+
+この機能を使うには、[対応する最低限のバージョンのPyArrow](https://pandas.pydata.org/docs/getting_started/install.html#install-optional-dependencies)がインストールされていることを確認してください。
+
+## データ構造との統合 {/* #data-structure-integration */}
+
+[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)、[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列は、NumPy配列に似た[`pyarrow.ChunkedArray`](https://arrow.apache.org/docs/python/generated/pyarrow.ChunkedArray.html)に直接基づかせることができます。pandasの主なデータ構造からこれらを作るには、`"int64[pyarrow]"`のように、型の後に`[pyarrow]`を付けた文字列を`dtype`引数に渡します。
+
+```python title="In [1]"
+ser = pd.Series([-1.5, 0.2, None], dtype="float32[pyarrow]")
+ser
+```
+
+```text title="Out[1]"
+0    -1.5
+1     0.2
+2    <NA>
+dtype: float[pyarrow]
+```
+
+```python title="In [2]"
+idx = pd.Index([True, None], dtype="bool[pyarrow]")
+idx
+```
+
+```text title="Out[2]"
+Index([True, <NA>], dtype='bool[pyarrow]')
+```
+
+```python title="In [3]"
+df = pd.DataFrame([[1, 2], [3, 4]], dtype="uint64[pyarrow]")
+df
+```
+
+```text title="Out[3]"
+   0  1
+0  1  2
+1  3  4
+```
+
+:::note
+
+文字列の別名`"string[pyarrow]"`は`pd.StringDtype("pyarrow")`に対応し、`dtype=pd.ArrowDtype(pa.string())`を指定するのとは同じではありません。一般に、データに対する操作は同じように動作しますが、`pd.StringDtype("pyarrow")`はNumPyに基づくNULL許容の型を返すことがあり、`pd.ArrowDtype(pa.string())`は[`ArrowDtype`](https://pandas.pydata.org/docs/reference/api/pandas.ArrowDtype.html)を返します。
+
+```python title="In [4]"
+import pyarrow as pa
+data = list("abc")
+ser_sd = pd.Series(data, dtype="string[pyarrow]")
+ser_ad = pd.Series(data, dtype=pd.ArrowDtype(pa.string()))
+ser_ad.dtype == ser_sd.dtype
+```
+
+```text title="Out[4]"
+False
+```
+
+```python title="In [5]"
+ser_sd.str.contains("a")
+```
+
+```text title="Out[5]"
+0     True
+1    False
+2    False
+dtype: boolean
+```
+
+```python title="In [6]"
+ser_ad.str.contains("a")
+```
+
+```text title="Out[6]"
+0     True
+1    False
+2    False
+dtype: bool[pyarrow]
+```
+
+:::
+
+引数を取るPyArrowの型では、その引数を持つPyArrowの型を[`ArrowDtype`](https://pandas.pydata.org/docs/reference/api/pandas.ArrowDtype.html)に渡して、`dtype`引数で使えます。
+
+```python title="In [7]"
+import pyarrow as pa
+list_str_type = pa.list_(pa.string())
+ser = pd.Series([["hello"], ["there"]], dtype=pd.ArrowDtype(list_str_type))
+ser
+```
+
+```text title="Out[7]"
+0    ['hello']
+1    ['there']
+dtype: list<item: string>[pyarrow]
+```
+
+```python title="In [8]"
+from datetime import time
+idx = pd.Index([time(12, 30), None], dtype=pd.ArrowDtype(pa.time64("us")))
+idx
+```
+
+```text title="Out[8]"
+Index([12:30:00, <NA>], dtype='time64[us][pyarrow]')
+```
+
+```python title="In [9]"
+from decimal import Decimal
+decimal_type = pd.ArrowDtype(pa.decimal128(3, scale=2))
+data = [[Decimal("3.19"), None], [None, Decimal("-1.23")]]
+df = pd.DataFrame(data, dtype=decimal_type)
+df
+```
+
+```text title="Out[9]"
+      0      1
+0  3.19   <NA>
+1  <NA>  -1.23
+```
+
+すでに[`pyarrow.Array`](https://arrow.apache.org/docs/python/generated/pyarrow.Array.html)や[`pyarrow.ChunkedArray`](https://arrow.apache.org/docs/python/generated/pyarrow.ChunkedArray.html)がある場合は、[`arrays.ArrowExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.ArrowExtensionArray.html)に渡して、対応する[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)、[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)オブジェクトを作れます。
+
+```python title="In [10]"
+pa_array = pa.array(
+    [{"1": "2"}, {"10": "20"}, None],
+    type=pa.map_(pa.string(), pa.string()),
+)
+ser = pd.Series(pd.arrays.ArrowExtensionArray(pa_array))
+ser
+```
+
+```text title="Out[10]"
+0      [('1', '2')]
+1    [('10', '20')]
+2              <NA>
+dtype: map<string, string>[pyarrow]
+```
+
+[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)からpyarrowの[`pyarrow.ChunkedArray`](https://arrow.apache.org/docs/python/generated/pyarrow.ChunkedArray.html)を取り出すには、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`Index`](https://pandas.pydata.org/docs/reference/api/pandas.Index.html)に対して、pyarrowの配列のコンストラクターを呼び出します。
+
+```python title="In [11]"
+ser = pd.Series([1, 2, None], dtype="uint8[pyarrow]")
+pa.array(ser)
+```
+
+```text title="Out[11]"
+<pyarrow.lib.UInt8Array object at 0x000001ECE62D7E80>
+[
+  1,
+  2,
+  null
+]
+```
+
+```python title="In [12]"
+idx = pd.Index(ser)
+pa.array(idx)
+```
+
+```text title="Out[12]"
+<pyarrow.lib.UInt8Array object at 0x000001ECE62D7C40>
+[
+  1,
+  2,
+  null
+]
+```
+
+[`pyarrow.Table`](https://arrow.apache.org/docs/python/generated/pyarrow.Table.html)を[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)に変換するには、`types_mapper=pd.ArrowDtype`を指定して[`pyarrow.Table.to_pandas()`](https://arrow.apache.org/docs/python/generated/pyarrow.Table.html#pyarrow.Table.to_pandas)メソッドを呼び出します。
+
+```python title="In [13]"
+table = pa.table([pa.array([1, 2, 3], type=pa.int64())], names=["a"])
+df = table.to_pandas(types_mapper=pd.ArrowDtype)
+df
+```
+
+```text title="Out[13]"
+   a
+0  1
+1  2
+2  3
+```
+
+```python title="In [14]"
+df.dtypes
+```
+
+```text title="Out[14]"
+a    int64[pyarrow]
+dtype: object
+```
+
+## 操作 {/* #operations */}
+
+PyArrowのデータ構造との統合は、pandasの[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)の[インターフェース](https://pandas.pydata.org/docs/development/extending.html#extending-extension-types)を通して実装されています。そのため、このインターフェースがpandasのAPIに組み込まれているところで、機能を使えます。さらに、使える場合は、PyArrowの[計算関数](https://arrow.apache.org/docs/python/api/compute.html)で高速化されます。対象は次のとおりです。
+
+- 数値の集約
+- 数値の算術演算
+- 数値の丸め
+- 論理関数と比較関数
+- 文字列の機能
+- 日時の機能
+
+PyArrowの計算関数で高速化される操作の例を、いくつか示します。
+
+```python title="In [15]"
+import pyarrow as pa
+ser = pd.Series([-1.545, 0.211, None], dtype="float32[pyarrow]")
+ser.mean()
+```
+
+```text title="Out[15]"
+-0.6669999808073044
+```
+
+```python title="In [16]"
+ser + ser
+```
+
+```text title="Out[16]"
+0    -3.09
+1    0.422
+2     <NA>
+dtype: float[pyarrow]
+```
+
+```python title="In [17]"
+ser > (ser + 1)
+```
+
+```text title="Out[17]"
+0    False
+1    False
+2     <NA>
+dtype: bool[pyarrow]
+```
+
+```python title="In [18]"
+ser.dropna()
+```
+
+```text title="Out[18]"
+0   -1.545
+1    0.211
+dtype: float[pyarrow]
+```
+
+```python title="In [19]"
+ser.isna()
+```
+
+```text title="Out[19]"
+0    False
+1    False
+2     True
+dtype: bool
+```
+
+```python title="In [20]"
+ser.fillna(0)
+```
+
+```text title="Out[20]"
+0   -1.545
+1    0.211
+2      0.0
+dtype: float[pyarrow]
+```
+
+```python title="In [21]"
+ser_str = pd.Series(["a", "b", None], dtype=pd.ArrowDtype(pa.string()))
+ser_str.str.startswith("a")
+```
+
+```text title="Out[21]"
+0     True
+1    False
+2     <NA>
+dtype: bool[pyarrow]
+```
+
+```python title="In [22]"
+from datetime import datetime
+pa_type = pd.ArrowDtype(pa.timestamp("ns"))
+ser_dt = pd.Series([datetime(2022, 1, 1), None], dtype=pa_type)
+ser_dt.dt.strftime("%Y-%m")
+```
+
+```text title="Out[22]"
+0    2022-01
+1       <NA>
+dtype: string[pyarrow]
+```
+
+## 入出力の読み込み {/* #i-o-reading */}
+
+PyArrowはIOの読み込み機能も備えていて、pandasのいくつかのIOの読み込み関数に統合されています。次の関数には`engine`キーワードがあり、PyArrowに処理を任せて、IOの読み込みを高速化できます。
+
+- [`read_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)
+- [`read_feather()`](https://pandas.pydata.org/docs/reference/api/pandas.read_feather.html)
+- [`read_json()`](https://pandas.pydata.org/docs/reference/api/pandas.read_json.html)
+- [`read_orc()`](https://pandas.pydata.org/docs/reference/api/pandas.read_orc.html)
+- [`read_parquet()`](https://pandas.pydata.org/docs/reference/api/pandas.read_parquet.html)
+- [`read_table()`](https://pandas.pydata.org/docs/reference/api/pandas.read_table.html)（実験的）
+
+```python title="In [23]"
+import io
+data = io.StringIO("""a,b,c
+   1,2.5,True
+   3,4.5,False
+""")
+df = pd.read_csv(data, engine="pyarrow")
+df
+```
+
+```text title="Out[23]"
+   a    b      c
+0  1  2.5   True
+1  3  4.5  False
+```
+
+デフォルトでは、これらの関数と、そのほかのすべてのIOの読み込み関数は、NumPyに基づくデータを返します。`dtype_backend="pyarrow"`引数を指定すると、PyArrowに基づくデータを返せます。PyArrowに基づくデータを返すために、`engine="pyarrow"`を設定する必要は必ずしもありません。
+
+```python title="In [24]"
+import io
+data = io.StringIO("""a,b,c,d,e,f,g,h,i
+    1,2.5,True,a,,,,,
+    3,4.5,False,b,6,7.5,True,a,
+""")
+df_pyarrow = pd.read_csv(data, dtype_backend="pyarrow")
+df_pyarrow.dtypes
+```
+
+```text title="Out[24]"
+a     int64[pyarrow]
+b    double[pyarrow]
+c      bool[pyarrow]
+d    string[pyarrow]
+e     int64[pyarrow]
+f    double[pyarrow]
+g      bool[pyarrow]
+h    string[pyarrow]
+i      null[pyarrow]
+dtype: object
+```
+
+IOの読み込み以外のいくつかの関数でも、`dtype_backend`引数を使ってPyArrowに基づくデータを返せます。
+
+- [`to_numeric()`](https://pandas.pydata.org/docs/reference/api/pandas.to_numeric.html)
+- [`DataFrame.convert_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.convert_dtypes.html)
+- [`Series.convert_dtypes()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.convert_dtypes.html)

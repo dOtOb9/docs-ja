@@ -1,0 +1,5053 @@
+---
+title: "時系列と日付の機能"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/timeseries.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/timeseries.html" />
+
+pandasには、あらゆる分野の時系列データを扱うための、幅広い機能があります。pandasは、NumPyの`datetime64`と`timedelta64` dtypeを使って、`scikits.timeseries`などのほかのPythonライブラリの多くの機能をまとめるとともに、時系列データを操作するための新しい機能を数多く作り出しました。
+
+たとえば、pandasでは次のことができます。
+
+さまざまな情報源と形式の時系列の情報を解析する。
+
+```python title="In [1]"
+import datetime
+dti = pd.to_datetime(
+    ["1/1/2018", np.datetime64("2018-01-01"), datetime.datetime(2018, 1, 1)]
+)
+dti
+```
+
+```text title="Out[1]"
+DatetimeIndex(['2018-01-01', '2018-01-01', '2018-01-01'],
+              dtype='datetime64[us]', freq=None)
+```
+
+固定の頻度の日付と時間の範囲の並びを生成する。
+
+```python title="In [2]"
+dti = pd.date_range("2018-01-01", periods=3, freq="h")
+dti
+```
+
+```text title="Out[2]"
+DatetimeIndex(['2018-01-01 00:00:00', '2018-01-01 01:00:00',
+               '2018-01-01 02:00:00'],
+              dtype='datetime64[us]', freq='h')
+```
+
+日時をタイムゾーンの情報とともに操作、変換する。
+
+```python title="In [3]"
+dti = dti.tz_localize("UTC")
+dti
+```
+
+```text title="Out[3]"
+DatetimeIndex(['2018-01-01 00:00:00+00:00', '2018-01-01 01:00:00+00:00',
+               '2018-01-01 02:00:00+00:00'],
+              dtype='datetime64[us, UTC]', freq='h')
+```
+
+```python title="In [4]"
+dti.tz_convert("US/Pacific")
+```
+
+```text title="Out[4]"
+DatetimeIndex(['2017-12-31 16:00:00-08:00', '2017-12-31 17:00:00-08:00',
+               '2017-12-31 18:00:00-08:00'],
+              dtype='datetime64[us, US/Pacific]', freq='h')
+```
+
+時系列を特定の頻度にリサンプリング、変換する。
+
+```python title="In [5]"
+idx = pd.date_range("2018-01-01", periods=5, freq="h")
+ts = pd.Series(range(len(idx)), index=idx)
+ts
+```
+
+```text title="Out[5]"
+2018-01-01 00:00:00    0
+2018-01-01 01:00:00    1
+2018-01-01 02:00:00    2
+2018-01-01 03:00:00    3
+2018-01-01 04:00:00    4
+Freq: h, dtype: int64
+```
+
+```python title="In [6]"
+ts.resample("2h").mean()
+```
+
+```text title="Out[6]"
+2018-01-01 00:00:00    0.5
+2018-01-01 02:00:00    2.5
+2018-01-01 04:00:00    4.0
+Freq: 2h, dtype: float64
+```
+
+絶対的または相対的な時間の増分で、日付と時刻を演算する。
+
+```python title="In [7]"
+friday = pd.Timestamp("2018-01-05")
+friday.day_name()
+```
+
+```text title="Out[7]"
+'Friday'
+```
+
+```python title="In [8]"
+# Add 1 day
+saturday = friday + pd.Timedelta("1 day")
+saturday.day_name()
+```
+
+```text title="Out[8]"
+'Saturday'
+```
+
+```python title="In [9]"
+# Add 1 business day (Friday --> Monday)
+monday = friday + pd.offsets.BDay()
+monday.day_name()
+```
+
+```text title="Out[9]"
+'Monday'
+```
+
+pandasには、上の作業やそのほかの作業を行うための、比較的コンパクトで自己完結したツール群があります。
+
+## 概要 {/* #overview */}
+
+pandasは、時間に関係する4つの一般的な概念を扱います。
+
+1. 日時：タイムゾーンに対応した、特定の日付と時刻。標準ライブラリの`datetime.datetime`に似ている。
+2. 時間差：絶対的な時間の長さ。標準ライブラリの`datetime.timedelta`に似ている。
+3. 時間の範囲：ある時点と、それに関連付けられた頻度で定義される時間の範囲。
+4. 日付オフセット：暦の計算に従う、相対的な時間の長さ。`dateutil`パッケージの`dateutil.relativedelta.relativedelta`に似ている。
+
+| 概念 | スカラーのクラス | 配列のクラス | pandasのデータ型 | 主な作成方法 |
+| --- | --- | --- | --- | --- |
+| 日時 | `Timestamp` | `DatetimeIndex` | `datetime64[us]`または`datetime64[us, tz]` | `to_datetime`または`date_range` |
+| 時間差 | `Timedelta` | `TimedeltaIndex` | `timedelta64[us]` | `to_timedelta`または`timedelta_range` |
+| 時間の範囲 | `Period` | `PeriodIndex` | `period[freq]` | `Period`または`period_range` |
+| 日付オフセット | `DateOffset` | `None` | `None` | `DateOffset` |
+
+日時と時間差のデフォルトの分解能はマイクロ秒（「us」）ですが、秒（「s」）、ミリ秒（「ms」）、ナノ秒（「ns」）にも対応しています。分解能は、[`as_unit()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.dt.as_unit.html)で変えられます。算術演算では、オペランドの分解能が保たれます。[Timedeltaの算術演算](./timedeltas.mdx#timedeltas-unit-preserving-arithmetic)を参照してください。
+
+時系列データでは、時間の要素に基づいて操作できるように、時間の成分を[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のインデックスで表すのが慣例です。
+
+```python title="In [10]"
+pd.Series(range(3), index=pd.date_range("2000", freq="D", periods=3))
+```
+
+```text title="Out[10]"
+2000-01-01    0
+2000-01-02    1
+2000-01-03    2
+Freq: D, dtype: int64
+```
+
+ただし、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)では、時間の成分をデータそのものとして直接扱うこともできます。
+
+```python title="In [11]"
+pd.Series(pd.date_range("2000", freq="D", periods=3))
+```
+
+```text title="Out[11]"
+0   2000-01-01
+1   2000-01-02
+2   2000-01-03
+dtype: datetime64[us]
+```
+
+[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のコンストラクターに`datetime`、`timedelta`、`Period`のデータを渡すと、これらのための拡張データ型と機能を使えます。ただし、`DateOffset`のデータは`object`のデータとして保存されます。
+
+```python title="In [12]"
+pd.Series(pd.period_range("1/1/2011", freq="M", periods=3))
+```
+
+```text title="Out[12]"
+0    2011-01
+1    2011-02
+2    2011-03
+dtype: period[M]
+```
+
+```python title="In [13]"
+pd.Series([pd.DateOffset(1), pd.DateOffset(2)])
+```
+
+```text title="Out[13]"
+0         <DateOffset>
+1    <2 * DateOffsets>
+dtype: object
+```
+
+```python title="In [14]"
+pd.Series(pd.date_range("1/1/2011", freq="ME", periods=3))
+```
+
+```text title="Out[14]"
+0   2011-01-31
+1   2011-02-28
+2   2011-03-31
+dtype: datetime64[us]
+```
+
+最後に、pandasは、日時、時間差、時間の範囲のnullを`NaT`で表します。これは、日付のような値の欠損やnullを表すのに便利で、浮動小数点数のデータでの`np.nan`と似た動作をします。
+
+```python title="In [15]"
+pd.Timestamp(pd.NaT)
+```
+
+```text title="Out[15]"
+NaT
+```
+
+```python title="In [16]"
+pd.Timedelta(pd.NaT)
+```
+
+```text title="Out[16]"
+NaT
+```
+
+```python title="In [17]"
+pd.Period(pd.NaT)
+```
+
+```text title="Out[17]"
+NaT
+```
+
+```python title="In [18]"
+# Equality acts as np.nan would
+pd.NaT == pd.NaT
+```
+
+```text title="Out[18]"
+False
+```
+
+## タイムスタンプと時間の範囲 {/* #timestamps-vs-time-spans */}
+
+タイムスタンプの付いたデータは、値を時点に関連付ける、最も基本的な種類の時系列データです。pandasのオブジェクトでは、時点を使うことを意味します。
+
+```python title="In [19]"
+import datetime
+pd.Timestamp(datetime.datetime(2012, 5, 1))
+```
+
+```text title="Out[19]"
+Timestamp('2012-05-01 00:00:00')
+```
+
+```python title="In [20]"
+pd.Timestamp("2012-05-01")
+```
+
+```text title="Out[20]"
+Timestamp('2012-05-01 00:00:00')
+```
+
+```python title="In [21]"
+pd.Timestamp(2012, 5, 1)
+```
+
+```text title="Out[21]"
+Timestamp('2012-05-01 00:00:00')
+```
+
+しかし、多くの場合、変化を表す変数などは、時間の範囲に関連付けるほうが自然です。`Period`が表す範囲は、明示的に指定することも、日時の文字列の形式から推測することもできます。
+
+例を示します。
+
+```python title="In [22]"
+pd.Period("2011-01")
+```
+
+```text title="Out[22]"
+Period('2011-01', 'M')
+```
+
+```python title="In [23]"
+pd.Period("2012-05", freq="D")
+```
+
+```text title="Out[23]"
+Period('2012-05-01', 'D')
+```
+
+[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)と[`Period`](https://pandas.pydata.org/docs/reference/api/pandas.Period.html)は、インデックスとして使えます。`Timestamp`のリストと`Period`のリストは、それぞれ自動的に[`DatetimeIndex`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeIndex.html)と[`PeriodIndex`](https://pandas.pydata.org/docs/reference/api/pandas.PeriodIndex.html)に変換されます。
+
+```python title="In [24]"
+dates = [
+    pd.Timestamp("2012-05-01"),
+    pd.Timestamp("2012-05-02"),
+    pd.Timestamp("2012-05-03"),
+]
+ts = pd.Series(np.random.randn(3), dates)
+type(ts.index)
+```
+
+```text title="Out[24]"
+<class 'pandas.DatetimeIndex'>
+```
+
+```python title="In [25]"
+ts.index
+```
+
+```text title="Out[25]"
+DatetimeIndex(['2012-05-01', '2012-05-02', '2012-05-03'],
+              dtype='datetime64[us]', freq=None)
+```
+
+```python title="In [26]"
+ts
+```
+
+```text title="Out[26]"
+2012-05-01    0.469112
+2012-05-02   -0.282863
+2012-05-03   -1.509059
+dtype: float64
+```
+
+```python title="In [27]"
+periods = [pd.Period("2012-01"), pd.Period("2012-02"), pd.Period("2012-03")]
+ts = pd.Series(np.random.randn(3), periods)
+type(ts.index)
+```
+
+```text title="Out[27]"
+<class 'pandas.PeriodIndex'>
+```
+
+```python title="In [28]"
+ts.index
+```
+
+```text title="Out[28]"
+PeriodIndex(['2012-01', '2012-02', '2012-03'], dtype='period[M]')
+```
+
+```python title="In [29]"
+ts
+```
+
+```text title="Out[29]"
+2012-01   -1.135632
+2012-02    1.212112
+2012-03   -0.173215
+Freq: M, dtype: float64
+```
+
+pandasでは、両方の表現を扱い、互いに変換できます。pandasの内部では、タイムスタンプは`Timestamp`のインスタンスで、タイムスタンプの並びは`DatetimeIndex`のインスタンスで表されます。規則的な時間の範囲については、スカラーの値に`Period`オブジェクトを、範囲の並びに`PeriodIndex`を使います。
+
+## タイムスタンプへの変換 {/* #converting-to-timestamps */}
+
+文字列、エポック、またはそれらが混ざった、日付のようなオブジェクトの[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)やリストのようなオブジェクトを変換するには、`to_datetime`関数を使います。`Series`を渡すと（同じインデックスを持つ）`Series`が返り、リストのようなものは`DatetimeIndex`に変換されます。
+
+```python title="In [30]"
+pd.to_datetime(pd.Series(["Jul 31, 2009", "Jan 10, 2010", None]))
+```
+
+```text title="Out[30]"
+0   2009-07-31
+1   2010-01-10
+2          NaT
+dtype: datetime64[us]
+```
+
+```python title="In [31]"
+pd.to_datetime(["2005/11/23", "2010/12/31"])
+```
+
+```text title="Out[31]"
+DatetimeIndex(['2005-11-23', '2010-12-31'], dtype='datetime64[us]', freq=None)
+```
+
+日が先に来る（つまりヨーロッパ式の）日付を使う場合は、`dayfirst`フラグを渡せます。
+
+```python title="In [32]"
+pd.to_datetime(["04-01-2012 10:00"], dayfirst=True)
+```
+
+```text title="Out[32]"
+DatetimeIndex(['2012-01-04 10:00:00'], dtype='datetime64[us]', freq=None)
+```
+
+```python title="In [33]"
+pd.to_datetime(["04-14-2012 10:00"], dayfirst=True)
+```
+
+```text title="Out[33]"
+DatetimeIndex(['2012-04-14 10:00:00'], dtype='datetime64[us]', freq=None)
+```
+
+:::warning
+
+上の例のとおり、`dayfirst`は厳密ではありません。日が先に来るものとして日付を解析できない場合は、`dayfirst`が`False`であるかのように解析され、警告も出ます。
+
+:::
+
+`to_datetime`に1つの文字列を渡すと、1つの`Timestamp`が返ります。`Timestamp`も文字列の入力を受け付けますが、`dayfirst`や`format`のような文字列の解析のオプションは受け付けません。これらが必要な場合は、`to_datetime`を使ってください。
+
+```python title="In [34]"
+pd.to_datetime("2010/11/12")
+```
+
+```text title="Out[34]"
+Timestamp('2010-11-12 00:00:00')
+```
+
+```python title="In [35]"
+pd.Timestamp("2010/11/12")
+```
+
+```text title="Out[35]"
+Timestamp('2010-11-12 00:00:00')
+```
+
+`DatetimeIndex`コンストラクターを直接使うこともできます。
+
+```python title="In [36]"
+pd.DatetimeIndex(["2018-01-01", "2018-01-03", "2018-01-05"])
+```
+
+```text title="Out[36]"
+DatetimeIndex(['2018-01-01', '2018-01-03', '2018-01-05'],
+              dtype='datetime64[us]', freq=None)
+```
+
+文字列「infer」を渡すと、作成時に推測された頻度を、インデックスの頻度に設定できます。
+
+```python title="In [37]"
+pd.DatetimeIndex(["2018-01-01", "2018-01-03", "2018-01-05"], freq="infer")
+```
+
+```text title="Out[37]"
+DatetimeIndex(['2018-01-01', '2018-01-03', '2018-01-05'],
+              dtype='datetime64[us]', freq='2D')
+```
+
+ほとんどの場合、（[`to_datetime()`](https://pandas.pydata.org/docs/reference/api/pandas.to_datetime.html)、[`DatetimeIndex`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeIndex.html)、[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)のどれかで）文字列を日時に解析すると、単位がマイクロ秒（「us」）のオブジェクトになります。この規則の例外は、文字列がナノ秒の精度を持つ場合で、結果の単位は「ns」になります。
+
+```python title="In [38]"
+pd.to_datetime(["2016-01-01 02:03:04"]).unit
+```
+
+```text title="Out[38]"
+'us'
+```
+
+```python title="In [39]"
+pd.to_datetime(["2016-01-01 02:03:04.123"]).unit
+```
+
+```text title="Out[39]"
+'us'
+```
+
+```python title="In [40]"
+pd.to_datetime(["2016-01-01 02:03:04.123456"]).unit
+```
+
+```text title="Out[40]"
+'us'
+```
+
+```python title="In [41]"
+pd.to_datetime(["2016-01-01 02:03:04.123456789"]).unit
+```
+
+```text title="Out[41]"
+'ns'
+```
+
+:::note[バージョン3.0.0で変更]
+
+以前は、[`to_datetime()`](https://pandas.pydata.org/docs/reference/api/pandas.to_datetime.html)と[`DatetimeIndex`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeIndex.html)は、常に文字列を「ns」の単位に解析していました。pandas 2.xの間は、[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)は、入力文字列の細かさによって「s」、「ms」、「us」、「ns」のどれかになっていました。
+
+:::
+
+### format引数の指定 {/* #providing-a-format-argument */}
+
+必須の日時の文字列に加えて、`format`引数を渡すと、決まった解析方法を指定できます。これにより、変換がかなり速くなる可能性もあります。
+
+```python title="In [42]"
+pd.to_datetime("2010/11/12", format="%Y/%m/%d")
+```
+
+```text title="Out[42]"
+Timestamp('2010-11-12 00:00:00')
+```
+
+```python title="In [43]"
+pd.to_datetime("12-11-2010 00:00", format="%d-%m-%Y %H:%M")
+```
+
+```text title="Out[43]"
+Timestamp('2010-11-12 00:00:00')
+```
+
+`format`オプションを指定するときに使える選択肢について詳しくは、Pythonの[datetimeのドキュメント](https://docs.python.org/ja/3/library/datetime.html#strftime-and-strptime-behavior)を参照してください。
+
+### DataFrameの複数の列から日時を組み立てる {/* #assembling-datetime-from-multiple-dataframe-columns */}
+
+整数や文字列の列を持つ`DataFrame`を渡して、`Timestamp`の`Series`を組み立てることもできます。
+
+```python title="In [44]"
+df = pd.DataFrame(
+    {"year": [2015, 2016], "month": [2, 3], "day": [4, 5], "hour": [2, 3]}
+)
+pd.to_datetime(df)
+```
+
+```text title="Out[44]"
+0   2015-02-04 02:00:00
+1   2016-03-05 03:00:00
+dtype: datetime64[us]
+```
+
+組み立てるのに必要な列だけを渡せます。
+
+```python title="In [45]"
+pd.to_datetime(df[["year", "month", "day"]])
+```
+
+```text title="Out[45]"
+0   2015-02-04
+1   2016-03-05
+dtype: datetime64[us]
+```
+
+`pd.to_datetime`は、列名の中から、日時の成分の標準的な名称を探します。次のものです。
+
+- 必須：`year`、`month`、`day`
+- 省略可能：`hour`、`minute`、`second`、`millisecond`、`microsecond`、`nanosecond`
+
+### 無効なデータ {/* #invalid-data */}
+
+デフォルトの動作`errors='raise'`では、解析できない場合にエラーが送出されます。
+
+```python title="In [46]"
+pd.to_datetime(['2009/07/31', 'asd'], errors='raise')
+```
+
+```text title="Out[46]"
+Traceback (most recent call last):
+  ...
+ValueError: time data "asd" doesn't match format "%Y/%m/%d". You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+```
+
+`errors='coerce'`を渡すと、解析できないデータが`NaT`（非時刻）に変換されます。
+
+```python title="In [47]"
+pd.to_datetime(["2009/07/31", "asd"], errors="coerce")
+```
+
+```text title="Out[47]"
+DatetimeIndex(['2009-07-31', 'NaT'], dtype='datetime64[us]', freq=None)
+```
+
+### エポックのタイムスタンプ {/* #epoch-timestamps */}
+
+pandasは、整数または浮動小数点数のエポック時刻を、`Timestamp`と`DatetimeIndex`に変換できます。`unit`を指定しない場合、デフォルトの単位はナノ秒です。ただし、エポックは別の`unit`で保存されていることも多く、その単位を指定できます。これらは、`origin`引数で指定した開始点から計算されます。
+
+```python title="In [48]"
+pd.to_datetime(
+    [1349720105, 1349806505, 1349892905, 1349979305, 1350065705], unit="s"
+)
+```
+
+```text title="Out[48]"
+DatetimeIndex(['2012-10-08 18:15:05', '2012-10-09 18:15:05',
+               '2012-10-10 18:15:05', '2012-10-11 18:15:05',
+               '2012-10-12 18:15:05'],
+              dtype='datetime64[us]', freq=None)
+```
+
+```python title="In [49]"
+pd.to_datetime(
+    [1349720105100, 1349720105200, 1349720105300, 1349720105400, 1349720105500],
+    unit="ms",
+)
+```
+
+```text title="Out[49]"
+DatetimeIndex(['2012-10-08 18:15:05.100000', '2012-10-08 18:15:05.200000',
+               '2012-10-08 18:15:05.300000', '2012-10-08 18:15:05.400000',
+               '2012-10-08 18:15:05.500000'],
+              dtype='datetime64[us]', freq=None)
+```
+
+:::note
+
+`unit`引数では、[上](#providing-a-format-argument)で説明した`format`引数と同じ文字列は使いません。使える単位は、[`pandas.to_datetime()`](https://pandas.pydata.org/docs/reference/api/pandas.to_datetime.html)のドキュメントに載っています。
+
+:::
+
+`tz`引数を指定して、エポックのタイムスタンプから[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)や[`DatetimeIndex`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeIndex.html)を作ると、ValueErrorが送出されます。別のタイムゾーンの現地時刻でのエポックがある場合は、エポックをタイムゾーンなしのタイムスタンプとして読み込んでから、適切なタイムゾーンにローカライズできます。
+
+```python title="In [50]"
+pd.Timestamp(1262347200000000000).tz_localize("US/Pacific")
+```
+
+```text title="Out[50]"
+Timestamp('2010-01-01 12:00:00-0800', tz='US/Pacific')
+```
+
+```python title="In [51]"
+pd.DatetimeIndex([1262347200000000000]).tz_localize("US/Pacific")
+```
+
+```text title="Out[51]"
+DatetimeIndex(['2010-01-01 12:00:00-08:00'], dtype='datetime64[ns, US/Pacific]',
+              freq=None)
+```
+
+:::note
+
+エポック時刻は、最も近いナノ秒に丸められます。
+
+:::
+
+:::warning
+
+浮動小数点数のエポック時刻を変換すると、不正確で予期しない結果になることがあります。[Pythonの浮動小数点数](https://docs.python.org/ja/3/tutorial/floatingpoint.html#tut-fp-issues)の精度は、10進数でおよそ15桁です。浮動小数点数から高精度の`Timestamp`に変換するときの丸めは避けられません。正確な精度を得る唯一の方法は、固定幅の型（たとえばint64）を使うことです。
+
+```python title="In [52]"
+pd.to_datetime([1490195805.433, 1490195805.433502912], unit="s")
+```
+
+```text title="Out[52]"
+DatetimeIndex(['2017-03-22 15:16:45.433000088',
+               '2017-03-22 15:16:45.433502913'],
+              dtype='datetime64[ns]', freq=None)
+```
+
+```python title="In [53]"
+pd.to_datetime(1490195805433502912, unit="ns")
+```
+
+```text title="Out[53]"
+Timestamp('2017-03-22 15:16:45.433502912')
+```
+
+:::
+
+:::info[関連項目]
+
+[`origin`引数の使用](#using-the-origin-parameter)
+
+:::
+
+### タイムスタンプからエポックへの変換 {/* #from-timestamps-to-epoch */}
+
+上の操作を逆にする、つまり`Timestamp`から「unix」エポックに変換するには、次のようにします。
+
+```python title="In [54]"
+stamps = pd.date_range("2012-10-08 18:15:05", periods=4, freq="D")
+stamps
+```
+
+```text title="Out[54]"
+DatetimeIndex(['2012-10-08 18:15:05', '2012-10-09 18:15:05',
+               '2012-10-10 18:15:05', '2012-10-11 18:15:05'],
+              dtype='datetime64[us]', freq='D')
+```
+
+エポック（UTCの1970年1月1日の午前0時）を引き、次に「単位」（1秒）で切り捨て除算をします。
+
+```python title="In [55]"
+(stamps - pd.Timestamp("1970-01-01")) // pd.Timedelta("1s")
+```
+
+```text title="Out[55]"
+Index([1349720105, 1349806505, 1349892905, 1349979305], dtype='int64')
+```
+
+:::note
+
+この変換に[`Timestamp.timestamp()`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.timestamp.html)が使われているのを見ることもあるかもしれません。上のように明示的に引き算する方法をおすすめします。タイムゾーンなしの値をUTCとして扱うことがはっきりするからです。[`Timestamp.timestamp()`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.timestamp.html)は、タイムゾーンなしの`Timestamp`をUTCとして扱います。これは、タイムゾーンなしの値を現地時刻と解釈する、標準ライブラリの`datetime.datetime.timestamp`とは一致*しません*。
+
+:::
+
+この変換を行うもう1つの一般的な方法は、整数のdtypeに直接変換することです。得られる整数は、datetime64 dtypeの単位、つまり分解能によって変わることに注意してください。
+
+```python title="In [56]"
+stamps.astype(np.int64)
+```
+
+```text title="Out[56]"
+Index([1349720105000000, 1349806505000000, 1349892905000000, 1349979305000000],
+      dtype='int64')
+```
+
+```python title="In [57]"
+stamps.as_unit("s").astype(np.int64)
+```
+
+```text title="Out[57]"
+Index([1349720105, 1349806505, 1349892905, 1349979305], dtype='int64')
+```
+
+```python title="In [58]"
+stamps.as_unit("ns").astype(np.int64)
+```
+
+```text title="Out[58]"
+Index([1349720105000000000, 1349806505000000000, 1349892905000000000,
+       1349979305000000000],
+      dtype='int64')
+```
+
+### `origin`引数の使用 {/* #using-the-origin-parameter */}
+
+`origin`引数を使うと、`DatetimeIndex`を作るときの別の開始点を指定できます。たとえば、開始日として1960-01-01を使うには、次のようにします。
+
+```python title="In [59]"
+pd.to_datetime([1, 2, 3], unit="D", origin=pd.Timestamp("1960-01-01"))
+```
+
+```text title="Out[59]"
+DatetimeIndex(['1960-01-02', '1960-01-03', '1960-01-04'],
+              dtype='datetime64[us]', freq=None)
+```
+
+デフォルトは`origin='unix'`で、`1970-01-01 00:00:00`になります。一般に「unixエポック」やPOSIX時刻と呼ばれるものです。
+
+```python title="In [60]"
+pd.to_datetime([1, 2, 3], unit="D")
+```
+
+```text title="Out[60]"
+DatetimeIndex(['1970-01-02', '1970-01-03', '1970-01-04'],
+              dtype='datetime64[us]', freq=None)
+```
+
+## タイムスタンプの範囲の生成 {/* #generating-ranges-of-timestamps */}
+
+タイムスタンプのインデックスを生成するには、`DatetimeIndex`か`Index`のコンストラクターを使い、日時オブジェクトのリストを渡します。
+
+```python title="In [61]"
+dates = [
+    datetime.datetime(2012, 5, 1),
+    datetime.datetime(2012, 5, 2),
+    datetime.datetime(2012, 5, 3),
+]
+# Note the frequency information
+index = pd.DatetimeIndex(dates)
+index
+```
+
+```text title="Out[61]"
+DatetimeIndex(['2012-05-01', '2012-05-02', '2012-05-03'],
+              dtype='datetime64[us]', freq=None)
+```
+
+```python title="In [62]"
+# Automatically converted to DatetimeIndex
+index = pd.Index(dates)
+index
+```
+
+```text title="Out[62]"
+DatetimeIndex(['2012-05-01', '2012-05-02', '2012-05-03'],
+              dtype='datetime64[us]', freq=None)
+```
+
+実際には、多数のタイムスタンプを持つ非常に長いインデックスが必要になることが多いため、この方法はとても面倒です。規則的な頻度のタイムスタンプが必要なら、[`date_range()`](https://pandas.pydata.org/docs/reference/api/pandas.date_range.html)関数と[`bdate_range()`](https://pandas.pydata.org/docs/reference/api/pandas.bdate_range.html)関数を使って`DatetimeIndex`を作れます。`date_range`のデフォルトの頻度は**暦日**で、`bdate_range`のデフォルトは**営業日**です。
+
+```python title="In [63]"
+start = datetime.datetime(2011, 1, 1)
+end = datetime.datetime(2012, 1, 1)
+index = pd.date_range(start, end)
+index
+```
+
+```text title="Out[63]"
+DatetimeIndex(['2011-01-01', '2011-01-02', '2011-01-03', '2011-01-04',
+               '2011-01-05', '2011-01-06', '2011-01-07', '2011-01-08',
+               '2011-01-09', '2011-01-10',
+               ...
+               '2011-12-23', '2011-12-24', '2011-12-25', '2011-12-26',
+               '2011-12-27', '2011-12-28', '2011-12-29', '2011-12-30',
+               '2011-12-31', '2012-01-01'],
+              dtype='datetime64[us]', length=366, freq='D')
+```
+
+```python title="In [64]"
+index = pd.bdate_range(start, end)
+index
+```
+
+```text title="Out[64]"
+DatetimeIndex(['2011-01-03', '2011-01-04', '2011-01-05', '2011-01-06',
+               '2011-01-07', '2011-01-10', '2011-01-11', '2011-01-12',
+               '2011-01-13', '2011-01-14',
+               ...
+               '2011-12-19', '2011-12-20', '2011-12-21', '2011-12-22',
+               '2011-12-23', '2011-12-26', '2011-12-27', '2011-12-28',
+               '2011-12-29', '2011-12-30'],
+              dtype='datetime64[us]', length=260, freq='B')
+```
+
+`date_range`や`bdate_range`などの便利な関数では、さまざまな[頻度の別名](#offset-aliases)を利用できます。
+
+```python title="In [65]"
+pd.date_range(start, periods=1000, freq="ME")
+```
+
+```text title="Out[65]"
+DatetimeIndex(['2011-01-31', '2011-02-28', '2011-03-31', '2011-04-30',
+               '2011-05-31', '2011-06-30', '2011-07-31', '2011-08-31',
+               '2011-09-30', '2011-10-31',
+               ...
+               '2093-07-31', '2093-08-31', '2093-09-30', '2093-10-31',
+               '2093-11-30', '2093-12-31', '2094-01-31', '2094-02-28',
+               '2094-03-31', '2094-04-30'],
+              dtype='datetime64[us]', length=1000, freq='ME')
+```
+
+```python title="In [66]"
+pd.bdate_range(start, periods=250, freq="BQS")
+```
+
+```text title="Out[66]"
+DatetimeIndex(['2011-01-03', '2011-04-01', '2011-07-01', '2011-10-03',
+               '2012-01-02', '2012-04-02', '2012-07-02', '2012-10-01',
+               '2013-01-01', '2013-04-01',
+               ...
+               '2071-01-01', '2071-04-01', '2071-07-01', '2071-10-01',
+               '2072-01-01', '2072-04-01', '2072-07-01', '2072-10-03',
+               '2073-01-02', '2073-04-03'],
+              dtype='datetime64[us]', length=250, freq='BQS-JAN')
+```
+
+`date_range`と`bdate_range`を使うと、`start`、`end`、`periods`、`freq`などの引数をさまざまに組み合わせて、日付の範囲を簡単に生成できます。開始日と終了日は厳密に両端を含むので、指定した日付の外の日付は生成されません。
+
+```python title="In [67]"
+pd.date_range(start, end, freq="BME")
+```
+
+```text title="Out[67]"
+DatetimeIndex(['2011-01-31', '2011-02-28', '2011-03-31', '2011-04-29',
+               '2011-05-31', '2011-06-30', '2011-07-29', '2011-08-31',
+               '2011-09-30', '2011-10-31', '2011-11-30', '2011-12-30'],
+              dtype='datetime64[us]', freq='BME')
+```
+
+```python title="In [68]"
+pd.date_range(start, end, freq="W")
+```
+
+```text title="Out[68]"
+DatetimeIndex(['2011-01-02', '2011-01-09', '2011-01-16', '2011-01-23',
+               '2011-01-30', '2011-02-06', '2011-02-13', '2011-02-20',
+               '2011-02-27', '2011-03-06', '2011-03-13', '2011-03-20',
+               '2011-03-27', '2011-04-03', '2011-04-10', '2011-04-17',
+               '2011-04-24', '2011-05-01', '2011-05-08', '2011-05-15',
+               '2011-05-22', '2011-05-29', '2011-06-05', '2011-06-12',
+               '2011-06-19', '2011-06-26', '2011-07-03', '2011-07-10',
+               '2011-07-17', '2011-07-24', '2011-07-31', '2011-08-07',
+               '2011-08-14', '2011-08-21', '2011-08-28', '2011-09-04',
+               '2011-09-11', '2011-09-18', '2011-09-25', '2011-10-02',
+               '2011-10-09', '2011-10-16', '2011-10-23', '2011-10-30',
+               '2011-11-06', '2011-11-13', '2011-11-20', '2011-11-27',
+               '2011-12-04', '2011-12-11', '2011-12-18', '2011-12-25',
+               '2012-01-01'],
+              dtype='datetime64[us]', freq='W-SUN')
+```
+
+```python title="In [69]"
+pd.bdate_range(end=end, periods=20)
+```
+
+```text title="Out[69]"
+DatetimeIndex(['2011-12-05', '2011-12-06', '2011-12-07', '2011-12-08',
+               '2011-12-09', '2011-12-12', '2011-12-13', '2011-12-14',
+               '2011-12-15', '2011-12-16', '2011-12-19', '2011-12-20',
+               '2011-12-21', '2011-12-22', '2011-12-23', '2011-12-26',
+               '2011-12-27', '2011-12-28', '2011-12-29', '2011-12-30'],
+              dtype='datetime64[us]', freq='B')
+```
+
+```python title="In [70]"
+pd.bdate_range(start=start, periods=20)
+```
+
+```text title="Out[70]"
+DatetimeIndex(['2011-01-03', '2011-01-04', '2011-01-05', '2011-01-06',
+               '2011-01-07', '2011-01-10', '2011-01-11', '2011-01-12',
+               '2011-01-13', '2011-01-14', '2011-01-17', '2011-01-18',
+               '2011-01-19', '2011-01-20', '2011-01-21', '2011-01-24',
+               '2011-01-25', '2011-01-26', '2011-01-27', '2011-01-28'],
+              dtype='datetime64[us]', freq='B')
+```
+
+`start`、`end`、`periods`を指定すると、`start`から`end`まで（両端を含む）の等間隔の日付の範囲が生成されます。結果の`DatetimeIndex`の要素数は`periods`になります。
+
+```python title="In [71]"
+pd.date_range("2018-01-01", "2018-01-05", periods=5)
+```
+
+```text title="Out[71]"
+DatetimeIndex(['2018-01-01', '2018-01-02', '2018-01-03', '2018-01-04',
+               '2018-01-05'],
+              dtype='datetime64[us]', freq=None)
+```
+
+```python title="In [72]"
+pd.date_range("2018-01-01", "2018-01-05", periods=10)
+```
+
+```text title="Out[72]"
+DatetimeIndex(['2018-01-01 00:00:00', '2018-01-01 10:40:00',
+               '2018-01-01 21:20:00', '2018-01-02 08:00:00',
+               '2018-01-02 18:40:00', '2018-01-03 05:20:00',
+               '2018-01-03 16:00:00', '2018-01-04 02:40:00',
+               '2018-01-04 13:20:00', '2018-01-05 00:00:00'],
+              dtype='datetime64[us]', freq=None)
+```
+
+### 独自の頻度の範囲 {/* #custom-frequency-ranges */}
+
+`bdate_range`は、`weekmask`引数と`holidays`引数を使って、独自の頻度の日付の範囲も生成できます。これらの引数は、独自の頻度の文字列を渡した場合にだけ使われます。
+
+```python title="In [73]"
+weekmask = "Mon Wed Fri"
+holidays = [datetime.datetime(2011, 1, 5), datetime.datetime(2011, 3, 14)]
+pd.bdate_range(start, end, freq="C", weekmask=weekmask, holidays=holidays)
+```
+
+```text title="Out[73]"
+DatetimeIndex(['2011-01-03', '2011-01-07', '2011-01-10', '2011-01-12',
+               '2011-01-14', '2011-01-17', '2011-01-19', '2011-01-21',
+               '2011-01-24', '2011-01-26',
+               ...
+               '2011-12-09', '2011-12-12', '2011-12-14', '2011-12-16',
+               '2011-12-19', '2011-12-21', '2011-12-23', '2011-12-26',
+               '2011-12-28', '2011-12-30'],
+              dtype='datetime64[us]', length=154, freq='C')
+```
+
+```python title="In [74]"
+pd.bdate_range(start, end, freq="CBMS", weekmask=weekmask)
+```
+
+```text title="Out[74]"
+DatetimeIndex(['2011-01-03', '2011-02-02', '2011-03-02', '2011-04-01',
+               '2011-05-02', '2011-06-01', '2011-07-01', '2011-08-01',
+               '2011-09-02', '2011-10-03', '2011-11-02', '2011-12-02'],
+              dtype='datetime64[us]', freq='CBMS')
+```
+
+:::info[関連項目]
+
+[独自の営業日](#custom-business-days)
+
+:::
+
+## タイムスタンプの制限 {/* #timestamp-limitations */}
+
+[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)は64ビット整数で時刻を表すので、表せる範囲は、選んだ分解能（`unit`）によって決まります。デフォルトのナノ秒の分解能では、範囲はおよそ584年に制限されます。秒のような粗い分解能では、範囲はおよそ`+/- 2.9e11`年に広がります。
+
+クラスの属性[`Timestamp.min`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.min.html)、[`Timestamp.max`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.max.html)、[`Timestamp.resolution`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.resolution.html)は、デフォルトでナノ秒の場合の制限を示します。
+
+```python title="In [75]"
+pd.Timestamp.min
+```
+
+```text title="Out[75]"
+Timestamp('1677-09-21 00:12:43.145224193')
+```
+
+```python title="In [76]"
+pd.Timestamp.max
+```
+
+```text title="Out[76]"
+Timestamp('2262-04-11 23:47:16.854775807')
+```
+
+```python title="In [77]"
+pd.Timestamp.resolution
+```
+
+```text title="Out[77]"
+Timedelta('0 days 00:00:00.000000001')
+```
+
+[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)の*インスタンス*では、同じ属性が、そのインスタンスの分解能の限界と刻み幅を示します。
+
+```python title="In [78]"
+ts = pd.Timestamp("2262-04-12").as_unit("s")
+ts.min
+```
+
+```text title="Out[78]"
+Timestamp('-292277022657-01-27 08:29:53')
+```
+
+```python title="In [79]"
+ts.max
+```
+
+```text title="Out[79]"
+Timestamp('292277026596-12-04 15:30:07')
+```
+
+```python title="In [80]"
+ts.resolution
+```
+
+```text title="Out[80]"
+Timedelta('0 days 00:00:01')
+```
+
+[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)を作ると、入力を表すのに十分な広さの分解能が自動的に選ばれます。そのため、ナノ秒の範囲の外の値（`"3000-06-10"`など）は、[`OutOfBoundsDatetime`](https://pandas.pydata.org/docs/reference/api/pandas.errors.OutOfBoundsDatetime.html)を送出せず、より粗い単位を使って解析されます。
+
+```python title="In [81]"
+far_future = pd.Timestamp("3000-06-10")
+far_future
+```
+
+```text title="Out[81]"
+Timestamp('3000-06-10 00:00:00')
+```
+
+```python title="In [82]"
+far_future.unit
+```
+
+```text title="Out[82]"
+'us'
+```
+
+異なる分解能は、[`Timestamp.as_unit()`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.as_unit.html)で互いに変換できます。
+
+:::info[関連項目]
+
+[範囲外の期間の表現](#representing-out-of-bounds-spans)
+
+:::
+
+## インデックス操作 {/* #indexing */}
+
+`DatetimeIndex`の主な用途の1つは、pandasのオブジェクトのインデックスにすることです。`DatetimeIndex`クラスには、時系列に関する多くの最適化が含まれています。
+
+- さまざまなオフセットの広い範囲の日付が、内部であらかじめ計算され、キャッシュされる。これにより、以降の日付の範囲の生成が非常に速くなる（スライスを取り出すだけで済む）。
+- pandasのオブジェクトの`shift`メソッドを使って、高速にずらせる。
+- 頻度が同じで重なりのある`DatetimeIndex`オブジェクトの和集合を、非常に高速に求められる（高速なデータの位置合わせに重要）。
+- `year`や`month`などのプロパティで、日付のフィールドにすばやくアクセスできる。
+- `snap`のような規則化の関数と、非常に高速な`asof`のロジックがある。
+
+`DatetimeIndex`オブジェクトには、通常の`Index`オブジェクトの基本的な機能がすべてあるほか、頻度を簡単に処理するための、時系列に特化した高度なメソッドが数多くあります。
+
+:::info[関連項目]
+
+[再インデックスのメソッド](./basics.mdx#reindexing-and-altering-labels)
+
+:::
+
+:::note
+
+pandasは、日付のインデックスがソートされていることを強制しませんが、日付がソートされていない場合、これらのメソッドの一部は、予期しない動作や正しくない動作をすることがあります。
+
+:::
+
+`DatetimeIndex`は通常のインデックスのように使え、選択やスライスなどの賢い機能をすべて備えています。
+
+```python title="In [83]"
+rng = pd.date_range(start, end, freq="BME")
+ts = pd.Series(np.random.randn(len(rng)), index=rng)
+ts.index
+```
+
+```text title="Out[83]"
+DatetimeIndex(['2011-01-31', '2011-02-28', '2011-03-31', '2011-04-29',
+               '2011-05-31', '2011-06-30', '2011-07-29', '2011-08-31',
+               '2011-09-30', '2011-10-31', '2011-11-30', '2011-12-30'],
+              dtype='datetime64[us]', freq='BME')
+```
+
+```python title="In [84]"
+ts[:5].index
+```
+
+```text title="Out[84]"
+DatetimeIndex(['2011-01-31', '2011-02-28', '2011-03-31', '2011-04-29',
+               '2011-05-31'],
+              dtype='datetime64[us]', freq='BME')
+```
+
+```python title="In [85]"
+ts[::2].index
+```
+
+```text title="Out[85]"
+DatetimeIndex(['2011-01-31', '2011-03-31', '2011-05-31', '2011-07-29',
+               '2011-09-30', '2011-11-30'],
+              dtype='datetime64[us]', freq='2BME')
+```
+
+### 文字列の一部によるインデックス操作 {/* #partial-string-indexing */}
+
+日付や、タイムスタンプとして解析できる文字列を、インデックスの引数として渡せます。
+
+```python title="In [86]"
+ts["1/31/2011"]
+```
+
+```text title="Out[86]"
+np.float64(0.11920871129693428)
+```
+
+```python title="In [87]"
+ts[datetime.datetime(2011, 12, 25):]
+```
+
+```text title="Out[87]"
+2011-12-30    0.56702
+Freq: BME, dtype: float64
+```
+
+```python title="In [88]"
+ts["10/31/2011":"12/31/2011"]
+```
+
+```text title="Out[88]"
+2011-10-31    0.271860
+2011-11-30   -0.424972
+2011-12-30    0.567020
+Freq: BME, dtype: float64
+```
+
+長い時系列にアクセスしやすくするために、年、または年と月を文字列で渡すこともできます。
+
+```python title="In [89]"
+ts["2011"]
+```
+
+```text title="Out[89]"
+2011-01-31    0.119209
+2011-02-28   -1.044236
+2011-03-31   -0.861849
+2011-04-29   -2.104569
+2011-05-31   -0.494929
+2011-06-30    1.071804
+2011-07-29    0.721555
+2011-08-31   -0.706771
+2011-09-30   -1.039575
+2011-10-31    0.271860
+2011-11-30   -0.424972
+2011-12-30    0.567020
+Freq: BME, dtype: float64
+```
+
+```python title="In [90]"
+ts["2011-6"]
+```
+
+```text title="Out[90]"
+2011-06-30    1.071804
+Freq: BME, dtype: float64
+```
+
+この種類のスライスは、`DatetimeIndex`を持つ`DataFrame`でも動作します。文字列の一部による選択はラベルによるスライスの一種なので、端点は**含まれます**。含まれる日付に一致する時刻も含まれます。
+
+:::note
+
+1つの文字列とgetitemで`DataFrame`の行を選択する方法（例：`frame[dtstring]`）は、使えなくなりました。代わりに`.loc`を使ってください（例：`frame.loc[dtstring]`）。
+
+:::
+
+```python title="In [91]"
+dft = pd.DataFrame(
+    np.random.randn(100000, 1),
+    columns=["A"],
+    index=pd.date_range("20130101", periods=100000, freq="min"),
+)
+dft
+```
+
+```text title="Out[91]"
+                            A
+2013-01-01 00:00:00  0.276232
+2013-01-01 00:01:00 -1.087401
+2013-01-01 00:02:00 -0.673690
+2013-01-01 00:03:00  0.113648
+2013-01-01 00:04:00 -1.478427
+...                       ...
+2013-03-11 10:35:00 -0.747967
+2013-03-11 10:36:00 -0.034523
+2013-03-11 10:37:00 -0.201754
+2013-03-11 10:38:00 -1.509067
+2013-03-11 10:39:00 -1.693043
+
+[100000 rows x 1 columns]
+```
+
+```python title="In [92]"
+dft.loc["2013"]
+```
+
+```text title="Out[92]"
+                            A
+2013-01-01 00:00:00  0.276232
+2013-01-01 00:01:00 -1.087401
+2013-01-01 00:02:00 -0.673690
+2013-01-01 00:03:00  0.113648
+2013-01-01 00:04:00 -1.478427
+...                       ...
+2013-03-11 10:35:00 -0.747967
+2013-03-11 10:36:00 -0.034523
+2013-03-11 10:37:00 -0.201754
+2013-03-11 10:38:00 -1.509067
+2013-03-11 10:39:00 -1.693043
+
+[100000 rows x 1 columns]
+```
+
+次の例は、月の最初の時刻から始まり、月の最後の日付と時刻まで含みます。
+
+```python title="In [93]"
+dft["2013-1":"2013-2"]
+```
+
+```text title="Out[93]"
+                            A
+2013-01-01 00:00:00  0.276232
+2013-01-01 00:01:00 -1.087401
+2013-01-01 00:02:00 -0.673690
+2013-01-01 00:03:00  0.113648
+2013-01-01 00:04:00 -1.478427
+...                       ...
+2013-02-28 23:55:00  0.850929
+2013-02-28 23:56:00  0.976712
+2013-02-28 23:57:00 -2.693884
+2013-02-28 23:58:00 -1.575535
+2013-02-28 23:59:00 -1.573517
+
+[84960 rows x 1 columns]
+```
+
+次の例は、**最終日のすべての時刻を含む**終了時刻を指定します。
+
+```python title="In [94]"
+dft["2013-1":"2013-2-28"]
+```
+
+```text title="Out[94]"
+                            A
+2013-01-01 00:00:00  0.276232
+2013-01-01 00:01:00 -1.087401
+2013-01-01 00:02:00 -0.673690
+2013-01-01 00:03:00  0.113648
+2013-01-01 00:04:00 -1.478427
+...                       ...
+2013-02-28 23:55:00  0.850929
+2013-02-28 23:56:00  0.976712
+2013-02-28 23:57:00 -2.693884
+2013-02-28 23:58:00 -1.575535
+2013-02-28 23:59:00 -1.573517
+
+[84960 rows x 1 columns]
+```
+
+次の例は、**正確な**終了時刻を指定します（上とは同じではありません）。
+
+```python title="In [95]"
+dft["2013-1":"2013-2-28 00:00:00"]
+```
+
+```text title="Out[95]"
+                            A
+2013-01-01 00:00:00  0.276232
+2013-01-01 00:01:00 -1.087401
+2013-01-01 00:02:00 -0.673690
+2013-01-01 00:03:00  0.113648
+2013-01-01 00:04:00 -1.478427
+...                       ...
+2013-02-27 23:56:00  1.197749
+2013-02-27 23:57:00  0.720521
+2013-02-27 23:58:00 -0.072718
+2013-02-27 23:59:00 -0.681192
+2013-02-28 00:00:00 -0.557501
+
+[83521 rows x 1 columns]
+```
+
+次の例では、終点がインデックスの一部なので、終点を含めて終わります。
+
+```python title="In [96]"
+dft["2013-1-15":"2013-1-15 12:30:00"]
+```
+
+```text title="Out[96]"
+                            A
+2013-01-15 00:00:00 -0.984810
+2013-01-15 00:01:00  0.941451
+2013-01-15 00:02:00  1.559365
+2013-01-15 00:03:00  1.034374
+2013-01-15 00:04:00 -1.480656
+...                       ...
+2013-01-15 12:26:00  0.371454
+2013-01-15 12:27:00 -0.930806
+2013-01-15 12:28:00 -0.069177
+2013-01-15 12:29:00  0.066510
+2013-01-15 12:30:00 -0.003945
+
+[751 rows x 1 columns]
+```
+
+`DatetimeIndex`の文字列の一部によるインデックス操作は、`MultiIndex`を持つ`DataFrame`でも動作します。
+
+```python title="In [97]"
+dft2 = pd.DataFrame(
+    np.random.randn(20, 1),
+    columns=["A"],
+    index=pd.MultiIndex.from_product(
+        [pd.date_range("20130101", periods=10, freq="12h"), ["a", "b"]]
+    ),
+)
+dft2
+```
+
+```text title="Out[97]"
+                              A
+2013-01-01 00:00:00 a -0.298694
+                    b  0.823553
+2013-01-01 12:00:00 a  0.943285
+                    b -1.479399
+2013-01-02 00:00:00 a -1.643342
+...                         ...
+2013-01-04 12:00:00 b  0.069036
+2013-01-05 00:00:00 a  0.122297
+                    b  1.422060
+2013-01-05 12:00:00 a  0.370079
+                    b  1.016331
+
+[20 rows x 1 columns]
+```
+
+```python title="In [98]"
+dft2.loc["2013-01-05"]
+```
+
+```text title="Out[98]"
+                              A
+2013-01-05 00:00:00 a  0.122297
+                    b  1.422060
+2013-01-05 12:00:00 a  0.370079
+                    b  1.016331
+```
+
+```python title="In [99]"
+idx = pd.IndexSlice
+dft2 = dft2.swaplevel(0, 1).sort_index()
+dft2.loc[idx[:, "2013-01-05"], :]
+```
+
+```text title="Out[99]"
+                              A
+a 2013-01-05 00:00:00  0.122297
+  2013-01-05 12:00:00  0.370079
+b 2013-01-05 00:00:00  1.422060
+  2013-01-05 12:00:00  1.016331
+```
+
+文字列によるスライスでは、UTCオフセットも考慮されます。
+
+```python title="In [100]"
+df = pd.DataFrame([0], index=pd.DatetimeIndex(["2019-01-01"], tz="US/Pacific"))
+df
+```
+
+```text title="Out[100]"
+                           0
+2019-01-01 00:00:00-08:00  0
+```
+
+```python title="In [101]"
+df["2019-01-01 12:00:00+04:00":"2019-01-01 13:00:00+04:00"]
+```
+
+```text title="Out[101]"
+                           0
+2019-01-01 00:00:00-08:00  0
+```
+
+### スライスと完全一致 {/* #slice-vs-exact-match */}
+
+インデックスの引数として使う同じ文字列でも、インデックスの分解能によって、スライスとして扱われることも、完全一致として扱われることもあります。文字列がインデックスより粗い場合はスライスとして、そうでない場合は完全一致として扱われます。
+
+分解能が分のインデックスを持つ`Series`オブジェクトを考えてみましょう。
+
+```python title="In [102]"
+series_minute = pd.Series(
+    [1, 2, 3],
+    pd.DatetimeIndex(
+        ["2011-12-31 23:59:00", "2012-01-01 00:00:00", "2012-01-01 00:02:00"]
+    ),
+)
+series_minute.index.resolution
+```
+
+```text title="Out[102]"
+'minute'
+```
+
+分より粗いタイムスタンプの文字列では、`Series`オブジェクトが得られます。
+
+```python title="In [103]"
+series_minute["2011-12-31 23"]
+```
+
+```text title="Out[103]"
+2011-12-31 23:59:00    1
+dtype: int64
+```
+
+分解能が分の（またはそれより細かい）タイムスタンプの文字列では、代わりにスカラーが得られます。つまり、スライスには変換されません。
+
+```python title="In [104]"
+series_minute["2011-12-31 23:59"]
+```
+
+```text title="Out[104]"
+np.int64(1)
+```
+
+```python title="In [105]"
+series_minute["2011-12-31 23:59:00"]
+```
+
+```text title="Out[105]"
+np.int64(1)
+```
+
+インデックスの分解能が秒の場合、分の精度のタイムスタンプでは`Series`が得られます。
+
+```python title="In [106]"
+series_second = pd.Series(
+    [1, 2, 3],
+    pd.DatetimeIndex(
+        ["2011-12-31 23:59:59", "2012-01-01 00:00:00", "2012-01-01 00:00:01"]
+    ),
+)
+series_second.index.resolution
+```
+
+```text title="Out[106]"
+'second'
+```
+
+```python title="In [107]"
+series_second["2011-12-31 23:59"]
+```
+
+```text title="Out[107]"
+2011-12-31 23:59:59    1
+dtype: int64
+```
+
+タイムスタンプの文字列がスライスとして扱われる場合は、`DataFrame`でも`.loc[]`でインデックス操作に使えます。
+
+```python title="In [108]"
+dft_minute = pd.DataFrame(
+    {"a": [1, 2, 3], "b": [4, 5, 6]}, index=series_minute.index
+)
+dft_minute.loc["2011-12-31 23"]
+```
+
+```text title="Out[108]"
+                     a  b
+2011-12-31 23:59:00  1  4
+```
+
+:::note
+
+[上で述べた](#partial-string-indexing)ように、`[]`と1つの文字列で`DataFrame`の行を選択する方法は、使えなくなりました。代わりに`.loc`を使ってください。
+
+```python title="In [109]"
+dft_minute.loc["2011-12-31 23:59"]
+```
+
+```text title="Out[109]"
+a    1
+b    4
+Name: 2011-12-31 23:59:00, dtype: int64
+```
+
+:::
+
+`DatetimeIndex`の分解能は、日より粗くできないことにも注意してください。
+
+```python title="In [110]"
+series_monthly = pd.Series(
+    [1, 2, 3], pd.DatetimeIndex(["2011-12", "2012-01", "2012-02"])
+)
+series_monthly.index.resolution
+```
+
+```text title="Out[110]"
+'day'
+```
+
+```python title="In [111]"
+series_monthly["2011-12"]  # returns Series
+```
+
+```text title="Out[111]"
+2011-12-01    1
+dtype: int64
+```
+
+### 正確なインデックス操作 {/* #exact-indexing */}
+
+前の節で説明したように、`DatetimeIndex`で文字列の一部を使うインデックス操作は、期間の「精度」、つまりインデックスの分解能に対して区間がどれだけ細かく指定されているかによって変わります。それに対して、`Timestamp`や`datetime`オブジェクトは正確な意味を持つので、それらを使うインデックス操作は正確です。これらも、*両方の端点を含む*という意味論に従います。
+
+これらの`Timestamp`と`datetime`オブジェクトは、明示的に指定していなくても、正確な`hours, minutes, seconds`を持ちます（値は`0`です）。
+
+```python title="In [112]"
+dft[datetime.datetime(2013, 1, 1): datetime.datetime(2013, 2, 28)]
+```
+
+```text title="Out[112]"
+                            A
+2013-01-01 00:00:00  0.276232
+2013-01-01 00:01:00 -1.087401
+2013-01-01 00:02:00 -0.673690
+2013-01-01 00:03:00  0.113648
+2013-01-01 00:04:00 -1.478427
+...                       ...
+2013-02-27 23:56:00  1.197749
+2013-02-27 23:57:00  0.720521
+2013-02-27 23:58:00 -0.072718
+2013-02-27 23:59:00 -0.681192
+2013-02-28 00:00:00 -0.557501
+
+[83521 rows x 1 columns]
+```
+
+デフォルトを使わない場合は次のとおりです。
+
+```python title="In [113]"
+dft[
+    datetime.datetime(2013, 1, 1, 10, 12, 0): datetime.datetime(
+        2013, 2, 28, 10, 12, 0
+    )
+]
+```
+
+```text title="Out[113]"
+                            A
+2013-01-01 10:12:00  0.565375
+2013-01-01 10:13:00  0.068184
+2013-01-01 10:14:00  0.788871
+2013-01-01 10:15:00 -0.280343
+2013-01-01 10:16:00  0.931536
+...                       ...
+2013-02-28 10:08:00  0.148098
+2013-02-28 10:09:00 -0.388138
+2013-02-28 10:10:00  0.139348
+2013-02-28 10:11:00  0.085288
+2013-02-28 10:12:00  0.950146
+
+[83521 rows x 1 columns]
+```
+
+### 端点を含まないスライス {/* #non-inclusive-slicing */}
+
+上の節で述べたように、`DatetimeIndex`でのラベルによるスライスは、**両方の端点を含みます**。これは、終点が除かれるPythonの標準的なシーケンスのスライスとは異なります。
+
+開区間や半開区間を使ってデータを選択する必要がある場合（たとえば`start < t < end`や`start <= t < end`）は、ブール値によるインデックス操作を使えます。
+
+```python title="In [114]"
+ts_example = pd.Series(
+    range(5),
+    index=pd.date_range("2000-01-01", periods=5, freq="D"),
+)
+ts_example
+```
+
+```text title="Out[114]"
+2000-01-01    0
+2000-01-02    1
+2000-01-03    2
+2000-01-04    3
+2000-01-05    4
+Freq: D, dtype: int64
+```
+
+`"2000-01-02"`と`"2000-01-04"`の間の（両方の端点を除く）すべての要素を選択します。
+
+```python title="In [115]"
+ts_example[(ts_example.index > "2000-01-02") & (ts_example.index < "2000-01-04")]
+```
+
+```text title="Out[115]"
+2000-01-03    2
+Freq: D, dtype: int64
+```
+
+半開区間の（左を含み、右を除く）要素を選択します。
+
+```python title="In [116]"
+ts_example[(ts_example.index >= "2000-01-02") & (ts_example.index < "2000-01-04")]
+```
+
+```text title="Out[116]"
+2000-01-02    1
+2000-01-03    2
+Freq: D, dtype: int64
+```
+
+ブール値によるインデックス操作の効率が良くない大きな時系列では、[`get_slice_bound()`](https://pandas.pydata.org/docs/reference/api/pandas.Index.get_slice_bound.html)を`.iloc`と組み合わせて、ソートされたインデックスで端点を含まないスライスを行えます。
+
+```python title="In [117]"
+lo = ts_example.index.get_slice_bound("2000-01-02", "right")
+hi = ts_example.index.get_slice_bound("2000-01-04", "left")
+ts_example.iloc[lo:hi]
+```
+
+```text title="Out[117]"
+2000-01-03    2
+Freq: D, dtype: int64
+```
+
+ここで、`side="right"`は`"2000-01-02"`の直後の位置を返し、`side="left"`は`"2000-01-04"`そのものの位置を返します。`.iloc`はPythonの標準的な半開区間のスライスを使うので、結果では両方の端点が除かれます。
+
+### 時刻の選択 {/* #selecting-a-time-of-day */}
+
+[文字列の一部によるインデックス操作](#partial-string-indexing)と同じように、[`at_time()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.at_time.html)メソッドと[`between_time()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.between_time.html)メソッドはオブジェクトのインデックスに作用し、日付に関係なく、1日の中の時刻で行を選択します。[`at_time()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.at_time.html)は、特定の時刻のすべてのタイムスタンプを選択します。
+
+```python title="In [118]"
+rng_time = pd.date_range("2018-01-01", periods=10, freq="6h")
+ts_time = pd.Series(range(10), index=rng_time)
+ts_time
+```
+
+```text title="Out[118]"
+2018-01-01 00:00:00    0
+2018-01-01 06:00:00    1
+2018-01-01 12:00:00    2
+2018-01-01 18:00:00    3
+2018-01-02 00:00:00    4
+2018-01-02 06:00:00    5
+2018-01-02 12:00:00    6
+2018-01-02 18:00:00    7
+2018-01-03 00:00:00    8
+2018-01-03 06:00:00    9
+Freq: 6h, dtype: int64
+```
+
+```python title="In [119]"
+ts_time.at_time("12:00")
+```
+
+```text title="Out[119]"
+2018-01-01 12:00:00    2
+2018-01-02 12:00:00    6
+Freq: 24h, dtype: int64
+```
+
+[`between_time()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.between_time.html)は、時刻が2つの時刻の間にある行を選択します。デフォルトでは両方の端点を含みます。`inclusive`引数で、それぞれの端点を含むかどうかを制御できます。
+
+```python title="In [120]"
+ts_time.between_time("00:00", "12:00")
+```
+
+```text title="Out[120]"
+2018-01-01 00:00:00    0
+2018-01-01 06:00:00    1
+2018-01-01 12:00:00    2
+2018-01-02 00:00:00    4
+2018-01-02 06:00:00    5
+2018-01-02 12:00:00    6
+2018-01-03 00:00:00    8
+2018-01-03 06:00:00    9
+dtype: int64
+```
+
+```python title="In [121]"
+ts_time.between_time("00:00", "12:00", inclusive="left")
+```
+
+```text title="Out[121]"
+2018-01-01 00:00:00    0
+2018-01-01 06:00:00    1
+2018-01-02 00:00:00    4
+2018-01-02 06:00:00    5
+2018-01-03 00:00:00    8
+2018-01-03 06:00:00    9
+dtype: int64
+```
+
+どちらのメソッドも、`datetime.time`オブジェクトも受け付けます。
+
+```python title="In [122]"
+import datetime
+ts_time.at_time(datetime.time(12, 0))
+```
+
+```text title="Out[122]"
+2018-01-01 12:00:00    2
+2018-01-02 12:00:00    6
+Freq: 24h, dtype: int64
+```
+
+### 切り詰めとファンシーインデックス {/* #truncating-fancy-indexing */}
+
+スライスに似た、便利な関数[`truncate()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.truncate.html)があります。部分的に一致する日付をすべて返すスライスとは違って、`truncate`は、`DatetimeIndex`で指定されていない日付の成分の値を0とみなすことに注意してください。
+
+```python title="In [123]"
+rng2 = pd.date_range("2011-01-01", "2012-01-01", freq="W")
+ts2 = pd.Series(np.random.randn(len(rng2)), index=rng2)
+ts2.truncate(before="2011-11", after="2011-12")
+```
+
+```text title="Out[123]"
+2011-11-06    0.437823
+2011-11-13   -0.293083
+2011-11-20   -0.059881
+2011-11-27    1.252450
+Freq: W-SUN, dtype: float64
+```
+
+```python title="In [124]"
+ts2["2011-11":"2011-12"]
+```
+
+```text title="Out[124]"
+2011-11-06    0.437823
+2011-11-13   -0.293083
+2011-11-20   -0.059881
+2011-11-27    1.252450
+2011-12-04    0.046611
+2011-12-11    0.059478
+2011-12-18   -0.286539
+2011-12-25    0.841669
+Freq: W-SUN, dtype: float64
+```
+
+`DatetimeIndex`の頻度の規則性を崩すような複雑なファンシーインデックスでも、頻度は失われますが、結果は`DatetimeIndex`になります。
+
+```python title="In [125]"
+ts2.iloc[[0, 2, 6]].index
+```
+
+```text title="Out[125]"
+DatetimeIndex(['2011-01-02', '2011-01-16', '2011-02-13'],
+              dtype='datetime64[us]', freq=None)
+```
+
+## 時刻と日付の成分 {/* #time-date-components */}
+
+`Timestamp`や、`DatetimeIndex`のようなタイムスタンプの集まりから、時刻と日付のいくつかのプロパティにアクセスできます。
+
+| プロパティ | 説明 |
+| --- | --- |
+| year | 日時の年 |
+| month | 日時の月 |
+| day | 日時の日 |
+| hour | 日時の時 |
+| minute | 日時の分 |
+| second | 日時の秒 |
+| microsecond | 日時のマイクロ秒 |
+| nanosecond | 日時のナノ秒 |
+| date | datetime.dateを返す（タイムゾーンの情報を含まない） |
+| time | datetime.timeを返す（タイムゾーンの情報を含まない） |
+| timetz | タイムゾーンの情報を持つ現地時刻のdatetime.timeを返す |
+| dayofyear | 年の初めから数えた日の番号 |
+| day_of_year | 年の初めから数えた日の番号 |
+| dayofweek | 曜日の番号（月曜日=0、日曜日=6） |
+| day_of_week | 曜日の番号（月曜日=0、日曜日=6） |
+| weekday | 曜日の番号（月曜日=0、日曜日=6） |
+| quarter | 日付の四半期（1〜3月=1、4〜6月=2など） |
+| days_in_month | 日時の月の日数 |
+| is_month_start | （頻度で定義される）月の最初の日かどうか |
+| is_month_end | （頻度で定義される）月の最後の日かどうか |
+| is_quarter_start | （頻度で定義される）四半期の最初の日かどうか |
+| is_quarter_end | （頻度で定義される）四半期の最後の日かどうか |
+| is_year_start | （頻度で定義される）年の最初の日かどうか |
+| is_year_end | （頻度で定義される）年の最後の日かどうか |
+| is_leap_year | 日付がうるう年に属するかどうか |
+
+:::note
+
+`DatetimeIndex.isocalendar().week`を使うと、年の中の週の情報にアクセスできます。
+
+:::
+
+さらに、日時のような値を持つ`Series`では、[.dtアクセサー](./basics.mdx#dt-accessor)の節で詳しく説明しているように、`.dt`アクセサーでこれらのプロパティにアクセスできます。
+
+ISO 8601規格のISO年の、年、週、日の成分も取得できます。
+
+```python title="In [126]"
+idx = pd.date_range(start="2019-12-29", freq="D", periods=4)
+idx.isocalendar()
+```
+
+```text title="Out[126]"
+            year  week  day
+2019-12-29  2019    52    7
+2019-12-30  2020     1    1
+2019-12-31  2020     1    2
+2020-01-01  2020     1    3
+```
+
+```python title="In [127]"
+idx.to_series().dt.isocalendar()
+```
+
+```text title="Out[127]"
+            year  week  day
+2019-12-29  2019    52    7
+2019-12-30  2020     1    1
+2019-12-31  2020     1    2
+2020-01-01  2020     1    3
+```
+
+## DateOffsetオブジェクト {/* #dateoffset-objects */}
+
+これまでの例では、頻度の文字列（例：`'D'`）を使って、次のものを定義する頻度を指定していました。
+
+- [`date_range()`](https://pandas.pydata.org/docs/reference/api/pandas.date_range.html)を使うときの、[`DatetimeIndex`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeIndex.html)の日時の間隔
+- [`Period`](https://pandas.pydata.org/docs/reference/api/pandas.Period.html)や[`PeriodIndex`](https://pandas.pydata.org/docs/reference/api/pandas.PeriodIndex.html)の頻度
+
+これらの頻度の文字列は、[`DateOffset`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.DateOffset.html)オブジェクトとそのサブクラスに対応します。[`DateOffset`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.DateOffset.html)は、時間の長さを表す[`Timedelta`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.html)に似ていますが、暦の期間の特定の規則に従います。たとえば、[`Timedelta`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.html)の1日は、常に日時を24時間進めます。一方、[`DateOffset`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.DateOffset.html)の1日は、夏時間のために1日が23時間、24時間、25時間のどれであっても、日時を翌日の同じ時刻に進めます。ただし、[`DateOffset`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.DateOffset.html)のサブクラスのうち、1時間以下のもの（`Hour`、`Minute`、`Second`、`Milli`、`Micro`、`Nano`）はすべて[`Timedelta`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.html)のように動作し、絶対的な時間に従います。
+
+基本的な[`DateOffset`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.DateOffset.html)は、`dateutil.relativedelta`（[relativedeltaのドキュメント](https://dateutil.readthedocs.io/en/stable/relativedelta.html)）と同じように動作し、指定した暦の期間だけ日時をずらします。ずらすには、算術演算子（`+`）を使えます。
+
+```python title="In [128]"
+# This particular day contains a day light savings time transition
+ts = pd.Timestamp("2016-10-30 00:00:00", tz="Europe/Helsinki")
+# Respects absolute time
+ts + pd.Timedelta(days=1)
+```
+
+```text title="Out[128]"
+Timestamp('2016-10-30 23:00:00+0200', tz='Europe/Helsinki')
+```
+
+```python title="In [129]"
+# Respects calendar time
+ts + pd.DateOffset(days=1)
+```
+
+```text title="Out[129]"
+Timestamp('2016-10-31 00:00:00+0200', tz='Europe/Helsinki')
+```
+
+```python title="In [130]"
+friday = pd.Timestamp("2018-01-05")
+friday.day_name()
+```
+
+```text title="Out[130]"
+'Friday'
+```
+
+```python title="In [131]"
+# Add 2 business days (Friday --> Tuesday)
+two_business_days = 2 * pd.offsets.BDay()
+friday + two_business_days
+```
+
+```text title="Out[131]"
+Timestamp('2018-01-09 00:00:00')
+```
+
+```python title="In [132]"
+(friday + two_business_days).day_name()
+```
+
+```text title="Out[132]"
+'Tuesday'
+```
+
+ほとんどの`DateOffset`には、関連付けられた頻度の文字列、つまりオフセットの別名があり、キーワード引数`freq`に渡せます。使える日付オフセットと、関連付けられた頻度の文字列は次のとおりです。
+
+| 日付オフセット | 頻度の文字列 | 説明 |
+| --- | --- | --- |
+| [`DateOffset`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.DateOffset.html) | なし | 汎用のオフセットのクラス。デフォルトは絶対的な24時間 |
+| [`BDay`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BDay.html)または[`BusinessDay`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BusinessDay.html) | `'B'` | 営業日（平日） |
+| [`CDay`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.CDay.html)または[`CustomBusinessDay`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.CustomBusinessDay.html) | `'C'` | 独自の営業日 |
+| [`Week`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.Week.html) | `'W'` | 1週間。特定の曜日を基点にすることもできる（基点の曜日は、週の期間の最後の日） |
+| [`WeekOfMonth`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.WeekOfMonth.html) | `'WOM'` | 各月の第y週のx番目の曜日 |
+| [`LastWeekOfMonth`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.LastWeekOfMonth.html) | `'LWOM'` | 各月の最終週のx番目の曜日 |
+| [`MonthEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.MonthEnd.html) | `'ME'` | 暦の月末 |
+| [`MonthBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.MonthBegin.html) | `'MS'` | 暦の月初 |
+| [`BMonthEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BMonthEnd.html)または[`BusinessMonthEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BusinessMonthEnd.html) | `'BME'` | 営業日の月末 |
+| [`BMonthBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BMonthBegin.html)または[`BusinessMonthBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BusinessMonthBegin.html) | `'BMS'` | 営業日の月初 |
+| [`CBMonthEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.CBMonthEnd.html)または[`CustomBusinessMonthEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.CustomBusinessMonthEnd.html) | `'CBME'` | 独自の営業日の月末 |
+| [`CBMonthBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.CBMonthBegin.html)または[`CustomBusinessMonthBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.CustomBusinessMonthBegin.html) | `'CBMS'` | 独自の営業日の月初 |
+| [`SemiMonthEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.SemiMonthEnd.html) | `'SME'` | 15日（またはほかのday_of_month）と、暦の月末 |
+| [`SemiMonthBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.SemiMonthBegin.html) | `'SMS'` | 15日（またはほかのday_of_month）と、暦の月初 |
+| [`QuarterEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.QuarterEnd.html) | `'QE'` | 暦の四半期末 |
+| [`QuarterBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.QuarterBegin.html) | `'QS'` | 暦の四半期初 |
+| [`BQuarterEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BQuarterEnd.html) | `'BQE'` | 営業日の四半期末 |
+| [`BQuarterBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BQuarterBegin.html) | `'BQS'` | 営業日の四半期初 |
+| [`FY5253Quarter`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.FY5253Quarter.html) | `'REQ'` | 小売業の（52-53週の）四半期 |
+| [`HalfYearEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.HalfYearEnd.html) | `'HYE'` | 暦の半期末 |
+| [`HalfYearBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.HalfYearBegin.html) | `'HYS'` | 暦の半期初 |
+| [`BHalfYearEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BHalfYearEnd.html) | `'BHYE'` | 営業日の半期末 |
+| [`BHalfYearBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BHalfYearBegin.html) | `'BHYS'` | 営業日の半期初 |
+| [`YearEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.YearEnd.html) | `'YE'` | 暦の年末 |
+| [`YearBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.YearBegin.html) | `'YS'`または`'BYS'` | 暦の年初 |
+| [`BYearEnd`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BYearEnd.html) | `'BYE'` | 営業日の年末 |
+| [`BYearBegin`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BYearBegin.html) | `'BYS'` | 営業日の年初 |
+| [`FY5253`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.FY5253.html) | `'RE'` | 小売業の（52-53週の）年 |
+| [`Easter`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.Easter.html) | なし | 復活祭の祝日 |
+| [`BusinessHour`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BusinessHour.html) | `'bh'` | 営業時間 |
+| [`CustomBusinessHour`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.CustomBusinessHour.html) | `'cbh'` | 独自の営業時間 |
+| [`Day`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.Day.html) | `'D'` | 暦の1日 |
+| [`Hour`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.Hour.html) | `'h'` | 1時間 |
+| [`Minute`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.Minute.html) | `'min'` | 1分 |
+| [`Second`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.Second.html) | `'s'` | 1秒 |
+| [`Milli`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.Milli.html) | `'ms'` | 1ミリ秒 |
+| [`Micro`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.Micro.html) | `'us'` | 1マイクロ秒 |
+| [`Nano`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.Nano.html) | `'ns'` | 1ナノ秒 |
+
+`DateOffset`には、オフセットに対して有効な日付まで、日付をそれぞれ前または後ろに移動する`rollforward()`メソッドと`rollback()`メソッドもあります。たとえば、営業日のオフセットは平日に対して働くので、週末（土曜日と日曜日）に当たる日付を月曜日に進めます。
+
+```python title="In [133]"
+ts = pd.Timestamp("2018-01-06 00:00:00")
+ts.day_name()
+```
+
+```text title="Out[133]"
+'Saturday'
+```
+
+```python title="In [134]"
+# BusinessHour's valid offset dates are Monday through Friday
+offset = pd.offsets.BusinessHour(start="09:00")
+# Bring the date to the closest offset date (Monday)
+offset.rollforward(ts)
+```
+
+```text title="Out[134]"
+Timestamp('2018-01-08 09:00:00')
+```
+
+```python title="In [135]"
+# Date is brought to the closest offset date first and then the hour is added
+ts + offset
+```
+
+```text title="Out[135]"
+Timestamp('2018-01-08 10:00:00')
+```
+
+どちらのメソッドも、移動するのは*条件に当てはまる*場合だけです。すでに有効なオフセットの日付は、そのまま返されます。そのため、このような日付では`rollforward()`と`rollback()`の結果は同じです。日付がすでに有効かどうかを調べるには`is_on_offset()`を使い、無条件に移動するにはオフセットを足すか引いてください。
+
+```python title="In [136]"
+# The last business day of July 2021, so already a valid BMonthEnd date
+ts = pd.Timestamp("2021-07-30")
+offset = pd.offsets.BMonthEnd()
+offset.is_on_offset(ts)
+```
+
+```text title="Out[136]"
+True
+```
+
+```python title="In [137]"
+offset.rollback(ts)
+```
+
+```text title="Out[137]"
+Timestamp('2021-07-30 00:00:00')
+```
+
+```python title="In [138]"
+offset.rollforward(ts)
+```
+
+```text title="Out[138]"
+Timestamp('2021-07-30 00:00:00')
+```
+
+```python title="In [139]"
+# Subtract the offset to always move to the previous business month end
+ts - offset
+```
+
+```text title="Out[139]"
+Timestamp('2021-06-30 00:00:00')
+```
+
+これらの操作は、デフォルトで時刻（時、分など）の情報を保ちます。時刻を午前0時に戻すには、（操作に時刻の情報を含めたいかどうかによって）操作を適用する前か後に`normalize()`を使います。
+
+```python title="In [140]"
+ts = pd.Timestamp("2014-01-01 09:00")
+day = pd.offsets.Day()
+day + ts
+```
+
+```text title="Out[140]"
+Timestamp('2014-01-02 09:00:00')
+```
+
+```python title="In [141]"
+(day + ts).normalize()
+```
+
+```text title="Out[141]"
+Timestamp('2014-01-02 00:00:00')
+```
+
+```python title="In [142]"
+ts = pd.Timestamp("2014-01-01 22:00")
+hour = pd.offsets.Hour()
+hour + ts
+```
+
+```text title="Out[142]"
+Timestamp('2014-01-01 23:00:00')
+```
+
+```python title="In [143]"
+(hour + ts).normalize()
+```
+
+```text title="Out[143]"
+Timestamp('2014-01-01 00:00:00')
+```
+
+```python title="In [144]"
+(hour + pd.Timestamp("2014-01-01 23:30")).normalize()
+```
+
+```text title="Out[144]"
+Timestamp('2014-01-02 00:00:00')
+```
+
+### 引数を取るオフセット {/* #parametric-offsets */}
+
+オフセットの中には、作るときに「引数を指定」して、動作を変えられるものがあります。たとえば、週ごとのデータを生成する`Week`オフセットは`weekday`引数を受け付け、生成される日付は常に特定の曜日になります。
+
+```python title="In [145]"
+d = datetime.datetime(2008, 8, 18, 9, 0)
+d
+```
+
+```text title="Out[145]"
+datetime.datetime(2008, 8, 18, 9, 0)
+```
+
+```python title="In [146]"
+d + pd.offsets.Week()
+```
+
+```text title="Out[146]"
+Timestamp('2008-08-25 09:00:00')
+```
+
+```python title="In [147]"
+d + pd.offsets.Week(weekday=4)
+```
+
+```text title="Out[147]"
+Timestamp('2008-08-22 09:00:00')
+```
+
+```python title="In [148]"
+(d + pd.offsets.Week(weekday=4)).weekday()
+```
+
+```text title="Out[148]"
+4
+```
+
+```python title="In [149]"
+d - pd.offsets.Week()
+```
+
+```text title="Out[149]"
+Timestamp('2008-08-11 09:00:00')
+```
+
+`normalize`オプションは、足し算と引き算で有効です。
+
+```python title="In [150]"
+d + pd.offsets.Week(normalize=True)
+```
+
+```text title="Out[150]"
+Timestamp('2008-08-25 00:00:00')
+```
+
+```python title="In [151]"
+d - pd.offsets.Week(normalize=True)
+```
+
+```text title="Out[151]"
+Timestamp('2008-08-11 00:00:00')
+```
+
+もう1つの例は、`YearEnd`に特定の終わりの月を指定することです。
+
+```python title="In [152]"
+d + pd.offsets.YearEnd()
+```
+
+```text title="Out[152]"
+Timestamp('2008-12-31 09:00:00')
+```
+
+```python title="In [153]"
+d + pd.offsets.YearEnd(month=6)
+```
+
+```text title="Out[153]"
+Timestamp('2009-06-30 09:00:00')
+```
+
+### `Series`や`DatetimeIndex`でのオフセットの使用 {/* #using-offsets-with-series-datetimeindex */}
+
+オフセットは、`Series`や`DatetimeIndex`で使って、各要素に適用できます。
+
+```python title="In [154]"
+rng = pd.date_range("2012-01-01", "2012-01-03")
+s = pd.Series(rng)
+rng
+```
+
+```text title="Out[154]"
+DatetimeIndex(['2012-01-01', '2012-01-02', '2012-01-03'],
+              dtype='datetime64[us]', freq='D')
+```
+
+```python title="In [155]"
+rng + pd.DateOffset(months=2)
+```
+
+```text title="Out[155]"
+DatetimeIndex(['2012-03-01', '2012-03-02', '2012-03-03'],
+              dtype='datetime64[us]', freq=None)
+```
+
+```python title="In [156]"
+s + pd.DateOffset(months=2)
+```
+
+```text title="Out[156]"
+0   2012-03-01
+1   2012-03-02
+2   2012-03-03
+dtype: datetime64[us]
+```
+
+```python title="In [157]"
+s - pd.DateOffset(months=2)
+```
+
+```text title="Out[157]"
+0   2011-11-01
+1   2011-11-02
+2   2011-11-03
+dtype: datetime64[us]
+```
+
+オフセットのクラスが`Timedelta`に直接対応する場合（`Hour`、`Minute`、`Second`、`Micro`、`Milli`、`Nano`）は、`Timedelta`とまったく同じように使えます。ほかの例は、[Timedeltaの節](./timedeltas.mdx#operations)を参照してください。
+
+```python title="In [158]"
+s - pd.offsets.Day(2)
+```
+
+```text title="Out[158]"
+0   2011-12-30
+1   2011-12-31
+2   2012-01-01
+dtype: datetime64[us]
+```
+
+```python title="In [159]"
+td = s - pd.Series(pd.date_range("2011-12-29", "2011-12-31"))
+td
+```
+
+```text title="Out[159]"
+0   3 days
+1   3 days
+2   3 days
+dtype: timedelta64[us]
+```
+
+```python title="In [160]"
+td + pd.offsets.Minute(15)
+```
+
+```text title="Out[160]"
+0   3 days 00:15:00
+1   3 days 00:15:00
+2   3 days 00:15:00
+dtype: timedelta64[us]
+```
+
+一部のオフセット（`BQuarterEnd`など）には、ベクトル化された実装がないことに注意してください。使うことはできますが、計算がかなり遅くなることがあり、`PerformanceWarning`が表示されます。
+
+```python title="In [161]"
+rng + pd.offsets.BQuarterEnd()
+```
+
+```text title="Out[161]"
+DatetimeIndex(['2012-03-30', '2012-03-30', '2012-03-30'],
+              dtype='datetime64[us]', freq=None)
+```
+
+### 独自の営業日 {/* #custom-business-days */}
+
+`CDay`クラス、つまり`CustomBusinessDay`クラスは、引数を取る`BusinessDay`クラスです。その地域の祝日と週末の慣習を考慮した、独自の営業日のカレンダーを作るために使えます。
+
+興味深い例として、金曜日と土曜日を週末とするエジプトを見てみましょう。
+
+```python title="In [162]"
+weekmask_egypt = "Sun Mon Tue Wed Thu"
+# They also observe International Workers' Day so let's
+# add that for a couple of years
+
+holidays = [
+    "2012-05-01",
+    datetime.datetime(2013, 5, 1),
+    np.datetime64("2014-05-01"),
+]
+bday_egypt = pd.offsets.CustomBusinessDay(
+    holidays=holidays,
+    weekmask=weekmask_egypt,
+)
+dt = datetime.datetime(2013, 4, 30)
+dt + 2 * bday_egypt
+```
+
+```text title="Out[162]"
+Timestamp('2013-05-05 00:00:00')
+```
+
+曜日の名前に対応付けてみましょう。
+
+```python title="In [163]"
+dts = pd.date_range(dt, periods=5, freq=bday_egypt)
+pd.Series(dts.day_of_week, dts).map(pd.Series("Mon Tue Wed Thu Fri Sat Sun".split()))
+```
+
+```text title="Out[163]"
+2013-04-30    Tue
+2013-05-02    Thu
+2013-05-05    Sun
+2013-05-06    Mon
+2013-05-07    Tue
+Freq: C, dtype: str
+```
+
+祝日のカレンダーを使って、祝日のリストを指定できます。詳しくは、[祝日のカレンダー](#holidays-holiday-calendars)の節を参照してください。
+
+```python title="In [164]"
+from pandas.tseries.holiday import USFederalHolidayCalendar
+bday_us = pd.offsets.CustomBusinessDay(calendar=USFederalHolidayCalendar())
+# Friday before MLK Day
+dt = datetime.datetime(2014, 1, 17)
+# Tuesday after MLK Day (Monday is skipped because it's a holiday)
+dt + bday_us
+```
+
+```text title="Out[164]"
+Timestamp('2014-01-21 00:00:00')
+```
+
+特定の祝日のカレンダーに従う月ごとのオフセットは、いつもの方法で定義できます。
+
+```python title="In [165]"
+bmth_us = pd.offsets.CustomBusinessMonthBegin(calendar=USFederalHolidayCalendar())
+# Skip new years
+dt = datetime.datetime(2013, 12, 17)
+dt + bmth_us
+```
+
+```text title="Out[165]"
+Timestamp('2014-01-02 00:00:00')
+```
+
+```python title="In [166]"
+# Define date index with custom offset
+pd.date_range(start="20100101", end="20120101", freq=bmth_us)
+```
+
+```text title="Out[166]"
+DatetimeIndex(['2010-01-04', '2010-02-01', '2010-03-01', '2010-04-01',
+               '2010-05-03', '2010-06-01', '2010-07-01', '2010-08-02',
+               '2010-09-01', '2010-10-01', '2010-11-01', '2010-12-01',
+               '2011-01-03', '2011-02-01', '2011-03-01', '2011-04-01',
+               '2011-05-02', '2011-06-01', '2011-07-01', '2011-08-01',
+               '2011-09-01', '2011-10-03', '2011-11-01', '2011-12-01'],
+              dtype='datetime64[us]', freq='CBMS')
+```
+
+:::note
+
+頻度の文字列「C」は、CustomBusinessDayのDateOffsetが使われていることを示します。CustomBusinessDayは引数を取る型なので、CustomBusinessDayのインスタンスは互いに異なることがあり、頻度の文字列「C」からはそれがわからない点に注意することが重要です。そのため、利用者は、自分のアプリケーションの中で、頻度の文字列「C」が一貫して使われるようにする必要があります。
+
+:::
+
+### 営業時間 {/* #business-hour */}
+
+`BusinessHour`クラスは、`BusinessDay`での営業時間を表し、特定の開始時刻と終了時刻を使えます。
+
+デフォルトでは、`BusinessHour`は9:00〜17:00を営業時間とします。`BusinessHour`を足すと、`Timestamp`が1時間単位で進みます。対象の`Timestamp`が営業時間の外にある場合は、次の営業時間に移動してから進みます。結果が営業時間の終わりを超える場合、残りの時間は次の営業日に加えられます。
+
+```python title="In [167]"
+bh = pd.offsets.BusinessHour()
+bh
+```
+
+```text title="Out[167]"
+<BusinessHour: bh=09:00-17:00>
+```
+
+```python title="In [168]"
+# 2014-08-01 is Friday
+pd.Timestamp("2014-08-01 10:00").weekday()
+```
+
+```text title="Out[168]"
+4
+```
+
+```python title="In [169]"
+pd.Timestamp("2014-08-01 10:00") + bh
+```
+
+```text title="Out[169]"
+Timestamp('2014-08-01 11:00:00')
+```
+
+```python title="In [170]"
+# Below example is the same as: pd.Timestamp('2014-08-01 09:00') + bh
+pd.Timestamp("2014-08-01 08:00") + bh
+```
+
+```text title="Out[170]"
+Timestamp('2014-08-01 10:00:00')
+```
+
+```python title="In [171]"
+# If the results is on the end time, move to the next business day
+pd.Timestamp("2014-08-01 16:00") + bh
+```
+
+```text title="Out[171]"
+Timestamp('2014-08-04 09:00:00')
+```
+
+```python title="In [172]"
+# Remainings are added to the next day
+pd.Timestamp("2014-08-01 16:30") + bh
+```
+
+```text title="Out[172]"
+Timestamp('2014-08-04 09:30:00')
+```
+
+```python title="In [173]"
+# Adding 2 business hours
+pd.Timestamp("2014-08-01 10:00") + pd.offsets.BusinessHour(2)
+```
+
+```text title="Out[173]"
+Timestamp('2014-08-01 12:00:00')
+```
+
+```python title="In [174]"
+# Subtracting 3 business hours
+pd.Timestamp("2014-08-01 10:00") + pd.offsets.BusinessHour(-3)
+```
+
+```text title="Out[174]"
+Timestamp('2014-07-31 15:00:00')
+```
+
+キーワードで`start`と`end`の時刻を指定することもできます。引数は、`hour:minute`の形の`str`か、`datetime.time`のインスタンスでなければなりません。営業時間に秒、マイクロ秒、ナノ秒を指定すると、`ValueError`になります。
+
+```python title="In [175]"
+bh = pd.offsets.BusinessHour(start="11:00", end=datetime.time(20, 0))
+bh
+```
+
+```text title="Out[175]"
+<BusinessHour: bh=11:00-20:00>
+```
+
+```python title="In [176]"
+pd.Timestamp("2014-08-01 13:00") + bh
+```
+
+```text title="Out[176]"
+Timestamp('2014-08-01 14:00:00')
+```
+
+```python title="In [177]"
+pd.Timestamp("2014-08-01 09:00") + bh
+```
+
+```text title="Out[177]"
+Timestamp('2014-08-01 12:00:00')
+```
+
+```python title="In [178]"
+pd.Timestamp("2014-08-01 18:00") + bh
+```
+
+```text title="Out[178]"
+Timestamp('2014-08-01 19:00:00')
+```
+
+`end`より遅い`start`の時刻を渡すと、深夜の営業時間を表します。この場合、営業時間は午前0時を超えて、翌日と重なります。有効な営業時間かどうかは、有効な`BusinessDay`から始まったかどうかで区別されます。
+
+```python title="In [179]"
+bh = pd.offsets.BusinessHour(start="17:00", end="09:00")
+bh
+```
+
+```text title="Out[179]"
+<BusinessHour: bh=17:00-09:00>
+```
+
+```python title="In [180]"
+pd.Timestamp("2014-08-01 17:00") + bh
+```
+
+```text title="Out[180]"
+Timestamp('2014-08-01 18:00:00')
+```
+
+```python title="In [181]"
+pd.Timestamp("2014-08-01 23:00") + bh
+```
+
+```text title="Out[181]"
+Timestamp('2014-08-02 00:00:00')
+```
+
+```python title="In [182]"
+# Although 2014-08-02 is Saturday,
+# it is valid because it starts from 08-01 (Friday).
+pd.Timestamp("2014-08-02 04:00") + bh
+```
+
+```text title="Out[182]"
+Timestamp('2014-08-02 05:00:00')
+```
+
+```python title="In [183]"
+# Although 2014-08-04 is Monday,
+# it is out of business hours because it starts from 08-03 (Sunday).
+pd.Timestamp("2014-08-04 04:00") + bh
+```
+
+```text title="Out[183]"
+Timestamp('2014-08-04 18:00:00')
+```
+
+営業時間の外の時刻に`BusinessHour.rollforward`と`rollback`を適用すると、次の営業時間の始まり、または前日の終わりになります。ほかのオフセットとは違って、`BusinessHour.rollforward`は、定義上、`apply`とは異なる結果を出力することがあります。
+
+これは、ある日の営業時間の終わりが、次の日の営業時間の始まりと等しいからです。たとえば、デフォルトの営業時間（9:00〜17:00）では、`2014-08-01 17:00`と`2014-08-04 09:00`の間に隔たりはありません（0分です）。
+
+```python title="In [184]"
+# This adjusts a Timestamp to business hour edge
+pd.offsets.BusinessHour().rollback(pd.Timestamp("2014-08-02 15:00"))
+```
+
+```text title="Out[184]"
+Timestamp('2014-08-01 17:00:00')
+```
+
+```python title="In [185]"
+pd.offsets.BusinessHour().rollforward(pd.Timestamp("2014-08-02 15:00"))
+```
+
+```text title="Out[185]"
+Timestamp('2014-08-04 09:00:00')
+```
+
+```python title="In [186]"
+# It is the same as BusinessHour() + pd.Timestamp('2014-08-01 17:00').
+# And it is the same as BusinessHour() + pd.Timestamp('2014-08-04 09:00')
+pd.offsets.BusinessHour() + pd.Timestamp("2014-08-02 15:00")
+```
+
+```text title="Out[186]"
+Timestamp('2014-08-04 10:00:00')
+```
+
+```python title="In [187]"
+# BusinessDay results (for reference)
+pd.offsets.BusinessHour().rollforward(pd.Timestamp("2014-08-02"))
+```
+
+```text title="Out[187]"
+Timestamp('2014-08-04 09:00:00')
+```
+
+```python title="In [188]"
+# It is the same as BusinessDay() + pd.Timestamp('2014-08-01')
+# The result is the same as rollworward because BusinessDay never overlap.
+pd.offsets.BusinessHour() + pd.Timestamp("2014-08-02")
+```
+
+```text title="Out[188]"
+Timestamp('2014-08-04 10:00:00')
+```
+
+`BusinessHour`は、土曜日と日曜日を休日とみなします。任意の祝日を使うには、次の節で説明する`CustomBusinessHour`オフセットを使えます。
+
+### 独自の営業時間 {/* #custom-business-hour */}
+
+`CustomBusinessHour`は、`BusinessHour`と`CustomBusinessDay`を組み合わせたもので、任意の祝日を指定できます。`CustomBusinessHour`は、指定した独自の祝日を飛ばすことを除いて、`BusinessHour`と同じように動作します。
+
+```python title="In [189]"
+from pandas.tseries.holiday import USFederalHolidayCalendar
+bhour_us = pd.offsets.CustomBusinessHour(calendar=USFederalHolidayCalendar())
+# Friday before MLK Day
+dt = datetime.datetime(2014, 1, 17, 15)
+dt + bhour_us
+```
+
+```text title="Out[189]"
+Timestamp('2014-01-17 16:00:00')
+```
+
+```python title="In [190]"
+# Tuesday after MLK Day (Monday is skipped because it's a holiday)
+dt + bhour_us * 2
+```
+
+```text title="Out[190]"
+Timestamp('2014-01-21 09:00:00')
+```
+
+`BusinessHour`と`CustomBusinessDay`のどちらかで使えるキーワード引数を使えます。
+
+```python title="In [191]"
+bhour_mon = pd.offsets.CustomBusinessHour(start="10:00", weekmask="Tue Wed Thu Fri")
+# Monday is skipped because it's a holiday, business hour starts from 10:00
+dt + bhour_mon * 2
+```
+
+```text title="Out[191]"
+Timestamp('2014-01-21 10:00:00')
+```
+
+### オフセットの別名 {/* #offset-aliases */}
+
+よく使われる時系列の頻度には、いくつかの文字列の別名があります。これらの別名を*オフセットの別名*と呼びます。
+
+| 別名 | 説明 |
+| --- | --- |
+| B | 営業日の頻度 |
+| C | 独自の営業日の頻度 |
+| D | 暦日の頻度 |
+| W | 週の頻度（デフォルトの基点は日曜日。つまりW-SUN） |
+| ME | 月末の頻度 |
+| SME | 半月末の頻度（15日と月末） |
+| BME | 営業日の月末の頻度 |
+| CBME | 独自の営業日の月末の頻度 |
+| MS | 月初の頻度 |
+| SMS | 半月初の頻度（1日と15日） |
+| BMS | 営業日の月初の頻度 |
+| CBMS | 独自の営業日の月初の頻度 |
+| QE | 四半期末の頻度 |
+| BQE | 営業日の四半期末の頻度 |
+| QS | 四半期初の頻度 |
+| BQS | 営業日の四半期初の頻度 |
+| YE | 年末の頻度 |
+| BYE | 営業日の年末の頻度 |
+| YS | 年初の頻度 |
+| BYS | 営業日の年初の頻度 |
+| h | 1時間の頻度 |
+| bh | 営業時間の頻度 |
+| cbh | 独自の営業時間の頻度 |
+| min | 1分の頻度 |
+| s | 1秒の頻度 |
+| ms | ミリ秒 |
+| us | マイクロ秒 |
+| ns | ナノ秒 |
+
+:::note
+
+上のオフセットの別名を使う場合、[`date_range()`](https://pandas.pydata.org/docs/reference/api/pandas.date_range.html)や[`bdate_range()`](https://pandas.pydata.org/docs/reference/api/pandas.bdate_range.html)などの関数は、`start_date`と`end_date`で定義される区間にあるタイムスタンプだけを返すことに注意してください。`start_date`が頻度に対応しない場合、返されるタイムスタンプは、次の有効なタイムスタンプから始まります。`end_date`も同じで、返されるタイムスタンプは、前の有効なタイムスタンプで終わります。
+
+たとえば、オフセット`MS`で、`start_date`が月の最初の日でない場合、返されるタイムスタンプは翌月の最初の日から始まります。`end_date`が月の最初の日でない場合、返される最後のタイムスタンプは、その月の最初の日になります。
+
+```python title="In [192]"
+dates_lst_1 = pd.date_range("2020-01-06", "2020-04-03", freq="MS")
+dates_lst_1
+```
+
+```text title="Out[192]"
+DatetimeIndex(['2020-02-01', '2020-03-01', '2020-04-01'],
+              dtype='datetime64[us]', freq='MS')
+```
+
+```python title="In [193]"
+dates_lst_2 = pd.date_range("2020-01-01", "2020-04-01", freq="MS")
+dates_lst_2
+```
+
+```text title="Out[193]"
+DatetimeIndex(['2020-01-01', '2020-02-01', '2020-03-01', '2020-04-01'],
+              dtype='datetime64[us]', freq='MS')
+```
+
+上の例で、[`date_range()`](https://pandas.pydata.org/docs/reference/api/pandas.date_range.html)と[`bdate_range()`](https://pandas.pydata.org/docs/reference/api/pandas.bdate_range.html)は、`start_date`と`end_date`の間の有効なタイムスタンプだけを返すことがわかります。これらが、指定した頻度で有効なタイムスタンプでない場合は、`start_date`では次の値に（`end_date`では前の値に）移動します。
+
+:::
+
+### 期間の別名 {/* #period-aliases */}
+
+よく使われる時系列の頻度には、いくつかの文字列の別名があります。これらの別名を*期間の別名*と呼びます。
+
+| 別名 | 説明 |
+| --- | --- |
+| B | 営業日の頻度 |
+| D | 暦日の頻度 |
+| W | 週の頻度（デフォルトの基点は日曜日。つまりW-SUN） |
+| M | 月の頻度 |
+| Q | 四半期の頻度 |
+| Y | 年の頻度 |
+| h | 1時間の頻度 |
+| min | 1分の頻度 |
+| s | 1秒の頻度 |
+| ms | ミリ秒 |
+| us | マイクロ秒 |
+| ns | ナノ秒 |
+
+### 別名の組み合わせ {/* #combining-aliases */}
+
+前に見たように、別名とオフセットのインスタンスは、ほとんどの関数で置き換えて使えます。
+
+```python title="In [194]"
+pd.date_range(start, periods=5, freq="B")
+```
+
+```text title="Out[194]"
+DatetimeIndex(['2011-01-03', '2011-01-04', '2011-01-05', '2011-01-06',
+               '2011-01-07'],
+              dtype='datetime64[us]', freq='B')
+```
+
+```python title="In [195]"
+pd.date_range(start, periods=5, freq=pd.offsets.BDay())
+```
+
+```text title="Out[195]"
+DatetimeIndex(['2011-01-03', '2011-01-04', '2011-01-05', '2011-01-06',
+               '2011-01-07'],
+              dtype='datetime64[us]', freq='B')
+```
+
+日のオフセットと、日より細かいオフセットを組み合わせられます。
+
+```python title="In [196]"
+pd.date_range(start, periods=10, freq="2h20min")
+```
+
+```text title="Out[196]"
+DatetimeIndex(['2011-01-01 00:00:00', '2011-01-01 02:20:00',
+               '2011-01-01 04:40:00', '2011-01-01 07:00:00',
+               '2011-01-01 09:20:00', '2011-01-01 11:40:00',
+               '2011-01-01 14:00:00', '2011-01-01 16:20:00',
+               '2011-01-01 18:40:00', '2011-01-01 21:00:00'],
+              dtype='datetime64[us]', freq='140min')
+```
+
+```python title="In [197]"
+pd.date_range(start, periods=10, freq="1D10us")
+```
+
+```text title="Out[197]"
+DatetimeIndex([       '2011-01-01 00:00:00', '2011-01-02 00:00:00.000010',
+               '2011-01-03 00:00:00.000020', '2011-01-04 00:00:00.000030',
+               '2011-01-05 00:00:00.000040', '2011-01-06 00:00:00.000050',
+               '2011-01-07 00:00:00.000060', '2011-01-08 00:00:00.000070',
+               '2011-01-09 00:00:00.000080', '2011-01-10 00:00:00.000090'],
+              dtype='datetime64[us]', freq='86400000010us')
+```
+
+### 基点付きのオフセット {/* #anchored-offsets */}
+
+一部の頻度では、基点を示す接尾辞を指定できます。
+
+| 別名 | 説明 |
+| --- | --- |
+| W-SUN | 週の頻度。週は日曜日に終わる。「W」と同じ |
+| W-MON | 週の頻度。週は月曜日に終わる |
+| W-TUE | 週の頻度。週は火曜日に終わる |
+| W-WED | 週の頻度。週は水曜日に終わる |
+| W-THU | 週の頻度。週は木曜日に終わる |
+| W-FRI | 週の頻度。週は金曜日に終わる |
+| W-SAT | 週の頻度。週は土曜日に終わる |
+| (B)QE-DEC | 四半期の頻度。年は12月に終わる。「QE」と同じ |
+| (B)QE-JAN | 四半期の頻度。年は1月に終わる |
+| (B)QE-FEB | 四半期の頻度。年は2月に終わる |
+| (B)QE-MAR | 四半期の頻度。年は3月に終わる |
+| (B)QE-APR | 四半期の頻度。年は4月に終わる |
+| (B)QE-MAY | 四半期の頻度。年は5月に終わる |
+| (B)QE-JUN | 四半期の頻度。年は6月に終わる |
+| (B)QE-JUL | 四半期の頻度。年は7月に終わる |
+| (B)QE-AUG | 四半期の頻度。年は8月に終わる |
+| (B)QE-SEP | 四半期の頻度。年は9月に終わる |
+| (B)QE-OCT | 四半期の頻度。年は10月に終わる |
+| (B)QE-NOV | 四半期の頻度。年は11月に終わる |
+| (B)QS-JAN | 四半期の頻度。年は1月に始まる。「QS」と同じ |
+| (B)QS-FEB | 四半期の頻度。年は2月に始まる |
+| (B)QS-MAR | 四半期の頻度。年は3月に始まる |
+| (B)QS-APR | 四半期の頻度。年は4月に始まる |
+| (B)QS-MAY | 四半期の頻度。年は5月に始まる |
+| (B)QS-JUN | 四半期の頻度。年は6月に始まる |
+| (B)QS-JUL | 四半期の頻度。年は7月に始まる |
+| (B)QS-AUG | 四半期の頻度。年は8月に始まる |
+| (B)QS-SEP | 四半期の頻度。年は9月に始まる |
+| (B)QS-OCT | 四半期の頻度。年は10月に始まる |
+| (B)QS-NOV | 四半期の頻度。年は11月に始まる |
+| (B)QS-DEC | 四半期の頻度。年は12月に始まる |
+| (B)YE-DEC | 年の頻度。基点は12月末。「YE」と同じ |
+| (B)YE-JAN | 年の頻度。基点は1月末 |
+| (B)YE-FEB | 年の頻度。基点は2月末 |
+| (B)YE-MAR | 年の頻度。基点は3月末 |
+| (B)YE-APR | 年の頻度。基点は4月末 |
+| (B)YE-MAY | 年の頻度。基点は5月末 |
+| (B)YE-JUN | 年の頻度。基点は6月末 |
+| (B)YE-JUL | 年の頻度。基点は7月末 |
+| (B)YE-AUG | 年の頻度。基点は8月末 |
+| (B)YE-SEP | 年の頻度。基点は9月末 |
+| (B)YE-OCT | 年の頻度。基点は10月末 |
+| (B)YE-NOV | 年の頻度。基点は11月末 |
+| (B)YS-JAN | 年の頻度。基点は1月初め。「YS」と同じ |
+| (B)YS-FEB | 年の頻度。基点は2月初め |
+| (B)YS-MAR | 年の頻度。基点は3月初め |
+| (B)YS-APR | 年の頻度。基点は4月初め |
+| (B)YS-MAY | 年の頻度。基点は5月初め |
+| (B)YS-JUN | 年の頻度。基点は6月初め |
+| (B)YS-JUL | 年の頻度。基点は7月初め |
+| (B)YS-AUG | 年の頻度。基点は8月初め |
+| (B)YS-SEP | 年の頻度。基点は9月初め |
+| (B)YS-OCT | 年の頻度。基点は10月初め |
+| (B)YS-NOV | 年の頻度。基点は11月初め |
+| (B)YS-DEC | 年の頻度。基点は12月初め |
+
+これらは、`date_range`、`bdate_range`、`DatetimeIndex`のコンストラクター、そのほかpandasの時系列に関するさまざまな関数の引数として使えます。
+
+任意の日付から1年ごとのように、基点のない暦の間隔にするには、`freq=pd.DateOffset(years=1)`のような[`DateOffset`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.DateOffset.html)を渡します。
+
+### 基点付きのオフセットの意味論 {/* #anchored-offset-semantics */}
+
+特定の頻度の始まりや終わりを基点とするオフセット（`MonthEnd`、`MonthBegin`、`WeekEnd`など）では、前後への移動に次の規則が適用されます。
+
+`n`が0でない場合、指定した日付が基点の上になければ、次の（前の）基点に移動し、さらに`|n|-1`回だけ前後に移動します。
+
+```python title="In [198]"
+pd.Timestamp("2014-01-02") + pd.offsets.MonthBegin(n=1)
+```
+
+```text title="Out[198]"
+Timestamp('2014-02-01 00:00:00')
+```
+
+```python title="In [199]"
+pd.Timestamp("2014-01-02") + pd.offsets.MonthEnd(n=1)
+```
+
+```text title="Out[199]"
+Timestamp('2014-01-31 00:00:00')
+```
+
+```python title="In [200]"
+pd.Timestamp("2014-01-02") - pd.offsets.MonthBegin(n=1)
+```
+
+```text title="Out[200]"
+Timestamp('2014-01-01 00:00:00')
+```
+
+```python title="In [201]"
+pd.Timestamp("2014-01-02") - pd.offsets.MonthEnd(n=1)
+```
+
+```text title="Out[201]"
+Timestamp('2013-12-31 00:00:00')
+```
+
+```python title="In [202]"
+pd.Timestamp("2014-01-02") + pd.offsets.MonthBegin(n=4)
+```
+
+```text title="Out[202]"
+Timestamp('2014-05-01 00:00:00')
+```
+
+```python title="In [203]"
+pd.Timestamp("2014-01-02") - pd.offsets.MonthBegin(n=4)
+```
+
+```text title="Out[203]"
+Timestamp('2013-10-01 00:00:00')
+```
+
+指定した日付が基点の上に*ある*場合は、`|n|`個の基点だけ前後に移動します。
+
+```python title="In [204]"
+pd.Timestamp("2014-01-01") + pd.offsets.MonthBegin(n=1)
+```
+
+```text title="Out[204]"
+Timestamp('2014-02-01 00:00:00')
+```
+
+```python title="In [205]"
+pd.Timestamp("2014-01-31") + pd.offsets.MonthEnd(n=1)
+```
+
+```text title="Out[205]"
+Timestamp('2014-02-28 00:00:00')
+```
+
+```python title="In [206]"
+pd.Timestamp("2014-01-01") - pd.offsets.MonthBegin(n=1)
+```
+
+```text title="Out[206]"
+Timestamp('2013-12-01 00:00:00')
+```
+
+```python title="In [207]"
+pd.Timestamp("2014-01-31") - pd.offsets.MonthEnd(n=1)
+```
+
+```text title="Out[207]"
+Timestamp('2013-12-31 00:00:00')
+```
+
+```python title="In [208]"
+pd.Timestamp("2014-01-01") + pd.offsets.MonthBegin(n=4)
+```
+
+```text title="Out[208]"
+Timestamp('2014-05-01 00:00:00')
+```
+
+```python title="In [209]"
+pd.Timestamp("2014-01-31") - pd.offsets.MonthBegin(n=4)
+```
+
+```text title="Out[209]"
+Timestamp('2013-10-01 00:00:00')
+```
+
+`n=0`の場合、日付が基点の上にあれば移動せず、そうでなければ次の基点まで進みます。
+
+```python title="In [210]"
+pd.Timestamp("2014-01-02") + pd.offsets.MonthBegin(n=0)
+```
+
+```text title="Out[210]"
+Timestamp('2014-02-01 00:00:00')
+```
+
+```python title="In [211]"
+pd.Timestamp("2014-01-02") + pd.offsets.MonthEnd(n=0)
+```
+
+```text title="Out[211]"
+Timestamp('2014-01-31 00:00:00')
+```
+
+```python title="In [212]"
+pd.Timestamp("2014-01-01") + pd.offsets.MonthBegin(n=0)
+```
+
+```text title="Out[212]"
+Timestamp('2014-01-01 00:00:00')
+```
+
+```python title="In [213]"
+pd.Timestamp("2014-01-31") + pd.offsets.MonthEnd(n=0)
+```
+
+```text title="Out[213]"
+Timestamp('2014-01-31 00:00:00')
+```
+
+### 祝日と祝日のカレンダー {/* #holidays-holiday-calendars */}
+
+祝日とカレンダーを使うと、`CustomBusinessDay`や、あらかじめ決められた祝日の集まりが必要なほかの分析で使う祝日の規則を、簡単に定義できます。`AbstractHolidayCalendar`クラスには、祝日のリストを返すために必要なメソッドがすべてあり、特定の祝日のカレンダーのクラスでは、`rules`だけを定義すれば済みます。さらに、クラスの属性`start_date`と`end_date`は、どの日付の範囲で祝日を生成するかを決めます。すべてのカレンダーのサブクラスに範囲を適用するには、`AbstractHolidayCalendar`クラスでこれらを上書きしてください。用意されているカレンダーは`USFederalHolidayCalendar`だけで、主に、ほかのカレンダーを作るときの例としての役割を果たします。
+
+固定の日付の祝日（例：米国の戦没将兵追悼記念日や7月4日）では、祝日が週末などの休みでない日に当たった場合にいつ休むかを、振替の規則で決めます。定義されている規則は次のとおりです。
+
+| 規則 | 説明 |
+| --- | --- |
+| next_workday | 次の平日に移動する。常に1日以上進む |
+| previous_workday | 前の平日に移動する。常に1日以上戻る |
+| nearest_workday | 土曜日を金曜日に、日曜日を月曜日に移動する |
+| before_nearest_workday | `nearest_workday`を適用してから、その日の前の平日に移動する |
+| after_nearest_workday | `nearest_workday`を適用してから、その日の次の平日に移動する |
+| sunday_to_monday | 日曜日を次の月曜日に移動する |
+| next_monday_or_tuesday | 土曜日を月曜日に、日曜日と月曜日を火曜日に移動する |
+| previous_friday | 土曜日と日曜日を前の金曜日に移動する |
+| next_monday | 土曜日と日曜日を次の月曜日に移動する |
+| weekend_to_monday | `next_monday`と同じ |
+
+祝日と祝日のカレンダーを定義する例を示します。
+
+```python title="In [214]"
+from pandas.tseries.holiday import (
+    Holiday,
+    USMemorialDay,
+    AbstractHolidayCalendar,
+    nearest_workday,
+    MO,
+)
+class ExampleCalendar(AbstractHolidayCalendar):
+    rules = [
+        USMemorialDay,
+        Holiday("July 4th", month=7, day=4, observance=nearest_workday),
+        Holiday(
+            "Columbus Day",
+            month=10,
+            day=1,
+            offset=pd.DateOffset(weekday=MO(2)),
+        ),
+    ]
+cal = ExampleCalendar()
+cal.holidays(datetime.datetime(2012, 1, 1), datetime.datetime(2012, 12, 31))
+```
+
+```text title="Out[214]"
+DatetimeIndex(['2012-05-28', '2012-07-04', '2012-10-08'],
+              dtype='datetime64[us]', freq=None)
+```
+
+:::tip[ヒント]
+
+`weekday=MO(2)`は、`2 * Week(weekday=2)`と同じです。
+
+:::
+
+このカレンダーを使ってインデックスを作ったり、オフセットの演算をしたりすると、週末と祝日（戦没将兵追悼記念日と7月4日）が飛ばされます。たとえば次の例は、`ExampleCalendar`を使って独自の営業日のオフセットを定義します。ほかのオフセットと同じように、`DatetimeIndex`を作るために使ったり、`datetime`や`Timestamp`オブジェクトに足したりできます。
+
+```python title="In [215]"
+pd.date_range(
+    start="7/1/2012", end="7/10/2012", freq=pd.offsets.CDay(calendar=cal)
+).to_pydatetime()
+```
+
+```text title="Out[215]"
+array([datetime.datetime(2012, 7, 2, 0, 0),
+       datetime.datetime(2012, 7, 3, 0, 0),
+       datetime.datetime(2012, 7, 5, 0, 0),
+       datetime.datetime(2012, 7, 6, 0, 0),
+       datetime.datetime(2012, 7, 9, 0, 0),
+       datetime.datetime(2012, 7, 10, 0, 0)], dtype=object)
+```
+
+```python title="In [216]"
+offset = pd.offsets.CustomBusinessDay(calendar=cal)
+datetime.datetime(2012, 5, 25) + offset
+```
+
+```text title="Out[216]"
+Timestamp('2012-05-29 00:00:00')
+```
+
+```python title="In [217]"
+datetime.datetime(2012, 7, 3) + offset
+```
+
+```text title="Out[217]"
+Timestamp('2012-07-05 00:00:00')
+```
+
+```python title="In [218]"
+datetime.datetime(2012, 7, 3) + 2 * offset
+```
+
+```text title="Out[218]"
+Timestamp('2012-07-06 00:00:00')
+```
+
+```python title="In [219]"
+datetime.datetime(2012, 7, 6) + offset
+```
+
+```text title="Out[219]"
+Timestamp('2012-07-09 00:00:00')
+```
+
+範囲は、`AbstractHolidayCalendar`のクラスの属性`start_date`と`end_date`で定義されます。デフォルトは次のとおりです。
+
+```python title="In [220]"
+AbstractHolidayCalendar.start_date
+```
+
+```text title="Out[220]"
+Timestamp('1970-01-01 00:00:00')
+```
+
+```python title="In [221]"
+AbstractHolidayCalendar.end_date
+```
+
+```text title="Out[221]"
+Timestamp('2200-12-31 00:00:00')
+```
+
+これらの日付は、属性にdatetime、Timestamp、文字列を設定して上書きできます。
+
+```python title="In [222]"
+AbstractHolidayCalendar.start_date = datetime.datetime(2012, 1, 1)
+AbstractHolidayCalendar.end_date = datetime.datetime(2012, 12, 31)
+cal.holidays()
+```
+
+```text title="Out[222]"
+DatetimeIndex(['2012-05-28', '2012-07-04', '2012-10-08'],
+              dtype='datetime64[us]', freq=None)
+```
+
+どのカレンダーのクラスにも、`get_calendar`関数を使って、名前でアクセスできます。この関数は、祝日のクラスのインスタンスを返します。インポートしたカレンダーのクラスは、自動的にこの関数で使えるようになります。また、`HolidayCalendarFactory`を使うと、カレンダーを組み合わせたカレンダーや、規則を追加したカレンダーを簡単に作れます。
+
+```python title="In [223]"
+from pandas.tseries.holiday import get_calendar, HolidayCalendarFactory, USLaborDay
+cal = get_calendar("ExampleCalendar")
+cal.rules
+```
+
+```text title="Out[223]"
+[Holiday: Memorial Day (month=5, day=31, offset=<DateOffset: weekday=MO(-1)>), Holiday: July 4th (month=7, day=4, observance=<function nearest_workday at 0x00000237DF242E80>), Holiday: Columbus Day (month=10, day=1, offset=<DateOffset: weekday=MO(+2)>)]
+```
+
+```python title="In [224]"
+new_cal = HolidayCalendarFactory("NewExampleCalendar", cal, USLaborDay)
+new_cal.rules
+```
+
+```text title="Out[224]"
+[Holiday: Labor Day (month=9, day=1, offset=<DateOffset: weekday=MO(+1)>), Holiday: Memorial Day (month=5, day=31, offset=<DateOffset: weekday=MO(-1)>), Holiday: July 4th (month=7, day=4, observance=<function nearest_workday at 0x00000237DF242E80>), Holiday: Columbus Day (month=10, day=1, offset=<DateOffset: weekday=MO(+2)>)]
+```
+
+## 時系列に関するインスタンスメソッド {/* #time-series-related-instance-methods */}
+
+### ずらし（シフト/ラグ） {/* #shifting-lagging */}
+
+時系列の値を、時間の前後に*ずらしたい*ことがあります。そのためのメソッドは[`shift()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.shift.html)で、pandasのすべてのオブジェクトで使えます。
+
+```python title="In [225]"
+ts = pd.Series(range(len(rng)), index=rng)
+ts = ts[:5]
+ts.shift(1)
+```
+
+```text title="Out[225]"
+2012-01-01    NaN
+2012-01-02    0.0
+2012-01-03    1.0
+Freq: D, dtype: float64
+```
+
+`shift`メソッドは`freq`引数を受け付けます。この引数には、`DateOffset`クラス、`timedelta`のようなオブジェクト、または[オフセットの別名](#offset-aliases)を指定できます。
+
+`freq`を指定すると、`shift`メソッドは、データとインデックスの対応を変えるのではなく、インデックスのすべての日付を変えます。
+
+```python title="In [226]"
+ts.shift(5, freq="D")
+```
+
+```text title="Out[226]"
+2012-01-06    0
+2012-01-07    1
+2012-01-08    2
+Freq: D, dtype: int64
+```
+
+```python title="In [227]"
+ts.shift(5, freq=pd.offsets.BDay())
+```
+
+```text title="Out[227]"
+2012-01-06    0
+2012-01-09    1
+2012-01-10    2
+dtype: int64
+```
+
+```python title="In [228]"
+ts.shift(5, freq="BME")
+```
+
+```text title="Out[228]"
+2012-05-31    0
+2012-05-31    1
+2012-05-31    2
+dtype: int64
+```
+
+`freq`を指定した場合は、データの対応が変わらないので、先頭の要素がNaNにならないことに注意してください。
+
+### 頻度の変換 {/* #frequency-conversion */}
+
+頻度を変えるための主な関数は、[`asfreq()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.asfreq.html)メソッドです。`DatetimeIndex`では、これは基本的に[`reindex()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.reindex.html)の薄くて便利なラッパーにすぎず、`date_range`を生成して`reindex`を呼び出します。
+
+```python title="In [229]"
+dr = pd.date_range("1/1/2010", periods=3, freq=3 * pd.offsets.BDay())
+ts = pd.Series(np.random.randn(3), index=dr)
+ts
+```
+
+```text title="Out[229]"
+2010-01-01    1.494522
+2010-01-06   -0.778425
+2010-01-11   -0.253355
+Freq: 3B, dtype: float64
+```
+
+```python title="In [230]"
+ts.asfreq(pd.offsets.BDay())
+```
+
+```text title="Out[230]"
+2010-01-01    1.494522
+2010-01-04         NaN
+2010-01-05         NaN
+2010-01-06   -0.778425
+2010-01-07         NaN
+2010-01-08         NaN
+2010-01-11   -0.253355
+Freq: B, dtype: float64
+```
+
+`asfreq`にはさらに便利な機能があり、頻度の変換後に生じる隙間を補間するメソッドを指定できます。
+
+```python title="In [231]"
+ts.asfreq(pd.offsets.BDay(), method="pad")
+```
+
+```text title="Out[231]"
+2010-01-01    1.494522
+2010-01-04    1.494522
+2010-01-05    1.494522
+2010-01-06   -0.778425
+2010-01-07   -0.778425
+2010-01-08   -0.778425
+2010-01-11   -0.253355
+Freq: B, dtype: float64
+```
+
+### 前方と後方への穴埋め {/* #filling-forward-backward */}
+
+`asfreq`と`reindex`に関連するものとして、[`fillna()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.fillna.html)があります。これは[欠損データの節](./missing_data.mdx#filling-by-value)で説明しています。
+
+### Pythonの日時への変換 {/* #converting-to-python-datetimes */}
+
+`to_pydatetime`メソッドを使うと、`DatetimeIndex`を、Pythonネイティブの[`datetime.datetime`](https://docs.python.org/ja/3/library/datetime.html#datetime.datetime)オブジェクトの配列に変換できます。
+
+## リサンプリング {/* #resampling */}
+
+pandasには、頻度の変換の際にリサンプリングの操作（たとえば、1秒ごとのデータを5分ごとのデータに変換する）を行うための、単純で強力かつ効率的な機能があります。これは金融の分野で非常によく使われますが、それに限りません。
+
+[`resample()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.resample.html)は、時間に基づくgroupbyで、各グループに集約のメソッドを適用します。高度な使い方については、[クックブックの例](https://pandas.pydata.org/docs/user_guide/cookbook.html#cookbook-resample)を参照してください。
+
+`resample()`メソッドは、`DataFrameGroupBy`オブジェクトから直接使えます。[groupbyのドキュメント](./groupby.mdx#window-and-resample-operations)を参照してください。
+
+### 基本 {/* #basics */}
+
+```python title="In [232]"
+rng = pd.date_range("1/1/2012", periods=100, freq="s")
+ts = pd.Series(np.random.randint(0, 500, len(rng)), index=rng)
+ts.resample("5Min").sum()
+```
+
+```text title="Out[232]"
+2012-01-01    25103
+Freq: 5min, dtype: int32
+```
+
+`resample`関数はとても柔軟で、頻度の変換とリサンプリングの操作を制御するさまざまな引数を指定できます。
+
+`sum`、`mean`、`std`、`sem`、`max`、`min`、`median`、`first`、`last`、`ohlc`を含め、[GroupBy](https://pandas.pydata.org/docs/reference/groupby.html#api-groupby)で使える組み込みのメソッドはすべて、返されるオブジェクトのメソッドとして使えます。
+
+```python title="In [233]"
+ts.resample("5Min").mean()
+```
+
+```text title="Out[233]"
+2012-01-01    251.03
+Freq: 5min, dtype: float64
+```
+
+```python title="In [234]"
+ts.resample("5Min").ohlc()
+```
+
+```text title="Out[234]"
+            open  high  low  close
+2012-01-01   308   460    9    205
+```
+
+```python title="In [235]"
+ts.resample("5Min").max()
+```
+
+```text title="Out[235]"
+2012-01-01    460
+Freq: 5min, dtype: int32
+```
+
+ダウンサンプリングでは、`closed`を「left」か「right」に設定して、区間のどちらの端を閉じるかを指定できます。
+
+```python title="In [236]"
+ts.resample("5Min", closed="right").mean()
+```
+
+```text title="Out[236]"
+2011-12-31 23:55:00    308.000000
+2012-01-01 00:00:00    250.454545
+Freq: 5min, dtype: float64
+```
+
+```python title="In [237]"
+ts.resample("5Min", closed="left").mean()
+```
+
+```text title="Out[237]"
+2012-01-01    251.03
+Freq: 5min, dtype: float64
+```
+
+`label`のような引数は、結果のラベルを操作するために使います。`label`は、結果のラベルを区間の始まりにするか終わりにするかを指定します。
+
+```python title="In [238]"
+ts.resample("5Min").mean()  # by default label='left'
+```
+
+```text title="Out[238]"
+2012-01-01    251.03
+Freq: 5min, dtype: float64
+```
+
+```python title="In [239]"
+ts.resample("5Min", label="left").mean()
+```
+
+```text title="Out[239]"
+2012-01-01    251.03
+Freq: 5min, dtype: float64
+```
+
+:::warning
+
+`label`と`closed`のデフォルト値は、「ME」、「YE」、「QE」、「BME」、「BYE」、「BQE」、「W」を除くすべての頻度のオフセットで「**left**」です。これらの例外では、デフォルトは「right」です。
+
+このため、意図せず先を見てしまうことがあります。つまり、後の時刻の値が前の時刻に引き戻されます。頻度が[`BusinessDay`](https://pandas.pydata.org/docs/reference/api/pandas.tseries.offsets.BusinessDay.html)の次の例を見てください。
+
+```python title="In [240]"
+s = pd.date_range("2000-01-01", "2000-01-05").to_series()
+s.iloc[2] = pd.NaT
+s.dt.day_name()
+```
+
+```text title="Out[240]"
+2000-01-01     Saturday
+2000-01-02       Sunday
+2000-01-03          NaN
+2000-01-04      Tuesday
+2000-01-05    Wednesday
+Freq: D, dtype: str
+```
+
+```python title="In [241]"
+# default: label='left', closed='left'
+s.resample("B").last().dt.day_name()
+```
+
+```text title="Out[241]"
+1999-12-31       Sunday
+2000-01-03          NaN
+2000-01-04      Tuesday
+2000-01-05    Wednesday
+Freq: B, dtype: str
+```
+
+日曜日の値が、前の金曜日に引き戻されていることに注目してください。日曜日の値が月曜日に送られるようにするには、代わりに次のようにします。
+
+```python title="In [242]"
+s.resample("B", label="right", closed="right").last().dt.day_name()
+```
+
+```text title="Out[242]"
+2000-01-03       Sunday
+2000-01-04      Tuesday
+2000-01-05    Wednesday
+2000-01-06          NaN
+Freq: B, dtype: str
+```
+
+:::
+
+`axis`引数は0か1に設定でき、`DataFrame`の指定した軸をリサンプリングできます。
+
+`kind`を「timestamp」か「period」に設定すると、結果のインデックスを、タイムスタンプの表現と時間の範囲の表現の間で変換できます。デフォルトでは、`resample`は入力の表現を保ちます。
+
+期間のデータをリサンプリングするときは、`convention`を「start」か「end」に設定できます（詳しくは下を参照してください）。これは、頻度の低い期間を頻度の高い期間に変換する方法を指定します。
+
+### アップサンプリング {/* #upsampling */}
+
+アップサンプリングでは、アップサンプリングの方法と、できた隙間を補間する`limit`引数を指定できます。
+
+```python title="In [243]"
+# from secondly to every 250 milliseconds
+
+ts[:2].resample("250ms").asfreq()
+```
+
+```text title="Out[243]"
+2012-01-01 00:00:00.000    308.0
+2012-01-01 00:00:00.250      NaN
+2012-01-01 00:00:00.500      NaN
+2012-01-01 00:00:00.750      NaN
+2012-01-01 00:00:01.000    204.0
+Freq: 250ms, dtype: float64
+```
+
+```python title="In [244]"
+ts[:2].resample("250ms").ffill()
+```
+
+```text title="Out[244]"
+2012-01-01 00:00:00.000    308
+2012-01-01 00:00:00.250    308
+2012-01-01 00:00:00.500    308
+2012-01-01 00:00:00.750    308
+2012-01-01 00:00:01.000    204
+Freq: 250ms, dtype: int32
+```
+
+```python title="In [245]"
+ts[:2].resample("250ms").ffill(limit=2)
+```
+
+```text title="Out[245]"
+2012-01-01 00:00:00.000    308.0
+2012-01-01 00:00:00.250    308.0
+2012-01-01 00:00:00.500    308.0
+2012-01-01 00:00:00.750      NaN
+2012-01-01 00:00:01.000    204.0
+Freq: 250ms, dtype: float64
+```
+
+### 疎なリサンプリング {/* #sparse-resampling */}
+
+疎な時系列とは、リサンプリングしたい時間の長さに比べて、点がずっと少ない時系列のことです。疎な系列を単純にアップサンプリングすると、途中の値が大量に生成される可能性があります。これらの値を埋めるメソッドを使いたくない場合、つまり`fill_method`が`None`の場合、途中の値は`NaN`で埋められます。
+
+`resample`は時間に基づくgroupbyなので、すべてが`NaN`ではないグループだけを効率的にリサンプリングする方法があります。
+
+```python title="In [246]"
+rng = pd.date_range("2014-1-1", periods=100, freq="D") + pd.Timedelta("1s")
+ts = pd.Series(range(100), index=rng)
+```
+
+系列の範囲全体にリサンプリングしたい場合は、次のようにします。
+
+```python title="In [247]"
+ts.resample("3min").sum()
+```
+
+```text title="Out[247]"
+2014-01-01 00:00:00     0
+2014-01-01 00:03:00     0
+2014-01-01 00:06:00     0
+2014-01-01 00:09:00     0
+2014-01-01 00:12:00     0
+                       ..
+2014-04-09 23:48:00     0
+2014-04-09 23:51:00     0
+2014-04-09 23:54:00     0
+2014-04-09 23:57:00     0
+2014-04-10 00:00:00    99
+Freq: 3min, Length: 47521, dtype: int64
+```
+
+代わりに、点のあるグループだけをリサンプリングするには、次のようにします。
+
+```python title="In [248]"
+from functools import partial
+from pandas.tseries.frequencies import to_offset
+def round(t, freq):
+    # round a Timestamp to a specified freq
+    freq = to_offset(freq)
+    td = pd.Timedelta(freq)
+    return pd.Timestamp((t.value // td.value) * td.value)
+ts.groupby(partial(round, freq="3min")).sum()
+```
+
+```text title="Out[248]"
+2014-01-01     0
+2014-01-02     1
+2014-01-03     2
+2014-01-04     3
+2014-01-05     4
+              ..
+2014-04-06    95
+2014-04-07    96
+2014-04-08    97
+2014-04-09    98
+2014-04-10    99
+Length: 100, dtype: int64
+```
+
+### 集約 {/* #aggregation */}
+
+`resample()`メソッドは、`pandas.api.typing.Resampler`のインスタンスを返します。[集約API](./basics.mdx#aggregation-api)、[groupby API](./groupby.mdx#aggregation)、[ウィンドウAPI](./window.mdx#overview)と同じように、`Resampler`では、一部を選んでリサンプリングできます。
+
+`DataFrame`をリサンプリングすると、デフォルトではすべての列に同じ関数が適用されます。
+
+```python title="In [249]"
+df = pd.DataFrame(
+    np.random.randn(1000, 3),
+    index=pd.date_range("1/1/2012", freq="s", periods=1000),
+    columns=["A", "B", "C"],
+)
+r = df.resample("3min")
+r.mean()
+```
+
+```text title="Out[249]"
+                            A         B         C
+2012-01-01 00:00:00 -0.033823 -0.121514 -0.081447
+2012-01-01 00:03:00  0.056909  0.146731 -0.024320
+2012-01-01 00:06:00 -0.058837  0.047046 -0.052021
+2012-01-01 00:09:00  0.063123 -0.026158 -0.066533
+2012-01-01 00:12:00  0.186340 -0.003144  0.074752
+2012-01-01 00:15:00 -0.085954 -0.016287 -0.050046
+```
+
+標準のgetitemを使って、特定の1つまたは複数の列を選択できます。
+
+```python title="In [250]"
+r["A"].mean()
+```
+
+```text title="Out[250]"
+2012-01-01 00:00:00   -0.033823
+2012-01-01 00:03:00    0.056909
+2012-01-01 00:06:00   -0.058837
+2012-01-01 00:09:00    0.063123
+2012-01-01 00:12:00    0.186340
+2012-01-01 00:15:00   -0.085954
+Freq: 3min, Name: A, dtype: float64
+```
+
+```python title="In [251]"
+r[["A", "B"]].mean()
+```
+
+```text title="Out[251]"
+                            A         B
+2012-01-01 00:00:00 -0.033823 -0.121514
+2012-01-01 00:03:00  0.056909  0.146731
+2012-01-01 00:06:00 -0.058837  0.047046
+2012-01-01 00:09:00  0.063123 -0.026158
+2012-01-01 00:12:00  0.186340 -0.003144
+2012-01-01 00:15:00 -0.085954 -0.016287
+```
+
+関数のリストや辞書を渡して集約し、`DataFrame`を出力できます。
+
+```python title="In [252]"
+r["A"].agg(["sum", "mean", "std"])
+```
+
+```text title="Out[252]"
+                           sum      mean       std
+2012-01-01 00:00:00  -6.088060 -0.033823  1.043263
+2012-01-01 00:03:00  10.243678  0.056909  1.058534
+2012-01-01 00:06:00 -10.590584 -0.058837  0.949264
+2012-01-01 00:09:00  11.362228  0.063123  1.028096
+2012-01-01 00:12:00  33.541257  0.186340  0.884586
+2012-01-01 00:15:00  -8.595393 -0.085954  1.035476
+```
+
+リサンプリングした`DataFrame`では、各列に適用する関数のリストを渡せます。階層的インデックスを持つ集約の結果が得られます。
+
+```python title="In [253]"
+r.agg(["sum", "mean"])
+```
+
+```text title="Out[253]"
+                             A            ...          C
+                           sum      mean  ...        sum      mean
+2012-01-01 00:00:00  -6.088060 -0.033823  ... -14.660515 -0.081447
+2012-01-01 00:03:00  10.243678  0.056909  ...  -4.377642 -0.024320
+2012-01-01 00:06:00 -10.590584 -0.058837  ...  -9.363825 -0.052021
+2012-01-01 00:09:00  11.362228  0.063123  ... -11.975895 -0.066533
+2012-01-01 00:12:00  33.541257  0.186340  ...  13.455299  0.074752
+2012-01-01 00:15:00  -8.595393 -0.085954  ...  -5.004580 -0.050046
+
+[6 rows x 6 columns]
+```
+
+`aggregate`に辞書を渡すと、`DataFrame`の列に異なる集約を適用できます。
+
+```python title="In [254]"
+r.agg({"A": "sum", "B": lambda x: np.std(x, ddof=1)})
+```
+
+```text title="Out[254]"
+                             A         B
+2012-01-01 00:00:00  -6.088060  1.001294
+2012-01-01 00:03:00  10.243678  1.074597
+2012-01-01 00:06:00 -10.590584  0.987309
+2012-01-01 00:09:00  11.362228  0.944953
+2012-01-01 00:12:00  33.541257  1.095025
+2012-01-01 00:15:00  -8.595393  1.035312
+```
+
+関数の名前は文字列でもかまいません。文字列が有効であるためには、リサンプリングしたオブジェクトに実装されていなければなりません。
+
+```python title="In [255]"
+r.agg({"A": "sum", "B": "std"})
+```
+
+```text title="Out[255]"
+                             A         B
+2012-01-01 00:00:00  -6.088060  1.001294
+2012-01-01 00:03:00  10.243678  1.074597
+2012-01-01 00:06:00 -10.590584  0.987309
+2012-01-01 00:09:00  11.362228  0.944953
+2012-01-01 00:12:00  33.541257  1.095025
+2012-01-01 00:15:00  -8.595393  1.035312
+```
+
+さらに、列ごとに別々の複数の集約関数を指定することもできます。
+
+```python title="In [256]"
+r.agg({"A": ["sum", "std"], "B": ["mean", "std"]})
+```
+
+```text title="Out[256]"
+                             A                   B
+                           sum       std      mean       std
+2012-01-01 00:00:00  -6.088060  1.043263 -0.121514  1.001294
+2012-01-01 00:03:00  10.243678  1.058534  0.146731  1.074597
+2012-01-01 00:06:00 -10.590584  0.949264  0.047046  0.987309
+2012-01-01 00:09:00  11.362228  1.028096 -0.026158  0.944953
+2012-01-01 00:12:00  33.541257  0.884586 -0.003144  1.095025
+2012-01-01 00:15:00  -8.595393  1.035476 -0.016287  1.035312
+```
+
+`DataFrame`のインデックスが日時のようなものではなく、フレームの日時のような列に基づいてリサンプリングしたい場合は、その列を`on`キーワードに渡せます。
+
+```python title="In [257]"
+df = pd.DataFrame(
+    {"date": pd.date_range("2015-01-01", freq="W", periods=5), "a": np.arange(5)},
+    index=pd.MultiIndex.from_arrays(
+        [[1, 2, 3, 4, 5], pd.date_range("2015-01-01", freq="W", periods=5)],
+        names=["v", "d"],
+    ),
+)
+df
+```
+
+```text title="Out[257]"
+                   date  a
+v d
+1 2015-01-04 2015-01-04  0
+2 2015-01-11 2015-01-11  1
+3 2015-01-18 2015-01-18  2
+4 2015-01-25 2015-01-25  3
+5 2015-02-01 2015-02-01  4
+```
+
+```python title="In [258]"
+df.resample("MS", on="date")[["a"]].sum()
+```
+
+```text title="Out[258]"
+            a
+date
+2015-01-01  6
+2015-02-01  4
+```
+
+同じように、`MultiIndex`の日時のようなレベルでリサンプリングしたい場合は、その名前か位置を`level`キーワードに渡せます。
+
+```python title="In [259]"
+df.resample("MS", level="d")[["a"]].sum()
+```
+
+```text title="Out[259]"
+            a
+d
+2015-01-01  6
+2015-02-01  4
+```
+
+### グループの反復 {/* #iterating-through-groups */}
+
+`Resampler`オブジェクトがあれば、グループ化されたデータの反復はとても自然で、[`itertools.groupby()`](https://docs.python.org/ja/3/library/itertools.html#itertools.groupby)と似た働きをします。
+
+```python title="In [260]"
+small = pd.Series(
+    range(6),
+    index=pd.to_datetime(
+        [
+            "2017-01-01T00:00:00",
+            "2017-01-01T00:30:00",
+            "2017-01-01T00:31:00",
+            "2017-01-01T01:00:00",
+            "2017-01-01T03:00:00",
+            "2017-01-01T03:05:00",
+        ]
+    ),
+)
+resampled = small.resample("h")
+for name, group in resampled:
+    print("Group: ", name)
+    print("-" * 27)
+    print(group, end="\n\n")
+```
+
+```text title="Out[260]"
+Group:  2017-01-01 00:00:00
+---------------------------
+2017-01-01 00:00:00    0
+2017-01-01 00:30:00    1
+2017-01-01 00:31:00    2
+dtype: int64
+
+Group:  2017-01-01 01:00:00
+---------------------------
+2017-01-01 01:00:00    3
+dtype: int64
+
+Group:  2017-01-01 02:00:00
+---------------------------
+Series([], dtype: int64)
+
+Group:  2017-01-01 03:00:00
+---------------------------
+2017-01-01 03:00:00    4
+2017-01-01 03:05:00    5
+dtype: int64
+```
+
+詳しくは、[グループの反復](./groupby.mdx#iterating-through-groups)か[`Resampler.__iter__`](https://pandas.pydata.org/docs/reference/resampling.html)を参照してください。
+
+### `origin`や`offset`によるビンの開始位置の調整 {/* #use-origin-or-offset-to-adjust-the-start-of-the-bins */}
+
+グループ化のビンは、時系列の開始点の日の始まりに基づいて調整されます。これは、日の倍数の頻度（`30D`など）や、1日を割り切る頻度（`90s`や`1min`など）ではうまくいきます。この基準を満たさない頻度では、一貫しない結果になることがあります。この動作を変えるには、`origin`引数で固定のTimestampを指定できます。
+
+例を示します。
+
+```python title="In [261]"
+start, end = "2000-10-01 23:30:00", "2000-10-02 00:30:00"
+middle = "2000-10-02 00:00:00"
+rng = pd.date_range(start, end, freq="7min")
+ts = pd.Series(np.arange(len(rng)) * 3, index=rng)
+ts
+```
+
+```text title="Out[261]"
+2000-10-01 23:30:00     0
+2000-10-01 23:37:00     3
+2000-10-01 23:44:00     6
+2000-10-01 23:51:00     9
+2000-10-01 23:58:00    12
+2000-10-02 00:05:00    15
+2000-10-02 00:12:00    18
+2000-10-02 00:19:00    21
+2000-10-02 00:26:00    24
+Freq: 7min, dtype: int64
+```
+
+`origin`のデフォルト値（`'start_day'`）を使うと、`'2000-10-02 00:00:00'`より後の結果が、時系列の開始位置によって異なることがわかります。
+
+```python title="In [262]"
+ts.resample("17min", origin="start_day").sum()
+```
+
+```text title="Out[262]"
+2000-10-01 23:14:00     0
+2000-10-01 23:31:00     9
+2000-10-01 23:48:00    21
+2000-10-02 00:05:00    54
+2000-10-02 00:22:00    24
+Freq: 17min, dtype: int64
+```
+
+```python title="In [263]"
+ts[middle:end].resample("17min", origin="start_day").sum()
+```
+
+```text title="Out[263]"
+2000-10-02 00:00:00    33
+2000-10-02 00:17:00    45
+Freq: 17min, dtype: int64
+```
+
+`origin`を`'epoch'`に設定すると、`'2000-10-02 00:00:00'`より後の結果が、時系列の開始位置に関係なく同じになることがわかります。
+
+```python title="In [264]"
+ts.resample("17min", origin="epoch").sum()
+```
+
+```text title="Out[264]"
+2000-10-01 23:18:00     0
+2000-10-01 23:35:00    18
+2000-10-01 23:52:00    27
+2000-10-02 00:09:00    39
+2000-10-02 00:26:00    24
+Freq: 17min, dtype: int64
+```
+
+```python title="In [265]"
+ts[middle:end].resample("17min", origin="epoch").sum()
+```
+
+```text title="Out[265]"
+2000-10-01 23:52:00    15
+2000-10-02 00:09:00    39
+2000-10-02 00:26:00    24
+Freq: 17min, dtype: int64
+```
+
+必要なら、`origin`に独自のタイムスタンプを使えます。
+
+```python title="In [266]"
+ts.resample("17min", origin="2001-01-01").sum()
+```
+
+```text title="Out[266]"
+2000-10-01 23:30:00     9
+2000-10-01 23:47:00    21
+2000-10-02 00:04:00    54
+2000-10-02 00:21:00    24
+Freq: 17min, dtype: int64
+```
+
+```python title="In [267]"
+ts[middle:end].resample("17min", origin=pd.Timestamp("2001-01-01")).sum()
+```
+
+```text title="Out[267]"
+2000-10-02 00:04:00    54
+2000-10-02 00:21:00    24
+Freq: 17min, dtype: int64
+```
+
+必要なら、デフォルトの`origin`に加えられる`offset`のTimedeltaで、ビンを調整することもできます。この時系列では、次の2つの例は同じ結果になります。
+
+```python title="In [268]"
+ts.resample("17min", origin="start").sum()
+```
+
+```text title="Out[268]"
+2000-10-01 23:30:00     9
+2000-10-01 23:47:00    21
+2000-10-02 00:04:00    54
+2000-10-02 00:21:00    24
+Freq: 17min, dtype: int64
+```
+
+```python title="In [269]"
+ts.resample("17min", offset="23h30min").sum()
+```
+
+```text title="Out[269]"
+2000-10-01 23:30:00     9
+2000-10-01 23:47:00    21
+2000-10-02 00:04:00    54
+2000-10-02 00:21:00    24
+Freq: 17min, dtype: int64
+```
+
+最後の例で、`origin`に`'start'`を使っていることに注目してください。この場合、`origin`は時系列の最初の値に設定されます。
+
+### 後方へのリサンプリング {/* #backward-resample */}
+
+ビンの始まりを調整する代わりに、ビンの終わりを固定して、指定した`freq`で後方にリサンプリングする必要があることもあります。最後の値は最後のビンの端点とみなされるべきなので、後方へのリサンプリングでは、`closed`のデフォルトは`'right'`になります。
+
+`origin`は`'end'`に設定できます。特定の`Timestamp`のインデックスの値は、現在の`Timestamp`から`freq`を引いた時刻から、現在の`Timestamp`までの、右側を閉じた区間のリサンプリングの結果を表します。
+
+```python title="In [270]"
+ts.resample('17min', origin='end').sum()
+```
+
+```text title="Out[270]"
+2000-10-01 23:35:00     0
+2000-10-01 23:52:00    18
+2000-10-02 00:09:00    27
+2000-10-02 00:26:00    63
+Freq: 17min, dtype: int64
+```
+
+また、`'start_day'`オプションに対して、`end_day`も使えます。これは、最大の`Timestamp`を切り上げた午前0時を基準点に設定します。
+
+```python title="In [271]"
+ts.resample('17min', origin='end_day').sum()
+```
+
+```text title="Out[271]"
+2000-10-01 23:38:00     3
+2000-10-01 23:55:00    15
+2000-10-02 00:12:00    45
+2000-10-02 00:29:00    45
+Freq: 17min, dtype: int64
+```
+
+上の結果は、次の計算により、最後のビンの右端として`2000-10-02 00:29:00`を使います。
+
+```python title="In [272]"
+ceil_mid = rng.max().ceil('D')
+freq = pd.offsets.Minute(17)
+bin_res = ceil_mid - freq * ((ceil_mid - rng.max()) // freq)
+bin_res
+```
+
+```text title="Out[272]"
+Timestamp('2000-10-02 00:29:00')
+```
+
+## 時間の範囲の表現 {/* #time-span-representation */}
+
+pandasでは、規則的な時間の区間は`Period`オブジェクトで表され、`Period`オブジェクトの並びは`PeriodIndex`に集められます。`PeriodIndex`は、便利な関数`period_range`で作れます。
+
+### Period {/* #period */}
+
+`Period`は、時間の範囲（1日、1か月、1四半期など）を表します。範囲は、次のように`freq`キーワードに頻度の別名を使って指定できます。`freq`は`Period`の範囲を表すので、「-3D」のように負にはできません。
+
+```python title="In [273]"
+pd.Period("2012", freq="Y-DEC")
+```
+
+```text title="Out[273]"
+Period('2012', 'Y-DEC')
+```
+
+```python title="In [274]"
+pd.Period("2012-1-1", freq="D")
+```
+
+```text title="Out[274]"
+Period('2012-01-01', 'D')
+```
+
+```python title="In [275]"
+pd.Period("2012-1-1 19:00", freq="h")
+```
+
+```text title="Out[275]"
+Period('2012-01-01 19:00', 'h')
+```
+
+```python title="In [276]"
+pd.Period("2012-1-1 19:00", freq="5h")
+```
+
+```text title="Out[276]"
+Period('2012-01-01 19:00', '5h')
+```
+
+期間に整数を足したり引いたりすると、期間はそれ自身の頻度の分だけずれます。`freq`（範囲）の異なる`Period`どうしの算術演算はできません。
+
+```python title="In [277]"
+p = pd.Period("2012", freq="Y-DEC")
+p + 1
+```
+
+```text title="Out[277]"
+Period('2013', 'Y-DEC')
+```
+
+```python title="In [278]"
+p - 3
+```
+
+```text title="Out[278]"
+Period('2009', 'Y-DEC')
+```
+
+```python title="In [279]"
+p = pd.Period("2012-01", freq="2M")
+p + 2
+```
+
+```text title="Out[279]"
+Period('2012-05', '2M')
+```
+
+```python title="In [280]"
+p - 1
+```
+
+```text title="Out[280]"
+Period('2011-11', '2M')
+```
+
+```python title="In [281]"
+p == pd.Period("2012-01", freq="3M")
+```
+
+```text title="Out[281]"
+False
+```
+
+`Period`のfreqが日またはそれより細かい場合（`D`、`h`、`min`、`s`、`ms`、`us`、`ns`）、結果が同じfreqになるなら、`offsets`や`timedelta`のようなものを足せます。そうでない場合は、`ValueError`が送出されます。
+
+```python title="In [282]"
+p = pd.Period("2014-07-01 09:00", freq="h")
+p + pd.offsets.Hour(2)
+```
+
+```text title="Out[282]"
+Period('2014-07-01 11:00', 'h')
+```
+
+```python title="In [283]"
+p + datetime.timedelta(minutes=120)
+```
+
+```text title="Out[283]"
+Period('2014-07-01 11:00', 'h')
+```
+
+```python title="In [284]"
+p + np.timedelta64(7200, "s")
+```
+
+```text title="Out[284]"
+Period('2014-07-01 11:00', 'h')
+```
+
+```python title="In [285]"
+p + pd.offsets.Minute(5)
+```
+
+```text title="Out[285]"
+Traceback (most recent call last):
+  ...
+pandas.errors.IncompatibleFrequency: Input cannot be converted to Period(freq=h)
+```
+
+`Period`の頻度がそれ以外の場合は、同じ`offsets`だけを足せます。そうでない場合は、`ValueError`が送出されます。
+
+```python title="In [286]"
+p = pd.Period("2014-07", freq="M")
+p + pd.offsets.MonthEnd(3)
+```
+
+```text title="Out[286]"
+Period('2014-10', 'M')
+```
+
+```python title="In [287]"
+p + pd.offsets.MonthBegin(3)
+```
+
+```text title="Out[287]"
+Traceback (most recent call last):
+  ...
+pandas.errors.IncompatibleFrequency: Input has different freq=3MS from Period(freq=M)
+```
+
+頻度が同じ`Period`のインスタンスの差を取ると、その間にある頻度の単位の数が返ります。
+
+```python title="In [288]"
+pd.Period("2012", freq="Y-DEC") - pd.Period("2002", freq="Y-DEC")
+```
+
+```text title="Out[288]"
+<10 * YearEnds: month=12>
+```
+
+### PeriodIndexとperiod_range {/* #periodindex-and-period-range */}
+
+`Period`オブジェクトの規則的な並びは、`PeriodIndex`に集められます。`PeriodIndex`は、便利な関数`period_range`で作れます。
+
+```python title="In [289]"
+prng = pd.period_range("1/1/2011", "1/1/2012", freq="M")
+prng
+```
+
+```text title="Out[289]"
+PeriodIndex(['2011-01', '2011-02', '2011-03', '2011-04', '2011-05', '2011-06',
+             '2011-07', '2011-08', '2011-09', '2011-10', '2011-11', '2011-12',
+             '2012-01'],
+            dtype='period[M]')
+```
+
+`PeriodIndex`コンストラクターを直接使うこともできます。
+
+```python title="In [290]"
+pd.PeriodIndex(["2011-1", "2011-2", "2011-3"], freq="M")
+```
+
+```text title="Out[290]"
+PeriodIndex(['2011-01', '2011-02', '2011-03'], dtype='period[M]')
+```
+
+倍数の付いた頻度を渡すと、その倍数の範囲を持つ`Period`の並びが出力されます。
+
+```python title="In [291]"
+pd.period_range(start="2014-01", freq="3M", periods=4)
+```
+
+```text title="Out[291]"
+PeriodIndex(['2014-01', '2014-04', '2014-07', '2014-10'], dtype='period[3M]')
+```
+
+`start`や`end`が`Period`オブジェクトの場合は、`PeriodIndex`コンストラクターの頻度に一致する`PeriodIndex`の、基点となる端点として使われます。
+
+```python title="In [292]"
+pd.period_range(
+    start=pd.Period("2017Q1", freq="Q"), end=pd.Period("2017Q2", freq="Q"), freq="M"
+)
+```
+
+```text title="Out[292]"
+PeriodIndex(['2017-03', '2017-04', '2017-05', '2017-06'], dtype='period[M]')
+```
+
+`DatetimeIndex`と同じように、`PeriodIndex`もpandasのオブジェクトのインデックスとして使えます。
+
+```python title="In [293]"
+ps = pd.Series(np.random.randn(len(prng)), prng)
+ps
+```
+
+```text title="Out[293]"
+2011-01   -2.916901
+2011-02    0.514474
+2011-03    1.346470
+2011-04    0.816397
+2011-05    2.258648
+2011-06    0.494789
+2011-07    0.301239
+2011-08    0.464776
+2011-09   -1.393581
+2011-10    0.056780
+2011-11    0.197035
+2011-12    2.261385
+2012-01   -0.329583
+Freq: M, dtype: float64
+```
+
+`PeriodIndex`は、`Period`と同じ規則の足し算と引き算に対応しています。
+
+```python title="In [294]"
+idx = pd.period_range("2014-07-01 09:00", periods=5, freq="h")
+idx
+```
+
+```text title="Out[294]"
+PeriodIndex(['2014-07-01 09:00', '2014-07-01 10:00', '2014-07-01 11:00',
+             '2014-07-01 12:00', '2014-07-01 13:00'],
+            dtype='period[h]')
+```
+
+```python title="In [295]"
+idx + pd.offsets.Hour(2)
+```
+
+```text title="Out[295]"
+PeriodIndex(['2014-07-01 11:00', '2014-07-01 12:00', '2014-07-01 13:00',
+             '2014-07-01 14:00', '2014-07-01 15:00'],
+            dtype='period[h]')
+```
+
+```python title="In [296]"
+idx = pd.period_range("2014-07", periods=5, freq="M")
+idx
+```
+
+```text title="Out[296]"
+PeriodIndex(['2014-07', '2014-08', '2014-09', '2014-10', '2014-11'],
+            dtype='period[M]')
+```
+
+```python title="In [297]"
+idx + pd.offsets.MonthEnd(3)
+```
+
+```text title="Out[297]"
+PeriodIndex(['2014-10', '2014-11', '2014-12', '2015-01', '2015-02'],
+            dtype='period[M]')
+```
+
+`PeriodIndex`には、`period`という名前の独自のdtypeがあります。[期間のdtype](#period-dtypes)を参照してください。
+
+### 期間のdtype {/* #period-dtypes */}
+
+`PeriodIndex`には、独自の`period` dtypeがあります。これは、[タイムゾーン付きのdtype](#time-zone-series-operations)（`datetime64[ns, tz]`）に似た、pandasの拡張dtypeです。
+
+`period` dtypeは`freq`属性を保持し、[頻度の文字列](#period-aliases)を使って、`period[D]`や`period[M]`のように`period[freq]`の形で表されます。
+
+```python title="In [298]"
+pi = pd.period_range("2016-01-01", periods=3, freq="M")
+pi
+```
+
+```text title="Out[298]"
+PeriodIndex(['2016-01', '2016-02', '2016-03'], dtype='period[M]')
+```
+
+```python title="In [299]"
+pi.dtype
+```
+
+```text title="Out[299]"
+period[M]
+```
+
+`period` dtypeは、`.astype(...)`で使えます。`.asfreq()`のように`PeriodIndex`の`freq`を変えたり、`to_period()`のように`DatetimeIndex`を`PeriodIndex`に変換したりできます。
+
+```python title="In [300]"
+# change monthly freq to daily freq
+pi.astype("period[D]")
+```
+
+```text title="Out[300]"
+PeriodIndex(['2016-01-31', '2016-02-29', '2016-03-31'], dtype='period[D]')
+```
+
+```python title="In [301]"
+# convert to DatetimeIndex
+pi.astype("datetime64[ns]")
+```
+
+```text title="Out[301]"
+DatetimeIndex(['2016-01-01', '2016-02-01', '2016-03-01'],
+              dtype='datetime64[ns]', freq=None)
+```
+
+```python title="In [302]"
+# convert to PeriodIndex
+dti = pd.date_range("2011-01-01", freq="ME", periods=3)
+dti
+```
+
+```text title="Out[302]"
+DatetimeIndex(['2011-01-31', '2011-02-28', '2011-03-31'],
+              dtype='datetime64[us]', freq='ME')
+```
+
+```python title="In [303]"
+dti.astype("period[M]")
+```
+
+```text title="Out[303]"
+PeriodIndex(['2011-01', '2011-02', '2011-03'], dtype='period[M]')
+```
+
+### PeriodIndexの文字列の一部によるインデックス操作 {/* #periodindex-partial-string-indexing */}
+
+PeriodIndexは、単調でないインデックスでの、文字列の一部によるスライスに対応しています。
+
+`DatetimeIndex`と同じ方法で、`PeriodIndex`を持つ`Series`や`DataFrame`に日付と文字列を渡せます。詳しくは、[DatetimeIndexの文字列の一部によるインデックス操作](#partial-string-indexing)を参照してください。
+
+```python title="In [304]"
+ps["2011-01"]
+```
+
+```text title="Out[304]"
+np.float64(-2.9169013294054507)
+```
+
+```python title="In [305]"
+ps[datetime.datetime(2011, 12, 25):]
+```
+
+```text title="Out[305]"
+2011-12    2.261385
+2012-01   -0.329583
+Freq: M, dtype: float64
+```
+
+```python title="In [306]"
+ps["10/31/2011":"12/31/2011"]
+```
+
+```text title="Out[306]"
+2011-10    0.056780
+2011-11    0.197035
+2011-12    2.261385
+Freq: M, dtype: float64
+```
+
+`PeriodIndex`より低い頻度を表す文字列を渡すと、その部分のスライスのデータが返ります。
+
+```python title="In [307]"
+ps["2011"]
+```
+
+```text title="Out[307]"
+2011-01   -2.916901
+2011-02    0.514474
+2011-03    1.346470
+2011-04    0.816397
+2011-05    2.258648
+2011-06    0.494789
+2011-07    0.301239
+2011-08    0.464776
+2011-09   -1.393581
+2011-10    0.056780
+2011-11    0.197035
+2011-12    2.261385
+Freq: M, dtype: float64
+```
+
+```python title="In [308]"
+dfp = pd.DataFrame(
+    np.random.randn(600, 1),
+    columns=["A"],
+    index=pd.period_range("2013-01-01 9:00", periods=600, freq="min"),
+)
+dfp
+```
+
+```text title="Out[308]"
+                         A
+2013-01-01 09:00 -0.538468
+2013-01-01 09:01 -1.365819
+2013-01-01 09:02 -0.969051
+2013-01-01 09:03 -0.331152
+2013-01-01 09:04 -0.245334
+...                    ...
+2013-01-01 18:55  0.522460
+2013-01-01 18:56  0.118710
+2013-01-01 18:57  0.167517
+2013-01-01 18:58  0.922883
+2013-01-01 18:59  1.721104
+
+[600 rows x 1 columns]
+```
+
+```python title="In [309]"
+dfp.loc["2013-01-01 10h"]
+```
+
+```text title="Out[309]"
+                         A
+2013-01-01 10:00 -0.308975
+2013-01-01 10:01  0.542520
+2013-01-01 10:02  1.061068
+2013-01-01 10:03  0.754005
+2013-01-01 10:04  0.352933
+...                    ...
+2013-01-01 10:55 -0.865621
+2013-01-01 10:56 -1.167818
+2013-01-01 10:57 -2.081748
+2013-01-01 10:58 -0.527146
+2013-01-01 10:59  0.802298
+
+[60 rows x 1 columns]
+```
+
+`DatetimeIndex`と同じように、結果には端点が含まれます。次の例は、10:00から11:59までのデータをスライスします。
+
+```python title="In [310]"
+dfp["2013-01-01 10h":"2013-01-01 11h"]
+```
+
+```text title="Out[310]"
+                         A
+2013-01-01 10:00 -0.308975
+2013-01-01 10:01  0.542520
+2013-01-01 10:02  1.061068
+2013-01-01 10:03  0.754005
+2013-01-01 10:04  0.352933
+...                    ...
+2013-01-01 11:55 -0.590204
+2013-01-01 11:56  1.539990
+2013-01-01 11:57 -1.224826
+2013-01-01 11:58  0.578798
+2013-01-01 11:59 -0.685496
+
+[120 rows x 1 columns]
+```
+
+### PeriodIndexの頻度の変換とリサンプリング {/* #frequency-conversion-and-resampling-with-periodindex */}
+
+`Period`と`PeriodIndex`の頻度は、`asfreq`メソッドで変換できます。12月に終わる2011会計年度から始めましょう。
+
+```python title="In [311]"
+p = pd.Period("2011", freq="Y-DEC")
+p
+```
+
+```text title="Out[311]"
+Period('2011', 'Y-DEC')
+```
+
+月の頻度に変換できます。`how`引数を使って、始まりの月を返すか終わりの月を返すかを指定できます。
+
+```python title="In [312]"
+p.asfreq("M", how="start")
+```
+
+```text title="Out[312]"
+Period('2011-01', 'M')
+```
+
+```python title="In [313]"
+p.asfreq("M", how="end")
+```
+
+```text title="Out[313]"
+Period('2011-12', 'M')
+```
+
+便利な省略形「s」と「e」もあります。
+
+```python title="In [314]"
+p.asfreq("M", "s")
+```
+
+```text title="Out[314]"
+Period('2011-01', 'M')
+```
+
+```python title="In [315]"
+p.asfreq("M", "e")
+```
+
+```text title="Out[315]"
+Period('2011-12', 'M')
+```
+
+「上位の期間」（たとえば、年の頻度は四半期の頻度の上位の期間です）に変換すると、入力の期間を含む上位の期間が自動的に返ります。
+
+```python title="In [316]"
+p = pd.Period("2011-12", freq="M")
+p.asfreq("Y-NOV")
+```
+
+```text title="Out[316]"
+Period('2012', 'Y-NOV')
+```
+
+年が11月に終わる年の頻度に変換したので、2011年12月の月の期間は、実際には2012 Y-NOVの期間に含まれることに注意してください。
+
+基点付きの頻度による期間の変換は、経済学やビジネスなどの分野でよく使われる、さまざまな四半期データを扱うのに特に便利です。多くの組織は、会計年度が始まり、終わる月を基準にして四半期を定義しています。そのため、2011年の第1四半期は、2010年に始まることも、2011年に入って数か月後に始まることもあります。pandasは、基点付きの頻度により、`Q-JAN`から`Q-DEC`までのすべての四半期の頻度を扱えます。
+
+`Q-DEC`は、通常の暦の四半期を定義します。
+
+```python title="In [317]"
+p = pd.Period("2012Q1", freq="Q-DEC")
+p.asfreq("D", "s")
+```
+
+```text title="Out[317]"
+Period('2012-01-01', 'D')
+```
+
+```python title="In [318]"
+p.asfreq("D", "e")
+```
+
+```text title="Out[318]"
+Period('2012-03-31', 'D')
+```
+
+`Q-MAR`は、3月に終わる会計年度を定義します。
+
+```python title="In [319]"
+p = pd.Period("2011Q4", freq="Q-MAR")
+p.asfreq("D", "s")
+```
+
+```text title="Out[319]"
+Period('2011-01-01', 'D')
+```
+
+```python title="In [320]"
+p.asfreq("D", "e")
+```
+
+```text title="Out[320]"
+Period('2011-03-31', 'D')
+```
+
+## 表現の間の変換 {/* #converting-between-representations */}
+
+タイムスタンプの付いたデータは、`to_period`でPeriodIndexの付いたデータに、`to_timestamp`でその逆に変換できます。
+
+```python title="In [321]"
+rng = pd.date_range("1/1/2012", periods=5, freq="ME")
+ts = pd.Series(np.random.randn(len(rng)), index=rng)
+ts
+```
+
+```text title="Out[321]"
+2012-01-31    1.931253
+2012-02-29   -0.184594
+2012-03-31    0.249656
+2012-04-30   -0.978151
+2012-05-31   -0.873389
+Freq: ME, dtype: float64
+```
+
+```python title="In [322]"
+ps = ts.to_period()
+ps
+```
+
+```text title="Out[322]"
+2012-01    1.931253
+2012-02   -0.184594
+2012-03    0.249656
+2012-04   -0.978151
+2012-05   -0.873389
+Freq: M, dtype: float64
+```
+
+```python title="In [323]"
+ps.to_timestamp()
+```
+
+```text title="Out[323]"
+2012-01-01    1.931253
+2012-02-01   -0.184594
+2012-03-01    0.249656
+2012-04-01   -0.978151
+2012-05-01   -0.873389
+Freq: MS, dtype: float64
+```
+
+「s」と「e」を使って、期間の始まりまたは終わりのタイムスタンプを返せることを思い出してください。
+
+```python title="In [324]"
+ps.to_timestamp("D", how="s")
+```
+
+```text title="Out[324]"
+2012-01-01    1.931253
+2012-02-01   -0.184594
+2012-03-01    0.249656
+2012-04-01   -0.978151
+2012-05-01   -0.873389
+Freq: MS, dtype: float64
+```
+
+期間とタイムスタンプの間の変換により、便利な算術関数を使えるようになります。次の例では、年が11月に終わる四半期の頻度を、四半期の終わりの翌月末の午前9時に変換します。
+
+```python title="In [325]"
+prng = pd.period_range("1990Q1", "2000Q4", freq="Q-NOV")
+ts = pd.Series(np.random.randn(len(prng)), prng)
+ts.index = (prng.asfreq("M", "e") + 1).asfreq("h", "s") + 9
+ts.head()
+```
+
+```text title="Out[325]"
+1990-03-01 09:00   -0.109291
+1990-06-01 09:00   -0.637235
+1990-09-01 09:00   -1.735925
+1990-12-01 09:00    2.096946
+1991-03-01 09:00   -1.039926
+Freq: h, dtype: float64
+```
+
+:::note[訳注]
+
+原文は「翌月末」（end of the month following the quarter end）と説明していますが、実行結果のとおり、このコードが返すのは四半期の終わりの翌月の**初日**の午前9時です。
+
+:::
+
+## 範囲外の期間の表現 {/* #representing-out-of-bounds-spans */}
+
+`Timestamp`の限界の外のデータがある場合（[タイムスタンプの制限](#timestamp-limitations)を参照）は、`PeriodIndex`や`Period`の`Series`を使って計算できます。
+
+```python title="In [326]"
+span = pd.period_range("1215-01-01", "1381-01-01", freq="D")
+span
+```
+
+```text title="Out[326]"
+PeriodIndex(['1215-01-01', '1215-01-02', '1215-01-03', '1215-01-04',
+             '1215-01-05', '1215-01-06', '1215-01-07', '1215-01-08',
+             '1215-01-09', '1215-01-10',
+             ...
+             '1380-12-23', '1380-12-24', '1380-12-25', '1380-12-26',
+             '1380-12-27', '1380-12-28', '1380-12-29', '1380-12-30',
+             '1380-12-31', '1381-01-01'],
+            dtype='period[D]', length=60632)
+```
+
+`int64`のYYYYMMDD形式の表現から変換するには、次のようにします。
+
+```python title="In [327]"
+s = pd.Series([20121231, 20141130, 99991231])
+s
+```
+
+```text title="Out[327]"
+0    20121231
+1    20141130
+2    99991231
+dtype: int64
+```
+
+```python title="In [328]"
+def conv(x):
+    return pd.Period(year=x // 10000, month=x // 100 % 100, day=x % 100, freq="D")
+s.apply(conv)
+```
+
+```text title="Out[328]"
+0    2012-12-31
+1    2014-11-30
+2    9999-12-31
+dtype: period[D]
+```
+
+```python title="In [329]"
+s.apply(conv)[2]
+```
+
+```text title="Out[329]"
+Period('9999-12-31', 'D')
+```
+
+これらは、簡単に`PeriodIndex`に変換できます。
+
+```python title="In [330]"
+span = pd.PeriodIndex(s.apply(conv))
+span
+```
+
+```text title="Out[330]"
+PeriodIndex(['2012-12-31', '2014-11-30', '9999-12-31'], dtype='period[D]')
+```
+
+## タイムゾーンの扱い {/* #time-zone-handling */}
+
+pandasは、`zoneinfo`、`pytz`、`dateutil`ライブラリや、標準ライブラリの[`datetime.timezone`](https://docs.python.org/ja/3/library/datetime.html#datetime.timezone)オブジェクトを使って、異なるタイムゾーンのタイムスタンプを扱う豊富な機能を提供します。
+
+### タイムゾーンの使用 {/* #working-with-time-zones */}
+
+デフォルトでは、pandasのオブジェクトはタイムゾーンの情報を持ちません。
+
+```python title="In [331]"
+rng = pd.date_range("3/6/2012 00:00", periods=15, freq="D")
+rng.tz is None
+```
+
+```text title="Out[331]"
+True
+```
+
+これらの日付をタイムゾーンにローカライズする（タイムゾーンなしの日付に特定のタイムゾーンを割り当てる）には、`tz_localize`メソッドか、[`date_range()`](https://pandas.pydata.org/docs/reference/api/pandas.date_range.html)、[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)、[`DatetimeIndex`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeIndex.html)の`tz`キーワード引数を使えます。`zoneinfo`、`pytz`、`dateutil`のタイムゾーンオブジェクトか、Olsonタイムゾーンデータベースの文字列を渡せます。Olsonのタイムゾーンの文字列は、デフォルトで`zoneinfo`のタイムゾーンオブジェクトを返します。`dateutil`のタイムゾーンオブジェクトを返すには、文字列の前に`dateutil/`を付けます。
+
+- `zoneinfo`で使えるタイムゾーンの一覧は、[`zoneinfo.available_timezones()`](https://docs.python.org/ja/3/library/zoneinfo.html#zoneinfo.available_timezones)で得られます。
+- `pytz`（任意）がインストールされていれば、`pytz.all_timezones`で、一般的な（そしてあまり一般的でない）タイムゾーンの一覧が得られます。
+- `dateutil`はOSのタイムゾーンを使うので、決まった一覧はありません。一般的なタイムゾーンでは、名前は`zoneinfo`と同じです。
+
+```python title="In [332]"
+import dateutil
+from zoneinfo import ZoneInfo
+# zoneinfo (default when using Olson strings)
+rng_zi = pd.date_range("3/6/2012 00:00", periods=3, freq="D", tz="Europe/London")
+rng_zi.tz
+```
+
+```text title="Out[332]"
+zoneinfo.ZoneInfo(key='Europe/London')
+```
+
+```python title="In [333]"
+# dateutil
+rng_dateutil = pd.date_range("3/6/2012 00:00", periods=3, freq="D")
+rng_dateutil = rng_dateutil.tz_localize("dateutil/Europe/London")
+rng_dateutil.tz
+```
+
+```text title="Out[333]"
+tzfile('C:\\dev\\pydocs-src\\.venv\\Lib\\site-packages\\tzdata\\zoneinfo\\Europe\\London')
+```
+
+```python title="In [334]"
+# dateutil - utc special case
+rng_utc = pd.date_range(
+    "3/6/2012 00:00",
+    periods=3,
+    freq="D",
+    tz=dateutil.tz.tzutc(),
+)
+rng_utc.tz
+```
+
+```text title="Out[334]"
+tzutc()
+```
+
+```python title="In [335]"
+# datetime.timezone
+rng_utc = pd.date_range(
+    "3/6/2012 00:00",
+    periods=3,
+    freq="D",
+    tz=datetime.timezone.utc,
+)
+rng_utc.tz
+```
+
+```text title="Out[335]"
+datetime.timezone.utc
+```
+
+`UTC`タイムゾーンは`dateutil`では特別で、`dateutil.tz.tzutc`のインスタンスとして明示的に作る必要があることに注意してください。ほかのタイムゾーンのオブジェクトも、先に明示的に作れます。
+
+```python title="In [336]"
+# zoneinfo
+tz_zi = ZoneInfo("Europe/London")
+rng_zi = pd.date_range("3/6/2012 00:00", periods=3, freq="D")
+rng_zi = rng_zi.tz_localize(tz_zi)
+rng_zi.tz == tz_zi
+```
+
+```text title="Out[336]"
+True
+```
+
+```python title="In [337]"
+# dateutil
+tz_dateutil = dateutil.tz.gettz("Europe/London")
+rng_dateutil = pd.date_range("3/6/2012 00:00", periods=3, freq="D", tz=tz_dateutil)
+rng_dateutil.tz == tz_dateutil
+```
+
+```text title="Out[337]"
+True
+```
+
+タイムゾーン付きのpandasのオブジェクトを、あるタイムゾーンから別のタイムゾーンに変換するには、`tz_convert`メソッドを使います。
+
+```python title="In [338]"
+rng_zi.tz_convert("US/Eastern")
+```
+
+```text title="Out[338]"
+DatetimeIndex(['2012-03-05 19:00:00-05:00', '2012-03-06 19:00:00-05:00',
+               '2012-03-07 19:00:00-05:00'],
+              dtype='datetime64[us, US/Eastern]', freq=None)
+```
+
+:::warning
+
+タイムゾーンのライブラリの間での変換には注意してください。タイムゾーンによっては、ライブラリごとに定義が異なることがあります。これは、`US/Eastern`のような「標準的な」タイムゾーンより、珍しいタイムゾーンで問題になります。
+
+:::
+
+:::warning
+
+タイムゾーンのライブラリのバージョンが異なると、タイムゾーンの定義が等しいとみなされないことがあるので注意してください。あるバージョンを使ってローカライズし、保存したデータを、別のバージョンで操作すると、問題が起こることがあります。このような場合の対処方法は、[こちら](https://pandas.pydata.org/docs/user_guide/io.html#io-hdf5-notes)を参照してください。
+
+:::
+
+:::warning
+
+将来の時刻については、どのタイムゾーンのライブラリでも、タイムゾーン間（およびUTCとの間）の正しい変換を保証できないことに注意してください。タイムゾーンのUTCからのオフセットは、それぞれの政府によって変更されることがあるからです。
+
+:::
+
+内部では、すべてのタイムスタンプがUTCで保存されています。タイムゾーン付きの[`DatetimeIndex`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeIndex.html)や[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)の値のフィールド（日、時、分など）は、そのタイムゾーンの現地時刻になります。ただし、UTCの値が同じタイムスタンプは、タイムゾーンが異なっていても、等しいとみなされます。
+
+```python title="In [339]"
+rng_eastern = rng_utc.tz_convert("US/Eastern")
+rng_berlin = rng_utc.tz_convert("Europe/Berlin")
+rng_eastern[2]
+```
+
+```text title="Out[339]"
+Timestamp('2012-03-07 19:00:00-0500', tz='US/Eastern')
+```
+
+```python title="In [340]"
+rng_berlin[2]
+```
+
+```text title="Out[340]"
+Timestamp('2012-03-08 01:00:00+0100', tz='Europe/Berlin')
+```
+
+```python title="In [341]"
+rng_eastern[2] == rng_berlin[2]
+```
+
+```text title="Out[341]"
+True
+```
+
+異なるタイムゾーンの[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)の間で操作すると、データがUTCのタイムスタンプで位置合わせされ、UTCの[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)になります。
+
+```python title="In [342]"
+ts_utc = pd.Series(range(3), pd.date_range("20130101", periods=3, tz="UTC"))
+eastern = ts_utc.tz_convert("US/Eastern")
+berlin = ts_utc.tz_convert("Europe/Berlin")
+result = eastern + berlin
+result
+```
+
+```text title="Out[342]"
+2013-01-01 00:00:00+00:00    0
+2013-01-02 00:00:00+00:00    2
+2013-01-03 00:00:00+00:00    4
+dtype: int64
+```
+
+```python title="In [343]"
+result.index
+```
+
+```text title="Out[343]"
+DatetimeIndex(['2013-01-01 00:00:00+00:00', '2013-01-02 00:00:00+00:00',
+               '2013-01-03 00:00:00+00:00'],
+              dtype='datetime64[us, UTC]', freq=None)
+```
+
+タイムゾーンの情報を取り除くには、`tz_localize(None)`か`tz_convert(None)`を使います。`tz_localize(None)`は、タイムゾーンを取り除いて、現地時刻の表現にします。`tz_convert(None)`は、UTCに変換した後でタイムゾーンを取り除きます。
+
+```python title="In [344]"
+didx = pd.date_range(start="2014-08-01 09:00", freq="h", periods=3, tz="US/Eastern")
+didx
+```
+
+```text title="Out[344]"
+DatetimeIndex(['2014-08-01 09:00:00-04:00', '2014-08-01 10:00:00-04:00',
+               '2014-08-01 11:00:00-04:00'],
+              dtype='datetime64[us, US/Eastern]', freq='h')
+```
+
+```python title="In [345]"
+didx.tz_localize(None)
+```
+
+```text title="Out[345]"
+DatetimeIndex(['2014-08-01 09:00:00', '2014-08-01 10:00:00',
+               '2014-08-01 11:00:00'],
+              dtype='datetime64[us]', freq=None)
+```
+
+```python title="In [346]"
+didx.tz_convert(None)
+```
+
+```text title="Out[346]"
+DatetimeIndex(['2014-08-01 13:00:00', '2014-08-01 14:00:00',
+               '2014-08-01 15:00:00'],
+              dtype='datetime64[us]', freq='h')
+```
+
+```python title="In [347]"
+# tz_convert(None) is identical to tz_convert('UTC').tz_localize(None)
+didx.tz_convert("UTC").tz_localize(None)
+```
+
+```text title="Out[347]"
+DatetimeIndex(['2014-08-01 13:00:00', '2014-08-01 14:00:00',
+               '2014-08-01 15:00:00'],
+              dtype='datetime64[us]', freq=None)
+```
+
+### fold {/* #fold */}
+
+曖昧な時刻について、pandasでは、キーワード専用引数foldを明示的に指定できます。夏時間のため、夏時間から標準時に移るときに、時計の上では同じ時刻が2回現れることがあります。foldは、日時のようなものが、時計が曖昧な時刻を指す1回目（0）と2回目（1）のどちらに対応するかを表します。foldは、タイムゾーンなしの`datetime.datetime`（詳しくは[datetimeのドキュメント](https://docs.python.org/ja/3/library/datetime.html)を参照）や[`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html)から作る場合と、成分から作る場合（下を参照）にだけ使えます。foldは、`zoneinfo`と`dateutil`のタイムゾーンで使えます。曖昧な日時の扱い方を直接制御する必要がある場合は、曖昧な日時をローカライズするときに[`Timestamp.tz_localize()`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.tz_localize.html)を使うことをおすすめします。
+
+```python title="In [348]"
+pd.Timestamp(
+    datetime.datetime(2019, 10, 27, 1, 30, 0, 0),
+    tz="dateutil/Europe/London",
+    fold=0,
+)
+```
+
+```text title="Out[348]"
+Timestamp('2019-10-27 01:30:00+0100', tz='dateutil/Europe/London')
+```
+
+```python title="In [349]"
+pd.Timestamp(
+    year=2019,
+    month=10,
+    day=27,
+    hour=1,
+    minute=30,
+    tz="dateutil/Europe/London",
+    fold=1,
+)
+```
+
+```text title="Out[349]"
+Timestamp('2019-10-27 01:30:00+0000', tz='dateutil/Europe/London')
+```
+
+### ローカライズするときの曖昧な時刻 {/* #ambiguous-times-when-localizing */}
+
+現地のタイムゾーンの夏時間（DST）により、1日のうちに同じ時刻が2回現れる（「時計が戻る」）ことがあるため、`tz_localize`は、タイムスタンプのUTCオフセットを決められないことがあります。次のオプションを使えます。
+
+- `'raise'`：`ValueError`を送出する（デフォルトの動作）
+- `'infer'`：タイムスタンプの単調性に基づいて、正しいオフセットを推測しようとする
+- `'NaT'`：曖昧な時刻を`NaT`に置き換える
+- `bool`：`True`は夏時間の時刻を、`False`は夏時間でない時刻を表す。時刻の並びには、`bool`の値の配列のようなものを使える
+
+```python title="In [350]"
+rng_hourly = pd.DatetimeIndex(
+    ["11/06/2011 00:00", "11/06/2011 01:00", "11/06/2011 01:00", "11/06/2011 02:00"]
+)
+```
+
+これは、曖昧な時刻（`'11/06/2011 01:00'`）があるので失敗します。
+
+```python title="In [351]"
+rng_hourly.tz_localize('US/Eastern')
+```
+
+```text title="Out[351]"
+Traceback (most recent call last):
+  ...
+ValueError: Cannot infer dst time from 2011-11-06 01:00:00, try using the 'ambiguous' argument
+```
+
+次のように指定して、これらの曖昧な時刻を処理します。
+
+```python title="In [352]"
+rng_hourly.tz_localize("US/Eastern", ambiguous="infer")
+```
+
+```text title="Out[352]"
+DatetimeIndex(['2011-11-06 00:00:00-04:00', '2011-11-06 01:00:00-04:00',
+               '2011-11-06 01:00:00-05:00', '2011-11-06 02:00:00-05:00'],
+              dtype='datetime64[us, US/Eastern]', freq=None)
+```
+
+```python title="In [353]"
+rng_hourly.tz_localize("US/Eastern", ambiguous="NaT")
+```
+
+```text title="Out[353]"
+DatetimeIndex(['2011-11-06 00:00:00-04:00', 'NaT', 'NaT',
+               '2011-11-06 02:00:00-05:00'],
+              dtype='datetime64[us, US/Eastern]', freq=None)
+```
+
+```python title="In [354]"
+rng_hourly.tz_localize("US/Eastern", ambiguous=[True, True, False, False])
+```
+
+```text title="Out[354]"
+DatetimeIndex(['2011-11-06 00:00:00-04:00', '2011-11-06 01:00:00-04:00',
+               '2011-11-06 01:00:00-05:00', '2011-11-06 02:00:00-05:00'],
+              dtype='datetime64[us, US/Eastern]', freq=None)
+```
+
+### ローカライズするときの存在しない時刻 {/* #nonexistent-times-when-localizing */}
+
+夏時間への移行によって現地時刻が1時間進み、存在しない現地時刻ができる（「時計が進む」）こともあります。存在しない時刻を含む時系列をローカライズするときの動作は、`nonexistent`引数で制御できます。次のオプションを使えます。
+
+- `'raise'`：`ValueError`を送出する（デフォルトの動作）
+- `'NaT'`：存在しない時刻を`NaT`に置き換える
+- `'shift_forward'`：存在しない時刻を、最も近い実在の時刻まで進める
+- `'shift_backward'`：存在しない時刻を、最も近い実在の時刻まで戻す
+- timedeltaオブジェクト：存在しない時刻を、timedeltaの長さだけずらす
+
+```python title="In [355]"
+dti = pd.date_range(start="2015-03-29 02:30:00", periods=3, freq="h")
+```
+
+存在しない時刻をローカライズすると、デフォルトではエラーが送出されます。
+
+```python title="In [356]"
+dti.tz_localize('Europe/Warsaw')
+```
+
+```text title="Out[356]"
+Traceback (most recent call last):
+  ...
+ValueError: 2015-03-29 02:30:00 is a nonexistent time due to daylight savings time. Try using the 'nonexistent' argument.
+```
+
+存在しない時刻を`NaT`に変換するか、時刻をずらします。
+
+```python title="In [357]"
+dti
+```
+
+```text title="Out[357]"
+DatetimeIndex(['2015-03-29 02:30:00', '2015-03-29 03:30:00',
+               '2015-03-29 04:30:00'],
+              dtype='datetime64[us]', freq='h')
+```
+
+```python title="In [358]"
+dti.tz_localize("Europe/Warsaw", nonexistent="shift_forward")
+```
+
+```text title="Out[358]"
+DatetimeIndex(['2015-03-29 03:00:00+02:00', '2015-03-29 03:30:00+02:00',
+               '2015-03-29 04:30:00+02:00'],
+              dtype='datetime64[us, Europe/Warsaw]', freq=None)
+```
+
+```python title="In [359]"
+dti.tz_localize("Europe/Warsaw", nonexistent="shift_backward")
+```
+
+```text title="Out[359]"
+DatetimeIndex(['2015-03-29 01:59:59.999999+01:00',
+                      '2015-03-29 03:30:00+02:00',
+                      '2015-03-29 04:30:00+02:00'],
+              dtype='datetime64[us, Europe/Warsaw]', freq=None)
+```
+
+```python title="In [360]"
+dti.tz_localize("Europe/Warsaw", nonexistent=pd.Timedelta(1, unit="h"))
+```
+
+```text title="Out[360]"
+DatetimeIndex(['2015-03-29 03:30:00+02:00', '2015-03-29 03:30:00+02:00',
+               '2015-03-29 04:30:00+02:00'],
+              dtype='datetime64[us, Europe/Warsaw]', freq=None)
+```
+
+```python title="In [361]"
+dti.tz_localize("Europe/Warsaw", nonexistent="NaT")
+```
+
+```text title="Out[361]"
+DatetimeIndex(['NaT', '2015-03-29 03:30:00+02:00',
+               '2015-03-29 04:30:00+02:00'],
+              dtype='datetime64[us, Europe/Warsaw]', freq=None)
+```
+
+### タイムゾーン付きのSeriesの操作 {/* #time-zone-series-operations */}
+
+タイムゾーン**なし**の値を持つ[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)は、`datetime64[us]`のdtypeで表されます。
+
+```python title="In [362]"
+s_naive = pd.Series(pd.date_range("20130101", periods=3))
+s_naive
+```
+
+```text title="Out[362]"
+0   2013-01-01
+1   2013-01-02
+2   2013-01-03
+dtype: datetime64[us]
+```
+
+タイムゾーン**付き**の値を持つ[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)は、`datetime64[us, tz]`のdtypeで表されます。`tz`はタイムゾーンです。
+
+```python title="In [363]"
+s_aware = pd.Series(pd.date_range("20130101", periods=3, tz="US/Eastern"))
+s_aware
+```
+
+```text title="Out[363]"
+0   2013-01-01 00:00:00-05:00
+1   2013-01-02 00:00:00-05:00
+2   2013-01-03 00:00:00-05:00
+dtype: datetime64[us, US/Eastern]
+```
+
+どちらの[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)のタイムゾーンの情報も、`.dt`アクセサーで操作できます。[dtアクセサーの節](./basics.mdx#dt-accessor)を参照してください。
+
+たとえば、タイムゾーンなしのタイムスタンプをローカライズし、タイムゾーン付きに変換するには、次のようにします。
+
+```python title="In [364]"
+s_naive.dt.tz_localize("UTC").dt.tz_convert("US/Eastern")
+```
+
+```text title="Out[364]"
+0   2012-12-31 19:00:00-05:00
+1   2013-01-01 19:00:00-05:00
+2   2013-01-02 19:00:00-05:00
+dtype: datetime64[us, US/Eastern]
+```
+
+タイムゾーンの情報は、`astype`メソッドでも操作できます。このメソッドは、異なるタイムゾーン付きのdtypeの間で変換できます。
+
+```python title="In [365]"
+# convert to a new time zone
+s_aware.astype("datetime64[us, CET]")
+```
+
+```text title="Out[365]"
+0   2013-01-01 06:00:00+01:00
+1   2013-01-02 06:00:00+01:00
+2   2013-01-03 06:00:00+01:00
+dtype: datetime64[us, CET]
+```
+
+:::note
+
+`Series`で[`Series.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)を使うと、データのNumPy配列が返ります。NumPyは現在、タイムゾーンに対応していません（現地のタイムゾーンで*表示*はされますが）。そのため、タイムゾーン付きのデータでは、Timestampのオブジェクト配列が返ります。
+
+```python title="In [366]"
+s_naive.to_numpy()
+```
+
+```text title="Out[366]"
+array(['2013-01-01T00:00:00.000000', '2013-01-02T00:00:00.000000',
+       '2013-01-03T00:00:00.000000'], dtype='datetime64[us]')
+```
+
+```python title="In [367]"
+s_aware.to_numpy()
+```
+
+```text title="Out[367]"
+array([Timestamp('2013-01-01 00:00:00-0500', tz='US/Eastern'),
+       Timestamp('2013-01-02 00:00:00-0500', tz='US/Eastern'),
+       Timestamp('2013-01-03 00:00:00-0500', tz='US/Eastern')],
+      dtype=object)
+```
+
+デフォルトのobject dtypeは、ネイティブの`datetime64`の配列よりかなり遅く、多くのメモリを使います。性能を良くするには、`dtype`を明示的に渡します。
+
+```python title="In [368]"
+s_aware.to_numpy(dtype="datetime64[us]")
+```
+
+```text title="Out[368]"
+array(['2013-01-01T05:00:00.000000', '2013-01-02T05:00:00.000000',
+       '2013-01-03T05:00:00.000000'], dtype='datetime64[us]')
+```
+
+これは、UTCに変換してタイムゾーンを取り除き、ネイティブの`datetime64`の配列を返します。要素ごとのタイムゾーンの情報を保つ必要がある場合（たとえば、Seriesに戻す場合）は、`dtype=object`を明示的に使います。
+
+```python title="In [369]"
+pd.Series(s_aware.to_numpy(dtype=object))
+```
+
+```text title="Out[369]"
+0   2013-01-01 00:00:00-05:00
+1   2013-01-02 00:00:00-05:00
+2   2013-01-03 00:00:00-05:00
+dtype: datetime64[us, US/Eastern]
+```
+
+:::

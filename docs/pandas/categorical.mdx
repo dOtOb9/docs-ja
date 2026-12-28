@@ -1,0 +1,2127 @@
+---
+title: "カテゴリカルデータ"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/categorical.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/categorical.html" />
+
+pandasのカテゴリカルデータ型を紹介します。Rの`factor`との簡単な比較も含みます。
+
+`Categorical`は、統計学のカテゴリカル変数に対応するpandasのデータ型です。カテゴリカル変数が取りうる値（`categories`。Rでは`levels`）の数は限られていて、普通は固定されています。例としては、性別、社会階級、血液型、国籍、観測時刻、リッカート尺度による評価などがあります。
+
+統計学のカテゴリカル変数とは違い、カテゴリカルデータには順序があることがあります（たとえば「強く同意する」と「同意する」、「最初の観測」と「2番目の観測」）。しかし、数値演算（加算や除算など）はできません。
+
+カテゴリカルデータの値は、すべて`categories`に含まれるか、`np.nan`です。順序は、値の辞書順ではなく、`categories`の順序で決まります。内部のデータ構造は、`categories`の配列と、`categories`の配列の中の実際の値を指す整数の配列`codes`からなります。
+
+カテゴリカルデータ型は、次のような場合に役立ちます。
+
+- 少数の異なる値だけからなる文字列の変数の場合。このような文字列の変数をカテゴリカル変数に変換すると、メモリを節約できます。[メモリの使用量](#memory-usage)の節を参照してください。
+- 変数の辞書順が論理的な順序（「one」、「two」、「three」）と同じでない場合。カテゴリカルに変換してカテゴリーの順序を指定すると、並べ替えと最小値、最大値で、辞書順の代わりに論理的な順序が使われます。[並べ替えと順序](#sorting-and-order)の節を参照してください。
+- この列をカテゴリカル変数として扱うべきだと、ほかのPythonライブラリに伝える場合（たとえば、適切な統計手法やグラフの種類を使うため）。
+
+[カテゴリカルのAPIのドキュメント](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-categorical)も参照してください。
+
+## オブジェクトの作成 {/* #object-creation */}
+
+### Seriesの作成 {/* #series-creation */}
+
+カテゴリカルの`Series`や`DataFrame`の列は、いくつかの方法で作れます。
+
+`Series`を作るときに`dtype="category"`を指定します。
+
+```python title="In [1]"
+s = pd.Series(["a", "b", "c", "a"], dtype="category")
+s
+```
+
+```text title="Out[1]"
+0    a
+1    b
+2    c
+3    a
+dtype: category
+Categories (3, str): ['a', 'b', 'c']
+```
+
+既存の`Series`や列を`category` dtypeに変換します。
+
+```python title="In [2]"
+df = pd.DataFrame({"A": ["a", "b", "c", "a"]})
+df["B"] = df["A"].astype("category")
+df
+```
+
+```text title="Out[2]"
+   A  B
+0  a  a
+1  b  b
+2  c  c
+3  a  a
+```
+
+[`cut()`](https://pandas.pydata.org/docs/reference/api/pandas.cut.html)のように、データを離散的な区間に分ける特別な関数を使います。ドキュメントの[cutの例](./reshaping.mdx#cut)を参照してください。
+
+```python title="In [3]"
+df = pd.DataFrame({"value": np.random.randint(0, 100, 20)})
+labels = ["{0} - {1}".format(i, i + 9) for i in range(0, 100, 10)]
+df["group"] = pd.cut(df.value, range(0, 105, 10), right=False, labels=labels)
+df.head(10)
+```
+
+```text title="Out[3]"
+   value    group
+0     65  60 - 69
+1     49  40 - 49
+2     56  50 - 59
+3     43  40 - 49
+4     43  40 - 49
+5     91  90 - 99
+6     32  30 - 39
+7     87  80 - 89
+8     36  30 - 39
+9      8    0 - 9
+```
+
+[`pandas.Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html)オブジェクトを`Series`に渡すか、`DataFrame`に代入します。
+
+```python title="In [4]"
+raw_cat = pd.Categorical(
+    [None, "b", "c", None], categories=["b", "c", "d"], ordered=False
+)
+s = pd.Series(raw_cat)
+s
+```
+
+```text title="Out[4]"
+0    NaN
+1      b
+2      c
+3    NaN
+dtype: category
+Categories (3, str): ['b', 'c', 'd']
+```
+
+```python title="In [5]"
+df = pd.DataFrame({"A": ["a", "b", "c", "a"]})
+df["B"] = raw_cat
+df
+```
+
+```text title="Out[5]"
+   A    B
+0  a  NaN
+1  b    b
+2  c    c
+3  a  NaN
+```
+
+カテゴリカルデータは、専用の`category` [dtype](./basics.mdx#dtypes)を持ちます。
+
+```python title="In [6]"
+df.dtypes
+```
+
+```text title="Out[6]"
+A         str
+B    category
+dtype: object
+```
+
+### DataFrameの作成 {/* #dataframe-creation */}
+
+1つの列をカテゴリカルに変換した前の節と同じように、`DataFrame`のすべての列を、作成時または作成後に、まとめてカテゴリカルに変換できます。
+
+作成時に行うには、`DataFrame`のコンストラクターで`dtype="category"`を指定します。
+
+```python title="In [7]"
+df = pd.DataFrame({"A": list("abca"), "B": list("bccd")}, dtype="category")
+df.dtypes
+```
+
+```text title="Out[7]"
+A    category
+B    category
+dtype: object
+```
+
+各列に存在するカテゴリーは異なることに注意してください。変換は列ごとに行われるので、その列に存在するラベルだけがカテゴリーになります。
+
+```python title="In [8]"
+df["A"]
+```
+
+```text title="Out[8]"
+0    a
+1    b
+2    c
+3    a
+Name: A, dtype: category
+Categories (3, str): ['a', 'b', 'c']
+```
+
+```python title="In [9]"
+df["B"]
+```
+
+```text title="Out[9]"
+0    b
+1    c
+2    c
+3    d
+Name: B, dtype: category
+Categories (3, str): ['b', 'c', 'd']
+```
+
+同じように、[`DataFrame.astype()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.astype.html)を使って、既存の`DataFrame`のすべての列をまとめて変換できます。
+
+```python title="In [10]"
+df = pd.DataFrame({"A": list("abca"), "B": list("bccd")})
+df_cat = df.astype("category")
+df_cat.dtypes
+```
+
+```text title="Out[10]"
+A    category
+B    category
+dtype: object
+```
+
+この変換も、列ごとに行われます。
+
+```python title="In [11]"
+df_cat["A"]
+```
+
+```text title="Out[11]"
+0    a
+1    b
+2    c
+3    a
+Name: A, dtype: category
+Categories (3, str): ['a', 'b', 'c']
+```
+
+```python title="In [12]"
+df_cat["B"]
+```
+
+```text title="Out[12]"
+0    b
+1    c
+2    c
+3    d
+Name: B, dtype: category
+Categories (3, str): ['b', 'c', 'd']
+```
+
+### 動作の制御 {/* #controlling-behavior */}
+
+`dtype='category'`を渡した上の例では、デフォルトの動作を使いました。
+
+1. カテゴリーはデータから推測される
+2. カテゴリーに順序はない
+
+これらの動作を制御するには、`'category'`を渡す代わりに、[`CategoricalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.CategoricalDtype.html)のインスタンスを使います。
+
+```python title="In [13]"
+from pandas.api.types import CategoricalDtype
+s = pd.Series([None, "b", "c", None])
+cat_type = CategoricalDtype(categories=["b", "c", "d"], ordered=True)
+s_cat = s.astype(cat_type)
+s_cat
+```
+
+```text title="Out[13]"
+0    NaN
+1      b
+2      c
+3    NaN
+dtype: category
+Categories (3, str): ['b' < 'c' < 'd']
+```
+
+同じように、`DataFrame`で`CategoricalDtype`を使うと、すべての列でカテゴリーを一致させられます。
+
+```python title="In [14]"
+from pandas.api.types import CategoricalDtype
+df = pd.DataFrame({"A": list("abca"), "B": list("bccd")})
+cat_type = CategoricalDtype(categories=list("abcd"), ordered=True)
+df_cat = df.astype(cat_type)
+df_cat["A"]
+```
+
+```text title="Out[14]"
+0    a
+1    b
+2    c
+3    a
+Name: A, dtype: category
+Categories (4, str): ['a' < 'b' < 'c' < 'd']
+```
+
+```python title="In [15]"
+df_cat["B"]
+```
+
+```text title="Out[15]"
+0    b
+1    c
+2    c
+3    d
+Name: B, dtype: category
+Categories (4, str): ['a' < 'b' < 'c' < 'd']
+```
+
+:::note
+
+`DataFrame`全体のすべてのラベルを各列のカテゴリーとして使う、表全体の変換を行うには、`categories = pd.unique(df.to_numpy().ravel())`で`categories`引数をプログラムから決められます。
+
+:::
+
+すでに`codes`と`categories`がある場合は、[`from_codes()`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.from_codes.html)コンストラクターを使うと、通常のコンストラクターで行われる因子化の段階を省けます。
+
+```python title="In [16]"
+splitter = np.random.choice([0, 1], 5, p=[0.5, 0.5])
+s = pd.Series(pd.Categorical.from_codes(splitter, categories=["train", "test"]))
+```
+
+### 元のデータに戻す {/* #regaining-original-data */}
+
+元の`Series`やNumPy配列に戻すには、`Series.astype(original_dtype)`か`np.asarray(categorical)`を使います。
+
+```python title="In [17]"
+s = pd.Series(["a", "b", "c", "a"])
+s
+```
+
+```text title="Out[17]"
+0    a
+1    b
+2    c
+3    a
+dtype: str
+```
+
+```python title="In [18]"
+s2 = s.astype("category")
+s2
+```
+
+```text title="Out[18]"
+0    a
+1    b
+2    c
+3    a
+dtype: category
+Categories (3, str): ['a', 'b', 'c']
+```
+
+```python title="In [19]"
+s2.astype(str)
+```
+
+```text title="Out[19]"
+0    a
+1    b
+2    c
+3    a
+dtype: str
+```
+
+```python title="In [20]"
+np.asarray(s2)
+```
+
+```text title="Out[20]"
+array(['a', 'b', 'c', 'a'], dtype=object)
+```
+
+:::note
+
+Rの`factor`関数とは違い、カテゴリカルデータは入力の値を文字列に変換しません。カテゴリーのデータ型は、元の値と同じになります。
+
+:::
+
+:::note
+
+Rの`factor`関数とは違い、現在は、作成時にラベルを割り当てたり変更したりする方法はありません。作成後にカテゴリーを変更するには、`categories`を使います。
+
+:::
+
+## CategoricalDtype {/* #categoricaldtype */}
+
+カテゴリカルの型は、次の2つで完全に記述されます。
+
+1. `categories`：重複しない値のシーケンス。欠損値は含まない
+2. `ordered`：ブール値
+
+この情報は[`CategoricalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.CategoricalDtype.html)に保存できます。`categories`引数は省略可能です。省略した場合は、[`pandas.Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html)が作られるときに、データに存在するものから実際のカテゴリーが推測されます。デフォルトでは、カテゴリーに順序はないとみなされます。
+
+```python title="In [21]"
+from pandas.api.types import CategoricalDtype
+CategoricalDtype(["a", "b", "c"])
+```
+
+```text title="Out[21]"
+CategoricalDtype(categories=['a', 'b', 'c'], ordered=False, categories_dtype=str)
+```
+
+```python title="In [22]"
+CategoricalDtype(["a", "b", "c"], ordered=True)
+```
+
+```text title="Out[22]"
+CategoricalDtype(categories=['a', 'b', 'c'], ordered=True, categories_dtype=str)
+```
+
+```python title="In [23]"
+CategoricalDtype()
+```
+
+```text title="Out[23]"
+CategoricalDtype(categories=None, ordered=False, categories_dtype=None)
+```
+
+[`CategoricalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.CategoricalDtype.html)は、[`read_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)、[`DataFrame.astype()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.astype.html)、`Series`のコンストラクターなど、pandasが`dtype`を受け取るところならどこでも使えます。
+
+:::note
+
+カテゴリーに順序がなく、配列に存在する値の集まりと等しいというデフォルトの動作でよければ、便利な方法として、[`CategoricalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.CategoricalDtype.html)の代わりに文字列`'category'`を使えます。つまり、`dtype='category'`は`dtype=CategoricalDtype()`と同じです。
+
+:::
+
+### 等しいかどうかの判定 {/* #equality-semantics */}
+
+[`CategoricalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.CategoricalDtype.html)の2つのインスタンスは、カテゴリーと順序が同じなら等しいと判定されます。順序のない2つのカテゴリカルを比較する場合、`categories`の並び順は考慮されません。dtypeの異なるカテゴリーは同じではないことに注意してください。
+
+```python title="In [24]"
+c1 = CategoricalDtype(["a", "b", "c"], ordered=False)
+# Equal, since order is not considered when ordered=False
+c1 == CategoricalDtype(["b", "c", "a"], ordered=False)
+```
+
+```text title="Out[24]"
+True
+```
+
+```python title="In [25]"
+# Unequal, since the second CategoricalDtype is ordered
+c1 == CategoricalDtype(["a", "b", "c"], ordered=True)
+```
+
+```text title="Out[25]"
+False
+```
+
+`CategoricalDtype`のすべてのインスタンスは、文字列`'category'`と等しいと判定されます。
+
+```python title="In [26]"
+c1 == "category"
+```
+
+```text title="Out[26]"
+True
+```
+
+特に、2つの空の`CategoricalDtype`インスタンスを比較するときは、`categories_dtype`を考慮する必要があることに注意してください。
+
+```python title="In [27]"
+c2 = pd.Categorical(np.array([], dtype=object))
+c3 = pd.Categorical(np.array([], dtype=float))
+c2.dtype == c3.dtype
+```
+
+```text title="Out[27]"
+False
+```
+
+## 要約 {/* #description */}
+
+カテゴリカルデータに[`describe()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.describe.html)を使うと、`string`型の`Series`や`DataFrame`と似た出力になります。
+
+```python title="In [28]"
+cat = pd.Categorical(["a", "c", "c", np.nan], categories=["b", "a", "c"])
+df = pd.DataFrame({"cat": cat, "s": ["a", "c", "c", np.nan]})
+df.describe()
+```
+
+```text title="Out[28]"
+       cat  s
+count    3  3
+unique   2  2
+top      c  c
+freq     2  2
+```
+
+```python title="In [29]"
+df["cat"].describe()
+```
+
+```text title="Out[29]"
+count     3
+unique    2
+top       c
+freq      2
+Name: cat, dtype: object
+```
+
+## カテゴリーの操作 {/* #working-with-categories */}
+
+カテゴリカルデータには`categories`プロパティと`ordered`プロパティがあり、取りうる値の一覧と、順序に意味があるかどうかを示します。これらのプロパティには、`s.cat.categories`と`s.cat.ordered`でアクセスできます。カテゴリーと順序を自分で指定しない場合は、渡した引数から推測されます。
+
+```python title="In [30]"
+s = pd.Series(["a", "b", "c", "a"], dtype="category")
+s.cat.categories
+```
+
+```text title="Out[30]"
+Index(['a', 'b', 'c'], dtype='str')
+```
+
+```python title="In [31]"
+s.cat.ordered
+```
+
+```text title="Out[31]"
+False
+```
+
+カテゴリーを特定の順序で渡すこともできます。
+
+```python title="In [32]"
+s = pd.Series(pd.Categorical(["a", "b", "c", "a"], categories=["c", "b", "a"]))
+s.cat.categories
+```
+
+```text title="Out[32]"
+Index(['c', 'b', 'a'], dtype='str')
+```
+
+```python title="In [33]"
+s.cat.ordered
+```
+
+```text title="Out[33]"
+False
+```
+
+:::note
+
+新しいカテゴリカルデータには、自動的に順序が付くことは**ありません**。順序のある`Categorical`にするには、`ordered=True`を明示的に渡さなければなりません。
+
+:::
+
+:::note
+
+[`unique()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.unique.html)の結果は、`Series.cat.categories`と必ずしも同じではありません。`Series.unique()`には保証されていることが2つあるからです。カテゴリーを現れた順に返すことと、実際に存在する値だけを含むことです。
+
+```python title="In [34]"
+s = pd.Series(list("babc")).astype(CategoricalDtype(list("abcd")))
+s
+```
+
+```text title="Out[34]"
+0    b
+1    a
+2    b
+3    c
+dtype: category
+Categories (4, str): ['a', 'b', 'c', 'd']
+```
+
+```python title="In [35]"
+# categories
+s.cat.categories
+```
+
+```text title="Out[35]"
+Index(['a', 'b', 'c', 'd'], dtype='str')
+```
+
+```python title="In [36]"
+# uniques
+s.unique()
+```
+
+```text title="Out[36]"
+['b', 'a', 'c']
+Categories (4, str): ['a', 'b', 'c', 'd']
+```
+
+:::
+
+### カテゴリーの名前の変更 {/* #renaming-categories */}
+
+カテゴリーの名前を変えるには、[`rename_categories()`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.rename_categories.html)メソッドを使います。
+
+```python title="In [37]"
+s = pd.Series(["a", "b", "c", "a"], dtype="category")
+s
+```
+
+```text title="Out[37]"
+0    a
+1    b
+2    c
+3    a
+dtype: category
+Categories (3, str): ['a', 'b', 'c']
+```
+
+```python title="In [38]"
+new_categories = ["Group %s" % g for g in s.cat.categories]
+s = s.cat.rename_categories(new_categories)
+s
+```
+
+```text title="Out[38]"
+0    Group a
+1    Group b
+2    Group c
+3    Group a
+dtype: category
+Categories (3, str): ['Group a', 'Group b', 'Group c']
+```
+
+```python title="In [39]"
+# You can also pass a dict-like object to map the renaming
+s = s.cat.rename_categories({"Group a": "x", "Group b": "y", "Group c": "z"})
+s
+```
+
+```text title="Out[39]"
+0    x
+1    y
+2    z
+3    x
+dtype: category
+Categories (3, str): ['x', 'y', 'z']
+```
+
+:::note
+
+Rの`factor`とは違い、カテゴリカルデータのカテゴリーには、文字列以外の型も使えます。
+
+:::
+
+カテゴリーは重複してはいけません。重複があると、`ValueError`が送出されます。
+
+```python title="In [40]"
+try:
+    s = s.cat.rename_categories([1, 1, 1])
+except ValueError as e:
+    print("ValueError:", str(e))
+```
+
+```text title="Out[40]"
+ValueError: Categorical categories must be unique
+```
+
+カテゴリーは`NaN`であってもいけません。その場合も`ValueError`が送出されます。
+
+```python title="In [41]"
+try:
+    s = s.cat.rename_categories([1, 2, np.nan])
+except ValueError as e:
+    print("ValueError:", str(e))
+```
+
+```text title="Out[41]"
+ValueError: Categorical categories cannot be null
+```
+
+複数のカテゴリーを1つにまとめるには、[`Series.replace()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.replace.html)で値を置き換えてから、使われなくなったカテゴリーを[`remove_unused_categories()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.cat.remove_unused_categories.html)で取り除きます。
+
+```python title="In [42]"
+s = pd.Series(["a", "b", "c", "a"], dtype="category")
+s = s.replace({"a": "b"}).cat.remove_unused_categories()
+s
+```
+
+```text title="Out[42]"
+0    b
+1    b
+2    c
+3    b
+dtype: category
+Categories (2, str): ['b', 'c']
+```
+
+### 新しいカテゴリーの追加 {/* #appending-new-categories */}
+
+カテゴリーを追加するには、[`add_categories()`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.add_categories.html)メソッドを使います。
+
+```python title="In [43]"
+s = s.cat.add_categories([4])
+s.cat.categories
+```
+
+```text title="Out[43]"
+Index(['b', 'c', 4], dtype='object')
+```
+
+```python title="In [44]"
+s
+```
+
+```text title="Out[44]"
+0    b
+1    b
+2    c
+3    b
+dtype: category
+Categories (3, object): ['b', 'c', 4]
+```
+
+### カテゴリーの削除 {/* #removing-categories */}
+
+カテゴリーを取り除くには、[`remove_categories()`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.remove_categories.html)メソッドを使います。取り除かれた値は、`np.nan`に置き換えられます。
+
+```python title="In [45]"
+s = s.cat.remove_categories([4])
+s
+```
+
+```text title="Out[45]"
+0    b
+1    b
+2    c
+3    b
+dtype: category
+Categories (2, object): ['b', 'c']
+```
+
+### 使われていないカテゴリーの削除 {/* #removing-unused-categories */}
+
+使われていないカテゴリーを取り除くこともできます。
+
+```python title="In [46]"
+s = pd.Series(pd.Categorical(["a", "b", "a"], categories=["a", "b", "c", "d"]))
+s
+```
+
+```text title="Out[46]"
+0    a
+1    b
+2    a
+dtype: category
+Categories (4, str): ['a', 'b', 'c', 'd']
+```
+
+```python title="In [47]"
+s.cat.remove_unused_categories()
+```
+
+```text title="Out[47]"
+0    a
+1    b
+2    a
+dtype: category
+Categories (2, str): ['a', 'b']
+```
+
+### カテゴリーの設定 {/* #setting-categories */}
+
+カテゴリーの削除と追加を1つの段階で行いたい場合（速度の面で少し有利です）や、単にカテゴリーをあらかじめ定義した尺度に設定したい場合は、[`set_categories()`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.set_categories.html)を使います。
+
+```python title="In [48]"
+s = pd.Series(["one", "two", "four", "-"], dtype="category")
+s
+```
+
+```text title="Out[48]"
+0     one
+1     two
+2    four
+3       -
+dtype: category
+Categories (4, str): ['-', 'four', 'one', 'two']
+```
+
+```python title="In [49]"
+s = s.cat.set_categories(["one", "two", "three", "four"])
+s
+```
+
+```text title="Out[49]"
+0     one
+1     two
+2    four
+3     NaN
+dtype: category
+Categories (4, str): ['one', 'two', 'three', 'four']
+```
+
+:::note
+
+[`Categorical.set_categories()`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.set_categories.html)は、あるカテゴリーが意図的に省かれたのか、綴りの間違いや（Python 3での）型の違い（たとえば、NumPyのS1 dtypeとPythonの文字列）のせいなのかを判断できないことに注意してください。予想外の動作になることがあります！
+
+:::
+
+## 並べ替えと順序 {/* #sorting-and-order */}
+
+カテゴリカルデータに順序がある場合（`s.cat.ordered == True`）、カテゴリーの順序に意味があり、特定の操作を行えます。カテゴリカルに順序がない場合、`.min()/.max()`は`TypeError`を送出します。
+
+```python title="In [50]"
+s = pd.Series(pd.Categorical(["a", "b", "c", "a"], ordered=False))
+s = s.sort_values()
+s = pd.Series(["a", "b", "c", "a"]).astype(CategoricalDtype(ordered=True))
+s = s.sort_values()
+s
+```
+
+```text title="Out[50]"
+0    a
+3    a
+1    b
+2    c
+dtype: category
+Categories (3, str): ['a' < 'b' < 'c']
+```
+
+```python title="In [51]"
+s.min(), s.max()
+```
+
+```text title="Out[51]"
+('a', 'c')
+```
+
+`as_ordered()`を使うとカテゴリカルデータを順序ありに、`as_unordered()`を使うと順序なしに設定できます。デフォルトでは、どちらも*新しい*オブジェクトを返します。
+
+```python title="In [52]"
+s.cat.as_ordered()
+```
+
+```text title="Out[52]"
+0    a
+3    a
+1    b
+2    c
+dtype: category
+Categories (3, str): ['a' < 'b' < 'c']
+```
+
+```python title="In [53]"
+s.cat.as_unordered()
+```
+
+```text title="Out[53]"
+0    a
+3    a
+1    b
+2    c
+dtype: category
+Categories (3, str): ['a', 'b', 'c']
+```
+
+並べ替えでは、データ型に本来ある辞書順ではなく、カテゴリーで定義された順序が使われます。これは、文字列や数値データにも当てはまります。
+
+```python title="In [54]"
+s = pd.Series([1, 2, 3, 1], dtype="category")
+s = s.cat.set_categories([2, 3, 1], ordered=True)
+s
+```
+
+```text title="Out[54]"
+0    1
+1    2
+2    3
+3    1
+dtype: category
+Categories (3, int64): [2 < 3 < 1]
+```
+
+```python title="In [55]"
+s = s.sort_values()
+s
+```
+
+```text title="Out[55]"
+1    2
+2    3
+0    1
+3    1
+dtype: category
+Categories (3, int64): [2 < 3 < 1]
+```
+
+```python title="In [56]"
+s.min(), s.max()
+```
+
+```text title="Out[56]"
+(np.int64(2), np.int64(1))
+```
+
+### 順序の変更 {/* #reordering */}
+
+カテゴリーの順序は、[`Categorical.reorder_categories()`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.reorder_categories.html)メソッドと[`Categorical.set_categories()`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.set_categories.html)メソッドで変えられます。[`Categorical.reorder_categories()`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.reorder_categories.html)では、古いカテゴリーがすべて新しいカテゴリーに含まれていなければならず、新しいカテゴリーは追加できません。これにより、並べ替えの順序は、必ずカテゴリーの順序と同じになります。
+
+```python title="In [57]"
+s = pd.Series([1, 2, 3, 1], dtype="category")
+s = s.cat.reorder_categories([2, 3, 1], ordered=True)
+s
+```
+
+```text title="Out[57]"
+0    1
+1    2
+2    3
+3    1
+dtype: category
+Categories (3, int64): [2 < 3 < 1]
+```
+
+```python title="In [58]"
+s = s.sort_values()
+s
+```
+
+```text title="Out[58]"
+1    2
+2    3
+0    1
+3    1
+dtype: category
+Categories (3, int64): [2 < 3 < 1]
+```
+
+```python title="In [59]"
+s.min(), s.max()
+```
+
+```text title="Out[59]"
+(np.int64(2), np.int64(1))
+```
+
+:::note
+
+新しいカテゴリーの割り当てと、カテゴリーの順序の変更の違いに注意してください。前者はカテゴリーの名前を変えるので、`Series`の個々の値も変わります。しかし、最初の位置のものが最後に並べ替えられていたなら、名前を変えた値も最後に並べ替えられます。順序の変更では、その後の値の並べ替え方が変わりますが、`Series`の個々の値は変わりません。
+
+:::
+
+:::note
+
+`Categorical`に順序がない場合、[`Series.min()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.min.html)と[`Series.max()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.max.html)は`TypeError`を送出します。`+`、`-`、`*`、`/`のような数値演算と、それに基づく操作（たとえば[`Series.median()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.median.html)。配列の長さが偶数の場合、2つの値の平均を計算する必要があります）は動作せず、`TypeError`が送出されます。
+
+:::
+
+### 複数の列による並べ替え {/* #multi-column-sorting */}
+
+カテゴリカルdtypeの列は、複数の列による並べ替えで、ほかの列と同じように使われます。カテゴリカルの順序は、その列の`categories`で決まります。
+
+```python title="In [60]"
+dfs = pd.DataFrame(
+    {
+        "A": pd.Categorical(
+            list("bbeebbaa"),
+            categories=["e", "a", "b"],
+            ordered=True,
+        ),
+        "B": [1, 2, 1, 2, 2, 1, 2, 1],
+    }
+)
+dfs.sort_values(by=["A", "B"])
+```
+
+```text title="Out[60]"
+   A  B
+2  e  1
+3  e  2
+7  a  1
+6  a  2
+0  b  1
+5  b  1
+1  b  2
+4  b  2
+```
+
+`categories`の順序を変えると、その後の並べ替えも変わります。
+
+```python title="In [61]"
+dfs["A"] = dfs["A"].cat.reorder_categories(["a", "b", "e"])
+dfs.sort_values(by=["A", "B"])
+```
+
+```text title="Out[61]"
+   A  B
+7  a  1
+6  a  2
+0  b  1
+5  b  1
+1  b  2
+4  b  2
+2  e  1
+3  e  2
+```
+
+## 比較 {/* #comparisons */}
+
+カテゴリカルデータをほかのオブジェクトと比較できるのは、次の3つの場合です。
+
+- 等しいかどうか（`==`と`!=`）を、カテゴリカルデータと同じ長さのリストのようなオブジェクト（リスト、Series、配列など）と比較する
+- `ordered==True`で`categories`が同じ場合に、カテゴリカルデータを別のカテゴリカルのSeriesと比較する（`==`、`!=`、`>`、`>=`、`<`、`<=`のすべて）
+- カテゴリカルデータをスカラーと比較する（すべての比較）
+
+そのほかの比較、特に、カテゴリーの異なる2つのカテゴリカルの「等しいかどうか以外」の比較や、カテゴリカルとリストのようなオブジェクトの「等しいかどうか以外」の比較では、`TypeError`が送出されます。
+
+:::note
+
+カテゴリカルデータを、`Series`、`np.array`、`list`、カテゴリーや順序の異なるカテゴリカルデータと「等しいかどうか以外」で比較すると、`TypeError`が送出されます。独自のカテゴリーの順序は、順序を考慮する場合と考慮しない場合の2通りに解釈できるからです。
+
+:::
+
+```python title="In [62]"
+cat = pd.Series([1, 2, 3]).astype(CategoricalDtype([3, 2, 1], ordered=True))
+cat_base = pd.Series([2, 2, 2]).astype(CategoricalDtype([3, 2, 1], ordered=True))
+cat_base2 = pd.Series([2, 2, 2]).astype(CategoricalDtype(ordered=True))
+cat
+```
+
+```text title="Out[62]"
+0    1
+1    2
+2    3
+dtype: category
+Categories (3, int64): [3 < 2 < 1]
+```
+
+```python title="In [63]"
+cat_base
+```
+
+```text title="Out[63]"
+0    2
+1    2
+2    2
+dtype: category
+Categories (3, int64): [3 < 2 < 1]
+```
+
+```python title="In [64]"
+cat_base2
+```
+
+```text title="Out[64]"
+0    2
+1    2
+2    2
+dtype: category
+Categories (1, int64): [2]
+```
+
+カテゴリーと順序が同じカテゴリカルや、スカラーとの比較は動作します。
+
+```python title="In [65]"
+cat > cat_base
+```
+
+```text title="Out[65]"
+0     True
+1    False
+2    False
+dtype: bool
+```
+
+```python title="In [66]"
+cat > 2
+```
+
+```text title="Out[66]"
+0     True
+1    False
+2    False
+dtype: bool
+```
+
+等しいかどうかの比較は、同じ長さのリストのようなオブジェクトや、スカラーに対して動作します。
+
+```python title="In [67]"
+cat == cat_base
+```
+
+```text title="Out[67]"
+0    False
+1     True
+2    False
+dtype: bool
+```
+
+```python title="In [68]"
+cat == np.array([1, 2, 3])
+```
+
+```text title="Out[68]"
+0    True
+1    True
+2    True
+dtype: bool
+```
+
+```python title="In [69]"
+cat == 2
+```
+
+```text title="Out[69]"
+0    False
+1     True
+2    False
+dtype: bool
+```
+
+次の例は、カテゴリーが同じでないので動作しません。
+
+```python title="In [70]"
+try:
+    cat > cat_base2
+except TypeError as e:
+    print("TypeError:", str(e))
+```
+
+```text title="Out[70]"
+TypeError: Categoricals can only be compared if 'categories' are the same.
+```
+
+カテゴリカルのSeriesを、カテゴリカルデータでないリストのようなオブジェクトと「等しいかどうか以外」で比較したい場合は、カテゴリカルデータを明示的に元の値に戻す必要があります。
+
+```python title="In [71]"
+base = np.array([1, 2, 3])
+try:
+    cat > base
+except TypeError as e:
+    print("TypeError:", str(e))
+```
+
+```text title="Out[71]"
+TypeError: Cannot compare a Categorical for op __gt__ with type <class 'numpy.ndarray'>.
+If you want to compare values, use 'np.asarray(cat) <op> other'.
+```
+
+```python title="In [72]"
+np.asarray(cat) > base
+```
+
+```text title="Out[72]"
+array([False, False, False])
+```
+
+カテゴリーが同じで、順序のない2つのカテゴリカルを比較する場合、並び順は考慮されません。
+
+```python title="In [73]"
+c1 = pd.Categorical(["a", "b"], categories=["a", "b"], ordered=False)
+c2 = pd.Categorical(["a", "b"], categories=["b", "a"], ordered=False)
+c1 == c2
+```
+
+```text title="Out[73]"
+array([ True,  True])
+```
+
+## 操作 {/* #operations */}
+
+カテゴリカルデータでは、[`Series.min()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.min.html)、[`Series.max()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.max.html)、[`Series.mode()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.mode.html)のほかに、次の操作を行えます。
+
+[`Series.value_counts()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.value_counts.html)のような`Series`のメソッドは、データに存在しないカテゴリーがあっても、すべてのカテゴリーを使います。
+
+```python title="In [74]"
+s = pd.Series(pd.Categorical(["a", "b", "c", "c"], categories=["c", "a", "b", "d"]))
+s.value_counts()
+```
+
+```text title="Out[74]"
+c    2
+a    1
+b    1
+d    0
+Name: count, dtype: int64
+```
+
+[`DataFrame.sum()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.sum.html)のような`DataFrame`のメソッドも、`observed=False`の場合は「使われていない」カテゴリーを表示します。
+
+```python title="In [75]"
+columns = pd.Categorical(
+    ["One", "One", "Two"], categories=["One", "Two", "Three"], ordered=True
+)
+df = pd.DataFrame(
+    data=[[1, 2, 3], [4, 5, 6]],
+    columns=pd.MultiIndex.from_arrays([["A", "B", "B"], columns]),
+).T
+df.groupby(level=1, observed=False).sum()
+```
+
+```text title="Out[75]"
+       0  1
+One    3  9
+Two    3  6
+Three  0  0
+```
+
+groupbyも、`observed=False`の場合は「使われていない」カテゴリーを表示します。
+
+```python title="In [76]"
+cats = pd.Categorical(
+    ["a", "b", "b", "b", "c", "c", "c"], categories=["a", "b", "c", "d"]
+)
+df = pd.DataFrame({"cats": cats, "values": [1, 2, 2, 2, 3, 4, 5]})
+df.groupby("cats", observed=False).mean()
+```
+
+```text title="Out[76]"
+      values
+cats
+a        1.0
+b        2.0
+c        4.0
+d        NaN
+```
+
+```python title="In [77]"
+cats2 = pd.Categorical(["a", "a", "b", "b"], categories=["a", "b", "c"])
+df2 = pd.DataFrame(
+    {
+        "cats": cats2,
+        "B": ["c", "d", "c", "d"],
+        "values": [1, 2, 3, 4],
+    }
+)
+df2.groupby(["cats", "B"], observed=False).mean()
+```
+
+```text title="Out[77]"
+        values
+cats B
+a    c     1.0
+     d     2.0
+b    c     3.0
+     d     4.0
+c    c     NaN
+     d     NaN
+```
+
+ピボットテーブルは次のとおりです。
+
+```python title="In [78]"
+raw_cat = pd.Categorical(["a", "a", "b", "b"], categories=["a", "b", "c"])
+df = pd.DataFrame({"A": raw_cat, "B": ["c", "d", "c", "d"], "values": [1, 2, 3, 4]})
+pd.pivot_table(df, values="values", index=["A", "B"], observed=False)
+```
+
+```text title="Out[78]"
+     values
+A B
+a c     1.0
+  d     2.0
+b c     3.0
+  d     4.0
+```
+
+## データの加工 {/* #data-munging */}
+
+最適化されたpandasのデータアクセスメソッド`.loc`、`.iloc`、`.at`、`.iat`は、普通どおりに動作します。違いは、（取得での）戻り値の型と、代入できるのがすでに`categories`にある値だけであることです。
+
+### 取得 {/* #getting */}
+
+スライスの操作が`DataFrame`か`Series`型の列を返す場合は、`category` dtypeが保たれます。
+
+```python title="In [79]"
+idx = pd.Index(["h", "i", "j", "k", "l", "m", "n"])
+cats = pd.Series(["a", "b", "b", "b", "c", "c", "c"], dtype="category", index=idx)
+values = [1, 2, 2, 2, 3, 4, 5]
+df = pd.DataFrame({"cats": cats, "values": values}, index=idx)
+df.iloc[2:4, :]
+```
+
+```text title="Out[79]"
+  cats  values
+j    b       2
+k    b       2
+```
+
+```python title="In [80]"
+df.iloc[2:4, :].dtypes
+```
+
+```text title="Out[80]"
+cats      category
+values       int64
+dtype: object
+```
+
+```python title="In [81]"
+df.loc["h":"j", "cats"]
+```
+
+```text title="Out[81]"
+h    a
+i    b
+j    b
+Name: cats, dtype: category
+Categories (3, str): ['a', 'b', 'c']
+```
+
+```python title="In [82]"
+df[df["cats"] == "b"]
+```
+
+```text title="Out[82]"
+  cats  values
+i    b       2
+j    b       2
+k    b       2
+```
+
+カテゴリー型が保たれない例は、1つの行を取り出す場合です。結果の`Series`のdtypeは`object`になります。
+
+```python title="In [83]"
+# get the complete "h" row as a Series
+df.loc["h", :]
+```
+
+```text title="Out[83]"
+cats      a
+values    1
+Name: h, dtype: object
+```
+
+カテゴリカルデータから1つの項目を返す場合も、長さ「1」のカテゴリカルではなく、値が返ります。
+
+```python title="In [84]"
+df.iat[0, 0]
+```
+
+```text title="Out[84]"
+'a'
+```
+
+```python title="In [85]"
+df["cats"] = df["cats"].cat.rename_categories(["x", "y", "z"])
+df.at["h", "cats"]  # returns a string
+```
+
+```text title="Out[85]"
+'x'
+```
+
+:::note
+
+これは、`factor(c(1,2,3))[1]`が1つの値の`factor`を返す、Rの`factor`関数とは異なります。
+
+:::
+
+`category`型の、1つの値の`Series`を取得するには、値が1つのリストを渡します。
+
+```python title="In [86]"
+df.loc[["h"], "cats"]
+```
+
+```text title="Out[86]"
+h    x
+Name: cats, dtype: category
+Categories (3, str): ['x', 'y', 'z']
+```
+
+### 文字列と日時のアクセサー {/* #string-and-datetime-accessors */}
+
+`s.cat.categories`が適切な型なら、`.dt`アクセサーと`.str`アクセサーを使えます。
+
+```python title="In [87]"
+str_s = pd.Series(list("aabb"))
+str_cat = str_s.astype("category")
+str_cat
+```
+
+```text title="Out[87]"
+0    a
+1    a
+2    b
+3    b
+dtype: category
+Categories (2, str): ['a', 'b']
+```
+
+```python title="In [88]"
+str_cat.str.contains("a")
+```
+
+```text title="Out[88]"
+0     True
+1     True
+2    False
+3    False
+dtype: bool
+```
+
+```python title="In [89]"
+date_s = pd.Series(pd.date_range("1/1/2015", periods=5))
+date_cat = date_s.astype("category")
+date_cat
+```
+
+```text title="Out[89]"
+0   2015-01-01
+1   2015-01-02
+2   2015-01-03
+3   2015-01-04
+4   2015-01-05
+dtype: category
+Categories (5, datetime64[us]): [2015-01-01, 2015-01-02, 2015-01-03, 2015-01-04,
+                                 2015-01-05]
+```
+
+```python title="In [90]"
+date_cat.dt.day
+```
+
+```text title="Out[90]"
+0    1
+1    2
+2    3
+3    4
+4    5
+dtype: int32
+```
+
+:::note
+
+返される`Series`（または`DataFrame`）の型は、（`category`型ではなく！）その型の`Series`に対して`.str.<method>`や`.dt.<method>`を使った場合と同じです。
+
+:::
+
+つまり、`Series`のアクセサーのメソッドやプロパティが返す値と、この`Series`を`category`型に変換したもののアクセサーのメソッドやプロパティが返す値は、等しくなります。
+
+```python title="In [91]"
+ret_s = str_s.str.contains("a")
+ret_cat = str_cat.str.contains("a")
+ret_s.dtype == ret_cat.dtype
+```
+
+```text title="Out[91]"
+True
+```
+
+```python title="In [92]"
+ret_s == ret_cat
+```
+
+```text title="Out[92]"
+0    True
+1    True
+2    True
+3    True
+dtype: bool
+```
+
+:::note
+
+処理は`categories`に対して行われ、その後で新しい`Series`が作られます。多くの要素が繰り返されている文字列型の`Series`の場合（つまり、`Series`の重複しない要素の数が、`Series`の長さよりずっと小さい場合）、これは性能に影響します。この場合は、元の`Series`を`category`型に変換してから`.str.<method>`や`.dt.<property>`を使うほうが、速いことがあります。
+
+:::
+
+### 設定 {/* #setting */}
+
+カテゴリカルの列（または`Series`）への値の設定は、値が`categories`に含まれている限り動作します。
+
+```python title="In [93]"
+idx = pd.Index(["h", "i", "j", "k", "l", "m", "n"])
+cats = pd.Categorical(["a", "a", "a", "a", "a", "a", "a"], categories=["a", "b"])
+values = [1, 1, 1, 1, 1, 1, 1]
+df = pd.DataFrame({"cats": cats, "values": values}, index=idx)
+df.iloc[2:4, :] = [["b", 2], ["b", 2]]
+df
+```
+
+```text title="Out[93]"
+  cats  values
+h    a       1
+i    a       1
+j    b       2
+k    b       2
+l    a       1
+m    a       1
+n    a       1
+```
+
+```python title="In [94]"
+try:
+    df.iloc[2:4, :] = [["c", 3], ["c", 3]]
+except TypeError as e:
+    print("TypeError:", str(e))
+```
+
+```text title="Out[94]"
+TypeError: Cannot setitem on a Categorical with a new category, set the categories first
+```
+
+カテゴリカルデータを代入して値を設定する場合も、`categories`が一致するかどうかが確認されます。
+
+```python title="In [95]"
+df.loc["j":"k", "cats"] = pd.Categorical(["a", "a"], categories=["a", "b"])
+df
+```
+
+```text title="Out[95]"
+  cats  values
+h    a       1
+i    a       1
+j    a       2
+k    a       2
+l    a       1
+m    a       1
+n    a       1
+```
+
+```python title="In [96]"
+try:
+    df.loc["j":"k", "cats"] = pd.Categorical(["b", "b"], categories=["a", "b", "c"])
+except TypeError as e:
+    print("TypeError:", str(e))
+```
+
+```text title="Out[96]"
+TypeError: Cannot set a Categorical with another, without identical categories
+```
+
+ほかの型の列の一部に`Categorical`を代入すると、値が使われます。
+
+```python title="In [97]"
+df = pd.DataFrame({"a": [1, 1, 1, 1, 1], "b": ["a", "a", "a", "a", "a"]})
+df.loc[1:2, "a"] = pd.Categorical([2, 2], categories=[2, 3])
+df.loc[2:3, "b"] = pd.Categorical(["b", "b"], categories=["a", "b"])
+df
+```
+
+```text title="Out[97]"
+   a  b
+0  1  a
+1  2  a
+2  2  b
+3  1  b
+4  1  a
+```
+
+```python title="In [98]"
+df.dtypes
+```
+
+```text title="Out[98]"
+a    int64
+b      str
+dtype: object
+```
+
+:::note
+
+上の例では、`.loc`/`.iloc`を使って、既存のカテゴリカルの列の*中に*値を設定しています。この場合は`category` dtypeが保たれます。代わりに`df["cats"] = value`で列全体に代入すると、列が**置き換えられる**ので、dtypeは保たれず、`value`から推測されます。詳しくは[列の代入とその場での設定の違い](./indexing.mdx#column-assignment-vs-in-place-setting)を参照してください。
+
+:::
+
+### マージと連結 {/* #merging-concatenation */}
+
+デフォルトでは、同じカテゴリーを含む`Series`や`DataFrame`を結合すると、`category` dtypeになります。そうでない場合、結果は元のカテゴリーのdtypeによって決まります。カテゴリカルでないdtypeになるマージは、メモリの使用量が多くなりがちです。必ず`category`の結果にするには、`union_categories=True`、`.astype`、`union_categoricals`のどれかを使います。
+
+```python title="In [99]"
+from pandas.api.types import union_categoricals
+# same categories
+s1 = pd.Series(["a", "b"], dtype="category")
+s2 = pd.Series(["a", "b", "a"], dtype="category")
+pd.concat([s1, s2])
+```
+
+```text title="Out[99]"
+0    a
+1    b
+0    a
+1    b
+2    a
+dtype: category
+Categories (2, str): ['a', 'b']
+```
+
+```python title="In [100]"
+# different categories
+s3 = pd.Series(["b", "c"], dtype="category")
+pd.concat([s1, s3])
+```
+
+```text title="Out[100]"
+0    a
+1    b
+0    b
+1    c
+dtype: str
+```
+
+```python title="In [101]"
+# Output dtype is inferred based on categories values
+int_cats = pd.Series([1, 2], dtype="category")
+float_cats = pd.Series([3.0, 4.0], dtype="category")
+pd.concat([int_cats, float_cats])
+```
+
+```text title="Out[101]"
+0    1.0
+1    2.0
+0    3.0
+1    4.0
+dtype: float64
+```
+
+```python title="In [102]"
+pd.concat([s1, s3], union_categories=True)
+```
+
+```text title="Out[102]"
+0    a
+1    b
+0    b
+1    c
+dtype: category
+Categories (3, str): ['a', 'b', 'c']
+```
+
+```python title="In [103]"
+pd.concat([int_cats, float_cats], union_categories=True)
+```
+
+```text title="Out[103]"
+0    1.0
+1    2.0
+0    3.0
+1    4.0
+dtype: category
+Categories (4, float64): [1.0, 2.0, 3.0, 4.0]
+```
+
+```python title="In [104]"
+pd.concat([s1, s3]).astype("category")
+```
+
+```text title="Out[104]"
+0    a
+1    b
+0    b
+1    c
+dtype: category
+Categories (3, str): ['a', 'b', 'c']
+```
+
+```python title="In [105]"
+union_categoricals([s1.array, s3.array])
+```
+
+```text title="Out[105]"
+['a', 'b', 'b', 'c']
+Categories (3, str): ['a', 'b', 'c']
+```
+
+次の表は、`Categorical`をマージした結果をまとめたものです。
+
+| 引数1 | 引数2 | 同一 | 結果 |
+| --- | --- | --- | --- |
+| category | category | True | category |
+| category (object) | category (object) | False | object（dtypeは推測される） |
+| category (int) | category (float) | False | float（dtypeは推測される） |
+
+### 和集合 {/* #unioning */}
+
+カテゴリーが必ずしも同じでないカテゴリカルを結合したい場合は、[`union_categoricals()`](https://pandas.pydata.org/docs/reference/api/pandas.api.types.union_categoricals.html)関数を使うと、カテゴリカルのリストのようなものを結合できます。新しいカテゴリーは、結合するカテゴリーの和集合になります。
+
+```python title="In [106]"
+from pandas.api.types import union_categoricals
+a = pd.Categorical(["b", "c"])
+b = pd.Categorical(["a", "b"])
+union_categoricals([a, b])
+```
+
+```text title="Out[106]"
+['b', 'c', 'a', 'b']
+Categories (3, str): ['b', 'c', 'a']
+```
+
+デフォルトでは、結果のカテゴリーは、データに現れる順序になります。カテゴリーを辞書順に並べ替えたい場合は、`sort_categories=True`引数を使います。
+
+```python title="In [107]"
+union_categoricals([a, b], sort_categories=True)
+```
+
+```text title="Out[107]"
+['b', 'c', 'a', 'b']
+Categories (3, str): ['a', 'b', 'c']
+```
+
+`union_categoricals`は、カテゴリーと順序の情報が同じ2つのカテゴリカルを結合する「簡単な」場合（たとえば、`append`でもできる場合）にも使えます。
+
+```python title="In [108]"
+a = pd.Categorical(["a", "b"], ordered=True)
+b = pd.Categorical(["a", "b", "a"], ordered=True)
+union_categoricals([a, b])
+```
+
+```text title="Out[108]"
+['a', 'b', 'a', 'b', 'a']
+Categories (2, str): ['a' < 'b']
+```
+
+次の例は、カテゴリーに順序があり、同一でないため、`TypeError`を送出します。
+
+```python title="In [109]"
+a = pd.Categorical(["a", "b"], ordered=True)
+b = pd.Categorical(["a", "b", "c"], ordered=True)
+union_categoricals([a, b])
+```
+
+```text title="Out[109]"
+Traceback (most recent call last):
+  ...
+TypeError: to union ordered Categoricals, all categories must be the same
+```
+
+カテゴリーや順序が異なる、順序のあるカテゴリカルは、`ignore_order=True`引数を使うと結合できます。
+
+```python title="In [110]"
+a = pd.Categorical(["a", "b", "c"], ordered=True)
+b = pd.Categorical(["c", "b", "a"], ordered=True)
+union_categoricals([a, b], ignore_order=True)
+```
+
+```text title="Out[110]"
+['a', 'b', 'c', 'c', 'b', 'a']
+Categories (3, str): ['a', 'b', 'c']
+```
+
+[`union_categoricals()`](https://pandas.pydata.org/docs/reference/api/pandas.api.types.union_categoricals.html)は、`CategoricalIndex`や、カテゴリカルデータを含む`Series`でも使えます。ただし、結果の配列は、必ず普通の`Categorical`になることに注意してください。
+
+```python title="In [111]"
+a = pd.Series(["b", "c"], dtype="category")
+b = pd.Series(["a", "b"], dtype="category")
+union_categoricals([a, b])
+```
+
+```text title="Out[111]"
+['b', 'c', 'a', 'b']
+Categories (3, str): ['b', 'c', 'a']
+```
+
+:::note
+
+`union_categoricals`は、カテゴリカルを結合するときに、カテゴリーの整数のコードを割り当て直すことがあります。普通はこれで問題ありませんが、カテゴリーの正確な番号に依存している場合は注意してください。
+
+```python title="In [112]"
+c1 = pd.Categorical(["b", "c"])
+c2 = pd.Categorical(["a", "b"])
+c1
+```
+
+```text title="Out[112]"
+['b', 'c']
+Categories (2, str): ['b', 'c']
+```
+
+```python title="In [113]"
+# "b" is coded to 0
+c1.codes
+```
+
+```text title="Out[113]"
+array([0, 1], dtype=int8)
+```
+
+```python title="In [114]"
+c2
+```
+
+```text title="Out[114]"
+['a', 'b']
+Categories (2, str): ['a', 'b']
+```
+
+```python title="In [115]"
+# "b" is coded to 1
+c2.codes
+```
+
+```text title="Out[115]"
+array([0, 1], dtype=int8)
+```
+
+```python title="In [116]"
+c = union_categoricals([c1, c2])
+c
+```
+
+```text title="Out[116]"
+['b', 'c', 'a', 'b']
+Categories (3, str): ['b', 'c', 'a']
+```
+
+```python title="In [117]"
+# "b" is coded to 0 throughout, same as c1, different from c2
+c.codes
+```
+
+```text title="Out[117]"
+array([0, 1, 2, 0], dtype=int8)
+```
+
+:::
+
+## データの読み書き {/* #getting-data-in-out */}
+
+`category` dtypeを含むデータは、`HDFStore`に書き込めます。例と注意点は[こちら](https://pandas.pydata.org/docs/user_guide/io.html#io-hdf5-categorical)を参照してください。
+
+*Stata*形式のファイルへの書き込みと、ファイルからの読み込みもできます。例と注意点は[こちら](https://pandas.pydata.org/docs/user_guide/io.html#io-stata-categorical)を参照してください。
+
+CSVファイルに書き込むとデータが変換され、カテゴリカルについての情報（カテゴリーと順序）は実質的にすべて失われます。そのため、CSVファイルを読み戻した場合は、関係する列を`category`に変換し直し、正しいカテゴリーとその順序を割り当てる必要があります。
+
+```python title="In [118]"
+import io
+s = pd.Series(pd.Categorical(["a", "b", "b", "a", "a", "d"]))
+# rename the categories
+s = s.cat.rename_categories(["very good", "good", "bad"])
+# reorder the categories and add missing categories
+s = s.cat.set_categories(["very bad", "bad", "medium", "good", "very good"])
+df = pd.DataFrame({"cats": s, "vals": [1, 2, 3, 4, 5, 6]})
+csv = io.StringIO()
+df.to_csv(csv)
+df2 = pd.read_csv(io.StringIO(csv.getvalue()))
+df2.dtypes
+```
+
+```text title="Out[118]"
+Unnamed: 0    int64
+cats            str
+vals          int64
+dtype: object
+```
+
+```python title="In [119]"
+df2["cats"]
+```
+
+```text title="Out[119]"
+0    very good
+1         good
+2         good
+3    very good
+4    very good
+5          bad
+Name: cats, dtype: str
+```
+
+```python title="In [120]"
+# Redo the category
+df2["cats"] = df2["cats"].astype("category")
+df2["cats"] = df2["cats"].cat.set_categories(
+    ["very bad", "bad", "medium", "good", "very good"]
+)
+df2.dtypes
+```
+
+```text title="Out[120]"
+Unnamed: 0       int64
+cats          category
+vals             int64
+dtype: object
+```
+
+```python title="In [121]"
+df2["cats"]
+```
+
+```text title="Out[121]"
+0    very good
+1         good
+2         good
+3    very good
+4    very good
+5          bad
+Name: cats, dtype: category
+Categories (5, str): ['very bad', 'bad', 'medium', 'good', 'very good']
+```
+
+`to_sql`でSQLデータベースに書き込む場合も同じです。
+
+## 欠損データ {/* #missing-data */}
+
+pandasは、主に`np.nan`の値を使って欠損データを表します。デフォルトでは、計算に含まれません。[欠損データの扱い](./missing_data.mdx)を参照してください。
+
+欠損値は、Categoricalの`categories`に含めるべきでは**なく**、`values`だけに含めてください。NaNはほかの値とは異なり、いつでも現れうるものと理解されています。Categoricalの`codes`を扱う場合、欠損値のコードは必ず`-1`になります。
+
+```python title="In [122]"
+s = pd.Series(["a", "b", np.nan, "a"], dtype="category")
+# only two categories
+s
+```
+
+```text title="Out[122]"
+0      a
+1      b
+2    NaN
+3      a
+dtype: category
+Categories (2, str): ['a', 'b']
+```
+
+```python title="In [123]"
+s.cat.codes
+```
+
+```text title="Out[123]"
+0    0
+1    1
+2   -1
+3    0
+dtype: int8
+```
+
+[`isna()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.isna.html)、[`fillna()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.fillna.html)、[`dropna()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.dropna.html)などの欠損データを扱うメソッドは、すべて普通どおりに動作します。
+
+```python title="In [124]"
+s = pd.Series(["a", "b", np.nan], dtype="category")
+s
+```
+
+```text title="Out[124]"
+0      a
+1      b
+2    NaN
+dtype: category
+Categories (2, str): ['a', 'b']
+```
+
+```python title="In [125]"
+pd.isna(s)
+```
+
+```text title="Out[125]"
+0    False
+1    False
+2     True
+dtype: bool
+```
+
+```python title="In [126]"
+s.fillna("a")
+```
+
+```text title="Out[126]"
+0    a
+1    b
+2    a
+dtype: category
+Categories (2, str): ['a', 'b']
+```
+
+## Rの`factor`との違い {/* #differences-to-r-s-factor */}
+
+Rのfactor関数とは、次のような違いがあります。
+
+- Rの`levels`は`categories`と呼ばれる
+- Rの`levels`は必ず文字列型だが、pandasの`categories`はどのdtypeにもできる
+- 作成時にラベルを指定することはできない。後で`s.cat.rename_categories(new_labels)`を使う
+- Rの`factor`関数とは違い、カテゴリカルデータだけを入力として新しいカテゴリカルのSeriesを作っても、使われていないカテゴリーは*取り除かれず*、渡したものと等しい新しいカテゴリカルのSeriesが作られる
+- Rでは`levels`（pandasの`categories`）に欠損値を含められる。pandasでは`NaN`のカテゴリーは使えないが、`values`に欠損値が含まれるのはかまわない
+
+## 注意点 {/* #gotchas */}
+
+### メモリの使用量 {/* #memory-usage */}
+
+`Categorical`のメモリの使用量は、カテゴリーの数*と大きさ*に、データの長さを加えたものに比例します。一方、`object` dtypeは、オブジェクトの大きさとデータの長さの積に比例します。
+
+```python title="In [127]"
+s = pd.Series(["foo", "bar"] * 1000, dtype="object")
+# object dtype
+s.memory_usage(deep=True)
+```
+
+```text title="Out[127]"
+104132
+```
+
+```python title="In [128]"
+# category dtype
+s.astype("category").memory_usage(deep=True)
+```
+
+```text title="Out[128]"
+2155
+```
+
+:::note
+
+カテゴリーの数がデータの長さに近づくと、`Categorical`は、同じ内容の`object` dtypeの表現とほぼ同じか、それ以上のメモリを使います。
+
+```python title="In [129]"
+s = pd.Series(["foo%04d" % i for i in range(2000)], dtype="object")
+# object dtype
+s.memory_usage(deep=True)
+```
+
+```text title="Out[129]"
+112132
+```
+
+```python title="In [130]"
+# category dtype
+s.astype("category").memory_usage(deep=True)
+```
+
+```text title="Out[130]"
+34382
+```
+
+:::
+
+### `Categorical`は`numpy`の配列ではない {/* #categorical-is-not-a-numpy-array */}
+
+現在、カテゴリカルデータと元の`Categorical`は、低レベルのNumPy配列のdtypeではなく、Pythonのオブジェクトとして実装されています。これにより、いくつかの問題が生じます。
+
+NumPy自体は、新しい`dtype`を知りません。
+
+```python title="In [131]"
+try:
+    np.dtype("category")
+except TypeError as e:
+    print("TypeError:", str(e))
+```
+
+```text title="Out[131]"
+TypeError: data type 'category' not understood
+```
+
+```python title="In [132]"
+dtype = pd.Categorical(["a"]).dtype
+try:
+    np.dtype(dtype)
+except TypeError as e:
+    print("TypeError:", str(e))
+```
+
+```text title="Out[132]"
+TypeError: Cannot interpret 'CategoricalDtype(categories=['a'], ordered=False, categories_dtype=str)' as a data type
+```
+
+dtypeの比較は動作します。
+
+```python title="In [133]"
+dtype == np.str_
+```
+
+```text title="Out[133]"
+False
+```
+
+```python title="In [134]"
+np.str_ == dtype
+```
+
+```text title="Out[134]"
+False
+```
+
+Seriesにカテゴリカルデータが含まれるかどうかを調べるには、`hasattr(s, 'cat')`を使います。
+
+```python title="In [135]"
+hasattr(pd.Series(["a"], dtype="category"), "cat")
+```
+
+```text title="Out[135]"
+True
+```
+
+```python title="In [136]"
+hasattr(pd.Series(["a"]), "cat")
+```
+
+```text title="Out[136]"
+False
+```
+
+`category`型の`Series`に対するNumPyの関数は、動作しないのが正しい動作です。（`.categories`が数値の場合でも）`Categorical`は数値データではないからです。
+
+```python title="In [137]"
+s = pd.Series(pd.Categorical([1, 2, 3, 4]))
+try:
+    np.sum(s)
+    # same with np.log(s),...
+except TypeError as e:
+    print("TypeError:", str(e))
+```
+
+```text title="Out[137]"
+TypeError: 'Categorical' with dtype category does not support operation 'sum'
+```
+
+:::note
+
+このような関数が動作した場合は、[https://github.com/pandas-dev/pandas](https://github.com/pandas-dev/pandas)にバグを報告してください！
+
+:::
+
+### applyでのdtype {/* #dtype-in-apply */}
+
+現在のpandasは、apply関数の中でdtypeを保ちません。行に沿って適用すると、`object` `dtype`の`Series`を受け取ります（行を取得するのと同じです。1つの要素を取得すると基本的な型が返ります）。列に沿って適用した場合も、objectに変換されます。`NaN`の値は影響を受けません。関数を適用する前に、`fillna`を使って欠損値を処理できます。
+
+```python title="In [138]"
+df = pd.DataFrame(
+    {
+        "a": [1, 2, 3, 4],
+        "b": ["a", "b", "c", "d"],
+        "cats": pd.Categorical([1, 2, 3, 2]),
+    }
+)
+df.apply(lambda row: type(row["cats"]), axis=1)
+```
+
+```text title="Out[138]"
+0    <class 'int'>
+1    <class 'int'>
+2    <class 'int'>
+3    <class 'int'>
+dtype: object
+```
+
+```python title="In [139]"
+df.apply(lambda col: col.dtype, axis=0)
+```
+
+```text title="Out[139]"
+a          int64
+b            str
+cats    category
+dtype: object
+```
+
+### カテゴリカルインデックス {/* #categorical-index */}
+
+`CategoricalIndex`は、重複のあるインデックス指定に役立つ種類のインデックスです。これは`Categorical`を包む入れ物で、重複する要素が多いインデックスの効率的なインデックス指定と保存を可能にします。もっと詳しい説明は、[高度なインデックス指定のドキュメント](./advanced.mdx#categoricalindex)を参照してください。
+
+インデックスを設定すると、`CategoricalIndex`が作られます。
+
+```python title="In [140]"
+cats = pd.Categorical([1, 2, 3, 4], categories=[4, 2, 3, 1])
+strings = ["a", "b", "c", "d"]
+values = [4, 2, 3, 1]
+df = pd.DataFrame({"strings": strings, "values": values}, index=cats)
+df.index
+```
+
+```text title="Out[140]"
+CategoricalIndex([1, 2, 3, 4], categories=[4, 2, 3, 1], ordered=False,
+                 dtype='category')
+```
+
+```python title="In [141]"
+# This now sorts by the categories order
+df.sort_index()
+```
+
+```text title="Out[141]"
+  strings  values
+4       d       1
+2       b       2
+3       c       3
+1       a       4
+```

@@ -34,7 +34,7 @@ pd.Series([True, False], dtype=np.bool_).reindex([0, 1, 2])
 dtype: object
 ```
 
-NumPyの`np.datetime64`、`np.timedelta64`と、[`PeriodDtype`](https://pandas.pydata.org/docs/reference/api/pandas.PeriodDtype.html)では[`NaT`](https://pandas.pydata.org/docs/reference/api/pandas.NaT.html)を使います。型付けの用途では、[`api.typing.NaTType`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.NaTType.html)を使ってください。
+NumPyの`np.datetime64`、`np.timedelta64`と、[`PeriodDtype`](https://pandas.pydata.org/docs/reference/api/pandas.PeriodDtype.html)では[`NaT`](https://pandas.pydata.org/docs/reference/api/pandas.NaT.html)を使います。型付けの用途では、`api.typing.NaTType`を使ってください。
 
 ```python title="In [3]"
 pd.Series([1, 2], dtype=np.dtype("timedelta64[ns]")).reindex([0, 1, 2])
@@ -69,7 +69,7 @@ pd.Series(["2020", "2020"], dtype=pd.PeriodDtype("D")).reindex([0, 1, 2])
 dtype: period[D]
 ```
 
-[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)、[`Int64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int64Dtype.html)（とほかのビット幅）、[`Float64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Float64Dtype.html)（とほかのビット幅）、[`BooleanDtype`](https://pandas.pydata.org/docs/reference/api/pandas.BooleanDtype.html)、[`ArrowDtype`](https://pandas.pydata.org/docs/reference/api/pandas.ArrowDtype.html)では[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)を使います。これらの型は、データの元のデータ型を保ちます。型付けの用途では、[`api.typing.NAType`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.NAType.html)を使ってください。
+[`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html)、[`Int64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int64Dtype.html)（とほかのビット幅）、[`Float64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Float64Dtype.html)（とほかのビット幅）、[`BooleanDtype`](https://pandas.pydata.org/docs/reference/api/pandas.BooleanDtype.html)、[`ArrowDtype`](https://pandas.pydata.org/docs/reference/api/pandas.ArrowDtype.html)では[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)を使います。これらの型は、データの元のデータ型を保ちます。型付けの用途では、`api.typing.NAType`を使ってください。
 
 ```python title="In [6]"
 pd.Series([1, 2], dtype="Int64").reindex([0, 1, 2])
@@ -495,7 +495,7 @@ Traceback (most recent call last):
 TypeError: boolean value of NA is ambiguous
 ```
 
-[`to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.to_numpy.html)に`na_value`を明示的に渡すと、`None`や`np.nan`のように、NumPyが比較できる値に置き換えられます。
+`ExtensionArray.to_numpy()`に`na_value`を明示的に渡すと、`None`や`np.nan`のように、NumPyが比較できる値に置き換えられます。
 
 ```python title="In [46]"
 arr.to_numpy(dtype=object, na_value=None) == np.array(["a", "z"])[:, None]

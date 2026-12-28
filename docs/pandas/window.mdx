@@ -1,0 +1,952 @@
+---
+title: "ウィンドウ操作"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/window.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/window.html" />
+
+pandasには、ウィンドウ操作を行うためのコンパクトなAPIがあります。ウィンドウ操作とは、滑らせながら動かす値の区画に対して集約を行う操作です。このAPIは`groupby`のAPIと似た働きをします。[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)で、必要な引数を渡してウィンドウのメソッドを呼び出し、続けて集約関数を呼び出します。
+
+```python title="In [1]"
+s = pd.Series(range(5))
+s.rolling(window=2).sum()
+```
+
+```text title="Out[1]"
+0    NaN
+1    1.0
+2    3.0
+3    5.0
+4    7.0
+dtype: float64
+```
+
+ウィンドウは、現在の観測からウィンドウの長さだけさかのぼって作られます。上の結果は、次のように区切ったデータの合計を取って求められます。
+
+```python title="In [2]"
+for window in s.rolling(window=2):
+    print(window)
+```
+
+```text title="Out[2]"
+0    0
+dtype: int64
+0    0
+1    1
+dtype: int64
+1    1
+2    2
+dtype: int64
+2    2
+3    3
+dtype: int64
+3    3
+4    4
+dtype: int64
+```
+
+## 概要 {/* #overview */}
+
+pandasは、4種類のウィンドウ操作に対応しています。
+
+1. ローリングウィンドウ：値の上を滑る、固定長または可変長の汎用のウィンドウ
+2. 重み付きウィンドウ：`scipy.signal`ライブラリが提供する、重み付きの、矩形でないウィンドウ
+3. 拡張ウィンドウ：値を累積するウィンドウ
+4. 指数加重ウィンドウ：値を累積し、指数的に重みを付けるウィンドウ
+
+| 考え方 | メソッド | 返されるオブジェクト | 時間に基づくウィンドウ | groupbyとの連結 | tableメソッド | オンライン操作 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ローリングウィンドウ | `rolling` | `pandas.api.typing.Rolling` | はい | はい | はい | いいえ |
+| 重み付きウィンドウ | `rolling` | `pandas.api.typing.Window` | いいえ | いいえ | いいえ | いいえ |
+| 拡張ウィンドウ | `expanding` | `pandas.api.typing.Expanding` | いいえ | はい | はい | いいえ |
+| 指数加重ウィンドウ | `ewm` | `pandas.api.typing.ExponentialMovingWindow` | いいえ | はい | いいえ | はい |
+
+上の表のとおり、一部の操作では、時間のオフセットに基づいてウィンドウを指定できます。
+
+```python title="In [3]"
+s = pd.Series(range(5), index=pd.date_range('2020-01-01', periods=5, freq='1D'))
+s.rolling(window='2D').sum()
+```
+
+```text title="Out[3]"
+2020-01-01    0.0
+2020-01-02    1.0
+2020-01-03    3.0
+2020-01-04    5.0
+2020-01-05    7.0
+Freq: D, dtype: float64
+```
+
+さらに、一部のメソッドでは、`groupby`操作とウィンドウ操作をつなげられます。まず指定したキーでデータをグループ化し、その後でグループごとにウィンドウ操作を行います。
+
+```python title="In [4]"
+df = pd.DataFrame({'A': ['a', 'b', 'a', 'b', 'a'], 'B': range(5)})
+df.groupby('A').expanding().sum()
+```
+
+```text title="Out[4]"
+       B
+A
+a 0  0.0
+  2  2.0
+  4  6.0
+b 1  1.0
+  3  4.0
+```
+
+:::note
+
+ウィンドウ操作が現在対応しているのは数値データ（整数と浮動小数点数）だけで、必ず`float64`の値を返します。
+
+:::
+
+:::warning
+
+ウィンドウの集約メソッドの一部（`mean`、`sum`、`var`、`std`）では、内部のウィンドウのアルゴリズムが合計を累積するため、数値の精度が落ちることがあります。値の大きさの違いが`1/np.finfo(np.double).eps`（およそ$$4.5 \times 10^{15}$$）になると、桁落ちが起こります。大きな値は、その値を含まないウィンドウにも影響することがある点に注意が必要です。精度をできるだけ保つために、ローリングの合計の計算には[カハンの加算アルゴリズム](https://en.wikipedia.org/wiki/Kahan_summation_algorithm)が使われます。
+
+:::
+
+一部のウィンドウ操作では、コンストラクターで`method='table'`オプションも使えます。これは、一度に1つの列ではなく、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)全体に対してウィンドウ操作を行います。列の多い[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)で性能が良くなることや、ウィンドウ操作の中でほかの列を利用できることが利点です。`method='table'`オプションは、対応するメソッドの呼び出しで`engine='numba'`を指定した場合にだけ使えます。
+
+たとえば、重みの列を別に指定して、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.Rolling.apply.html)で[加重平均](https://en.wikipedia.org/wiki/Weighted_arithmetic_mean)を計算できます。
+
+```python title="In [5]"
+def weighted_mean(x):
+    arr = np.ones((1, x.shape[1]))
+    arr[:, :2] = (x[:, :2] * x[:, 2]).sum(axis=0) / x[:, 2].sum()
+    return arr
+df = pd.DataFrame([[1, 2, 0.6], [2, 3, 0.4], [3, 4, 0.2], [4, 5, 0.7]])
+df.rolling(2, method="table", min_periods=0).apply(weighted_mean, raw=True, engine="numba")  # noqa: E501
+```
+
+```text title="Out[5]"
+          0         1    2
+0  1.000000  2.000000  1.0
+1  1.800000  2.000000  1.0
+2  3.333333  2.333333  1.0
+3  1.555556  7.000000  1.0
+```
+
+一部のウィンドウ操作では、ウィンドウのオブジェクトを作った後に`online`メソッドも使えます。このメソッドが返す新しいオブジェクトには、新しい[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)や[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)オブジェクトを渡して、新しい値でウィンドウの計算を続けられます（つまり、オンライン計算です）。
+
+この新しいウィンドウのオブジェクトでは、まず集約メソッドを呼び出して、オンライン計算の最初の状態を「準備」しなければなりません。その後、新しい[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)や[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)オブジェクトを`update`引数に渡して、ウィンドウの計算を続けられます。
+
+```python title="In [6]"
+df = pd.DataFrame([[1, 2, 0.6], [2, 3, 0.4], [3, 4, 0.2], [4, 5, 0.7]])
+df.ewm(0.5).mean()
+```
+
+```text title="Out[6]"
+          0         1         2
+0  1.000000  2.000000  0.600000
+1  1.750000  2.750000  0.450000
+2  2.615385  3.615385  0.276923
+3  3.550000  4.550000  0.562500
+```
+
+```python title="In [7]"
+online_ewm = df.head(2).ewm(0.5).online()
+online_ewm.mean()
+```
+
+```text title="Out[7]"
+      0     1     2
+0  1.00  2.00  0.60
+1  1.75  2.75  0.45
+```
+
+```python title="In [8]"
+online_ewm.mean(update=df.tail(1))
+```
+
+```text title="Out[8]"
+          0         1         2
+3  3.307692  4.307692  0.623077
+```
+
+すべてのウィンドウ操作には`min_periods`引数があります。これは、ウィンドウに必要な、`np.nan`でない値の最小の数を決めます。足りない場合、結果の値は`np.nan`になります。`min_periods`のデフォルトは、時間に基づくウィンドウでは1、固定長のウィンドウでは`window`です。
+
+```python title="In [9]"
+s = pd.Series([np.nan, 1, 2, np.nan, np.nan, 3])
+s.rolling(window=3, min_periods=1).sum()
+```
+
+```text title="Out[9]"
+0    NaN
+1    1.0
+2    3.0
+3    3.0
+4    2.0
+5    3.0
+dtype: float64
+```
+
+```python title="In [10]"
+s.rolling(window=3, min_periods=2).sum()
+```
+
+```text title="Out[10]"
+0    NaN
+1    NaN
+2    3.0
+3    3.0
+4    NaN
+5    NaN
+dtype: float64
+```
+
+```python title="In [11]"
+# Equivalent to min_periods=3
+s.rolling(window=3, min_periods=None).sum()
+```
+
+```text title="Out[11]"
+0   NaN
+1   NaN
+2   NaN
+3   NaN
+4   NaN
+5   NaN
+dtype: float64
+```
+
+さらに、すべてのウィンドウ操作で`aggregate`メソッドを使うと、ウィンドウに複数の集約を適用した結果を返せます。
+
+```python title="In [12]"
+df = pd.DataFrame({"A": range(5), "B": range(10, 15)})
+df.expanding().agg(["sum", "mean", "std"])
+```
+
+```text title="Out[12]"
+      A                    B
+    sum mean       std   sum  mean       std
+0   0.0  0.0       NaN  10.0  10.0       NaN
+1   1.0  0.5  0.707107  21.0  10.5  0.707107
+2   3.0  1.0  1.000000  33.0  11.0  1.000000
+3   6.0  1.5  1.290994  46.0  11.5  1.290994
+4  10.0  2.0  1.581139  60.0  12.0  1.581139
+```
+
+## ローリングウィンドウ {/* #rolling-window */}
+
+汎用のローリングウィンドウは、観測の固定の数、またはオフセットに基づく可変の数で指定できます。時間に基づくオフセットを渡す場合、対応する時間のインデックスは単調でなければなりません。
+
+```python title="In [13]"
+times = ['2020-01-01', '2020-01-03', '2020-01-04', '2020-01-05', '2020-01-29']
+s = pd.Series(range(5), index=pd.DatetimeIndex(times))
+s
+```
+
+```text title="Out[13]"
+2020-01-01    0
+2020-01-03    1
+2020-01-04    2
+2020-01-05    3
+2020-01-29    4
+dtype: int64
+```
+
+```python title="In [14]"
+# Window with 2 observations
+s.rolling(window=2).sum()
+```
+
+```text title="Out[14]"
+2020-01-01    NaN
+2020-01-03    1.0
+2020-01-04    3.0
+2020-01-05    5.0
+2020-01-29    7.0
+dtype: float64
+```
+
+```python title="In [15]"
+# Window with 2 days worth of observations
+s.rolling(window='2D').sum()
+```
+
+```text title="Out[15]"
+2020-01-01    0.0
+2020-01-03    1.0
+2020-01-04    3.0
+2020-01-05    5.0
+2020-01-29    4.0
+dtype: float64
+```
+
+使えるすべての集約関数は、[ローリングウィンドウの関数](https://pandas.pydata.org/docs/reference/window.html#api-functions-rolling)を参照してください。
+
+### ウィンドウを中央に合わせる {/* #centering-windows */}
+
+デフォルトでは、ラベルはウィンドウの右端に設定されます。`center`キーワードを使うと、ラベルを中央に設定できます。
+
+```python title="In [16]"
+s = pd.Series(range(10))
+s.rolling(window=5).mean()
+```
+
+```text title="Out[16]"
+0    NaN
+1    NaN
+2    NaN
+3    NaN
+4    2.0
+5    3.0
+6    4.0
+7    5.0
+8    6.0
+9    7.0
+dtype: float64
+```
+
+```python title="In [17]"
+s.rolling(window=5, center=True).mean()
+```
+
+```text title="Out[17]"
+0    NaN
+1    NaN
+2    2.0
+3    3.0
+4    4.0
+5    5.0
+6    6.0
+7    7.0
+8    NaN
+9    NaN
+dtype: float64
+```
+
+これは、日時のようなインデックスにも適用できます。
+
+```python title="In [18]"
+df = pd.DataFrame(
+    {"A": [0, 1, 2, 3, 4]}, index=pd.date_range("2020", periods=5, freq="1D")
+)
+df
+```
+
+```text title="Out[18]"
+            A
+2020-01-01  0
+2020-01-02  1
+2020-01-03  2
+2020-01-04  3
+2020-01-05  4
+```
+
+```python title="In [19]"
+df.rolling("2D", center=False).mean()
+```
+
+```text title="Out[19]"
+              A
+2020-01-01  0.0
+2020-01-02  0.5
+2020-01-03  1.5
+2020-01-04  2.5
+2020-01-05  3.5
+```
+
+```python title="In [20]"
+df.rolling("2D", center=True).mean()
+```
+
+```text title="Out[20]"
+              A
+2020-01-01  0.5
+2020-01-02  1.5
+2020-01-03  2.5
+2020-01-04  3.5
+2020-01-05  4.0
+```
+
+### ローリングウィンドウの端点 {/* #rolling-window-endpoints */}
+
+ローリングウィンドウの計算に区間の端点を含めるかどうかは、`closed`引数で指定できます。
+
+| 値 | 動作 |
+| --- | --- |
+| `'right'` | 右の端点を閉じる |
+| `'left'` | 左の端点を閉じる |
+| `'both'` | 両方の端点を閉じる |
+| `'neither'` | 端点を開く |
+
+たとえば、右の端点を開くと、現在の情報が過去の情報に混ざってはいけない多くの問題で役立ちます。これにより、ローリングウィンドウで「その時点まで」の、しかしその時点は含まない統計量を計算できます。
+
+```python title="In [21]"
+df = pd.DataFrame(
+    {"x": 1},
+    index=[
+        pd.Timestamp("20130101 09:00:01"),
+        pd.Timestamp("20130101 09:00:02"),
+        pd.Timestamp("20130101 09:00:03"),
+        pd.Timestamp("20130101 09:00:04"),
+        pd.Timestamp("20130101 09:00:06"),
+    ],
+)
+df["right"] = df.rolling("2s", closed="right").x.sum()  # default
+df["both"] = df.rolling("2s", closed="both").x.sum()
+df["left"] = df.rolling("2s", closed="left").x.sum()
+df["neither"] = df.rolling("2s", closed="neither").x.sum()
+df
+```
+
+```text title="Out[21]"
+                     x  right  both  left  neither
+2013-01-01 09:00:01  1    1.0   1.0   NaN      NaN
+2013-01-01 09:00:02  1    2.0   2.0   1.0      1.0
+2013-01-01 09:00:03  1    2.0   3.0   2.0      1.0
+2013-01-01 09:00:04  1    2.0   3.0   2.0      1.0
+2013-01-01 09:00:06  1    1.0   2.0   1.0      NaN
+```
+
+### 独自のウィンドウのローリング {/* #custom-window-rolling */}
+
+`rolling`の`window`引数には、整数やオフセットのほかに、`BaseIndexer`のサブクラスも渡せます。これを使うと、ウィンドウの境界を計算する独自のメソッドを定義できます。`BaseIndexer`のサブクラスでは、2つの配列のタプルを返す`get_window_bounds`メソッドを定義する必要があります。1つ目の配列はウィンドウの開始のインデックス、2つ目の配列はウィンドウの終了のインデックスです。さらに、`num_values`、`min_periods`、`center`、`closed`、`step`が自動的に`get_window_bounds`に渡されるので、定義するメソッドは、必ずこれらの引数を受け取れなければなりません。
+
+たとえば、次の[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)があり、
+
+```python title="In [22]"
+use_expanding = [True, False, True, False, True]
+use_expanding
+```
+
+```text title="Out[22]"
+[True, False, True, False, True]
+```
+
+```python title="In [23]"
+df = pd.DataFrame({"values": range(5)})
+df
+```
+
+```text title="Out[23]"
+   values
+0       0
+1       1
+2       2
+3       3
+4       4
+```
+
+`use_expanding`が`True`のところでは拡張ウィンドウを、それ以外では大きさ1のウィンドウを使いたい場合は、次の`BaseIndexer`のサブクラスを作れます。
+
+```python title="In [24]"
+from pandas.api.indexers import BaseIndexer
+class CustomIndexer(BaseIndexer):
+     def get_window_bounds(self, num_values, min_periods, center, closed, step):
+         start = np.empty(num_values, dtype=np.int64)
+         end = np.empty(num_values, dtype=np.int64)
+         for i in range(num_values):
+             if self.use_expanding[i]:
+                 start[i] = 0
+                 end[i] = i + 1
+             else:
+                 start[i] = i
+                 end[i] = i + self.window_size
+         return start, end
+indexer = CustomIndexer(window_size=1, use_expanding=use_expanding)
+df.rolling(indexer).sum()
+```
+
+```text title="Out[24]"
+   values
+0     0.0
+1     1.0
+2     3.0
+3     3.0
+4    10.0
+```
+
+`BaseIndexer`のサブクラスのほかの例は、[こちら](https://github.com/pandas-dev/pandas/blob/main/pandas/core/indexers/objects.py)で見られます。
+
+それらの例の中で注目すべきサブクラスの1つは、`VariableOffsetWindowIndexer`です。`BusinessDay`のような固定でないオフセットで、ローリング操作を行えます。
+
+```python title="In [25]"
+from pandas.api.indexers import VariableOffsetWindowIndexer
+df = pd.DataFrame(range(10), index=pd.date_range("2020", periods=10))
+offset = pd.offsets.BDay(1)
+indexer = VariableOffsetWindowIndexer(index=df.index, offset=offset)
+df
+```
+
+```text title="Out[25]"
+            0
+2020-01-01  0
+2020-01-02  1
+2020-01-03  2
+2020-01-04  3
+2020-01-05  4
+2020-01-06  5
+2020-01-07  6
+2020-01-08  7
+2020-01-09  8
+2020-01-10  9
+```
+
+```python title="In [26]"
+df.rolling(indexer).sum()
+```
+
+```text title="Out[26]"
+               0
+2020-01-01   0.0
+2020-01-02   1.0
+2020-01-03   2.0
+2020-01-04   3.0
+2020-01-05   7.0
+2020-01-06  12.0
+2020-01-07   6.0
+2020-01-08   7.0
+2020-01-09   8.0
+2020-01-10   9.0
+```
+
+問題によっては、未来の情報を分析に使えます。たとえば、各データ点が実験から読み込んだ完全な時系列で、背後にある条件を取り出すことが目的の場合です。このような場合は、前方を見るローリングウィンドウの計算が役に立つことがあります。そのために、[`FixedForwardWindowIndexer`](https://pandas.pydata.org/docs/reference/api/pandas.api.indexers.FixedForwardWindowIndexer.html)クラスがあります。この[`BaseIndexer`](https://pandas.pydata.org/docs/reference/api/pandas.api.indexers.BaseIndexer.html)のサブクラスは、前方を見る、閉じた固定幅のローリングウィンドウを実装していて、次のように使えます。
+
+```python title="In [27]"
+from pandas.api.indexers import FixedForwardWindowIndexer
+indexer = FixedForwardWindowIndexer(window_size=2)
+df.rolling(indexer, min_periods=1).sum()
+```
+
+```text title="Out[27]"
+               0
+2020-01-01   1.0
+2020-01-02   3.0
+2020-01-03   5.0
+2020-01-04   7.0
+2020-01-05   9.0
+2020-01-06  11.0
+2020-01-07  13.0
+2020-01-08  15.0
+2020-01-09  17.0
+2020-01-10   9.0
+```
+
+次の例のように、スライスしてからローリングの集約を適用し、結果を反転しても、同じことができます。
+
+```python title="In [28]"
+df = pd.DataFrame(
+    data=[
+        [pd.Timestamp("2018-01-01 00:00:00"), 100],
+        [pd.Timestamp("2018-01-01 00:00:01"), 101],
+        [pd.Timestamp("2018-01-01 00:00:03"), 103],
+        [pd.Timestamp("2018-01-01 00:00:04"), 111],
+    ],
+    columns=["time", "value"],
+).set_index("time")
+df
+```
+
+```text title="Out[28]"
+                     value
+time
+2018-01-01 00:00:00    100
+2018-01-01 00:00:01    101
+2018-01-01 00:00:03    103
+2018-01-01 00:00:04    111
+```
+
+```python title="In [29]"
+reversed_df = df[::-1].rolling("2s").sum()[::-1]
+reversed_df
+```
+
+```text title="Out[29]"
+                     value
+time
+2018-01-01 00:00:00  201.0
+2018-01-01 00:00:01  101.0
+2018-01-01 00:00:03  214.0
+2018-01-01 00:00:04  111.0
+```
+
+### ローリングのapply {/* #rolling-apply */}
+
+[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.Rolling.apply.html)関数は、追加の`func`引数を取り、汎用のローリング計算を行います。`func`引数には、ndarrayの入力から1つの値を作る、1つの関数を渡します。`raw`は、ウィンドウを[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)オブジェクトに変換するか（`raw=False`）、ndarrayオブジェクトに変換するか（`raw=True`）を指定します。
+
+```python title="In [30]"
+def mad(x):
+    return np.fabs(x - x.mean()).mean()
+s = pd.Series(range(10))
+s.rolling(window=4).apply(mad, raw=True)
+```
+
+```text title="Out[30]"
+0    NaN
+1    NaN
+2    NaN
+3    1.0
+4    1.0
+5    1.0
+6    1.0
+7    1.0
+8    1.0
+9    1.0
+dtype: float64
+```
+
+### Numbaエンジン {/* #numba-engine */}
+
+さらに、任意の依存ライブラリとして[Numba](https://numba.pydata.org/)がインストールされていれば、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.Rolling.apply.html)で利用できます。`engine='numba'`引数と`engine_kwargs`引数を指定すると、applyの集約をNumbaで実行できます（`raw`も`True`に設定しなければなりません）。引数の一般的な使い方と性能についての注意は、[Numbaによる性能の向上](https://pandas.pydata.org/docs/user_guide/enhancingperf.html#enhancingperf-numba)を参照してください。
+
+Numbaは、最大で2つの処理に適用されます。
+
+1. `func`が標準のPython関数の場合、エンジンは渡された関数を[JIT](https://numba.readthedocs.io/en/stable/user/overview.html)コンパイルします。`func`には、JITコンパイル済みの関数も渡せます。その場合、エンジンは関数をもう一度JITコンパイルしません。
+2. エンジンは、各ウィンドウにapplyの関数を適用するforループをJITコンパイルします。
+
+`engine_kwargs`引数は、[numba.jitデコレーター](https://numba.readthedocs.io/en/stable/user/jit.html)に渡されるキーワード引数の辞書です。これらのキーワード引数は、（標準のPython関数の場合は）渡した関数と、各ウィンドウに対するapplyのforループの*両方*に適用されます。
+
+`mean`、`median`、`max`、`min`、`sum`、`std`、`var`でも、`engine`引数と`engine_kwargs`引数を使えます。
+
+### 2変数のウィンドウ関数 {/* #binary-window-functions */}
+
+[`cov()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.Rolling.cov.html)と[`corr()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.Rolling.corr.html)は、2つの[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)と[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の任意の組み合わせについて、移動ウィンドウの統計量を計算できます。それぞれの場合の動作は次のとおりです。
+
+- 2つの[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)：その組の統計量を計算する
+- [`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)と[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)：DataFrameの各列と渡したSeriesの統計量を計算し、DataFrameを返す
+- [`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)と[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)：デフォルトでは、名前が一致する列の統計量を計算し、DataFrameを返す。キーワード引数`pairwise=True`を渡すと、列のすべての組の統計量を計算し、対象の日付を値とする[`MultiIndex`](https://pandas.pydata.org/docs/reference/api/pandas.MultiIndex.html)を持つ[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)を返す（[次の節](#computing-rolling-pairwise-covariances-and-correlations)を参照）
+
+例を示します。
+
+```python title="In [31]"
+df = pd.DataFrame(
+    np.random.randn(10, 4),
+    index=pd.date_range("2020-01-01", periods=10),
+    columns=["A", "B", "C", "D"],
+)
+df = df.cumsum()
+df2 = df[:4]
+df2.rolling(window=2).corr(df2["B"])
+```
+
+```text title="Out[31]"
+              A    B    C    D
+2020-01-01  NaN  NaN  NaN  NaN
+2020-01-02 -1.0  1.0 -1.0  1.0
+2020-01-03  1.0  1.0  1.0 -1.0
+2020-01-04 -1.0  1.0  1.0 -1.0
+```
+
+### ローリングのペアごとの共分散と相関の計算 {/* #computing-rolling-pairwise-covariances-and-correlations */}
+
+金融データの分析などの分野では、時系列の集まりの共分散行列と相関行列を計算することがよくあります。移動ウィンドウの共分散行列と相関行列が必要になることもよくあります。これは、`pairwise`キーワード引数を渡して行えます。[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)を入力した場合、対象の日付を`index`とする、MultiIndexを持つ[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)が得られます。DataFrameの引数が1つの場合は、`pairwise`引数を省略することもできます。
+
+:::note
+
+欠損値は無視され、各要素は、ペアごとにそろっている観測を使って計算されます。
+
+欠損データがランダムに欠けていると仮定すると、これは共分散行列の不偏な推定になります。しかし、推定された共分散行列が半正定値であることは保証されないので、この推定は多くの用途では受け入れられないかもしれません。推定した相関の絶対値が1より大きくなったり、共分散行列が逆行列を持たなかったりする可能性があります。詳しくは[共分散行列の推定](https://en.wikipedia.org/w/index.php?title=Estimation_of_covariance_matrices)を参照してください。
+
+:::
+
+```python title="In [32]"
+covs = (
+    df[["B", "C", "D"]]
+    .rolling(window=4)
+    .cov(df[["A", "B", "C"]], pairwise=True)
+)
+covs
+```
+
+```text title="Out[32]"
+                     B         C         D
+2020-01-01 A       NaN       NaN       NaN
+           B       NaN       NaN       NaN
+           C       NaN       NaN       NaN
+2020-01-02 A       NaN       NaN       NaN
+           B       NaN       NaN       NaN
+...                ...       ...       ...
+2020-01-09 B  0.342006  0.230190  0.052849
+           C  0.230190  1.575251  0.082901
+2020-01-10 A -0.333945  0.006871 -0.655514
+           B  0.649711  0.430860  0.469271
+           C  0.430860  0.829721  0.055300
+
+[30 rows x 3 columns]
+```
+
+## 重み付きウィンドウ {/* #weighted-window */}
+
+`.rolling`の`win_type`引数は、フィルター処理やスペクトル推定でよく使われる重み付きウィンドウを作ります。`win_type`は、[scipy.signalの窓関数](https://docs.scipy.org/doc/scipy/reference/signal.windows.html#module-scipy.signal.windows)に対応する文字列でなければなりません。これらのウィンドウを使うには、Scipyがインストールされている必要があります。Scipyの窓関数が取る追加の引数は、集約関数で指定しなければなりません。
+
+```python title="In [33]"
+s = pd.Series(range(10))
+s.rolling(window=5).mean()
+```
+
+```text title="Out[33]"
+0    NaN
+1    NaN
+2    NaN
+3    NaN
+4    2.0
+5    3.0
+6    4.0
+7    5.0
+8    6.0
+9    7.0
+dtype: float64
+```
+
+```python title="In [34]"
+s.rolling(window=5, win_type="triang").mean()
+```
+
+```text title="Out[34]"
+0    NaN
+1    NaN
+2    NaN
+3    NaN
+4    2.0
+5    3.0
+6    4.0
+7    5.0
+8    6.0
+9    7.0
+dtype: float64
+```
+
+```python title="In [35]"
+# Supplementary Scipy arguments passed in the aggregation function
+s.rolling(window=5, win_type="gaussian").mean(std=0.1)
+```
+
+```text title="Out[35]"
+0    NaN
+1    NaN
+2    NaN
+3    NaN
+4    2.0
+5    3.0
+6    4.0
+7    5.0
+8    6.0
+9    7.0
+dtype: float64
+```
+
+使えるすべての集約関数は、[重み付きウィンドウの関数](https://pandas.pydata.org/docs/reference/window.html#api-functions-window)を参照してください。
+
+## 拡張ウィンドウ {/* #expanding-window */}
+
+拡張ウィンドウは、その時点までに使えるすべてのデータを使った、集約の統計量の値を返します。この計算はローリングの統計量の特別な場合なので、pandasでは、次の2つの呼び出しが同じになるように実装されています。
+
+```python title="In [36]"
+df = pd.DataFrame(range(5))
+df.rolling(window=len(df), min_periods=1).mean()
+```
+
+```text title="Out[36]"
+     0
+0  0.0
+1  0.5
+2  1.0
+3  1.5
+4  2.0
+```
+
+```python title="In [37]"
+df.expanding(min_periods=1).mean()
+```
+
+```text title="Out[37]"
+     0
+0  0.0
+1  0.5
+2  1.0
+3  1.5
+4  2.0
+```
+
+使えるすべての集約関数は、[拡張ウィンドウの関数](https://pandas.pydata.org/docs/reference/window.html#api-functions-expanding)を参照してください。
+
+## 指数加重ウィンドウ {/* #exponentially-weighted-window */}
+
+指数加重ウィンドウは拡張ウィンドウに似ていますが、それより前の各点は、現在の点に対して指数的に重みが小さくなります。
+
+一般に、加重移動平均は次のように計算します。
+
+$$
+y_t = \frac{\sum_{i=0}^t w_i x_{t-i}}{\sum_{i=0}^t w_i},
+$$
+
+ここで、$$x_t$$は入力、$$y_t$$は結果、$$w_i$$は重みです。
+
+使えるすべての集約関数は、[指数加重ウィンドウの関数](https://pandas.pydata.org/docs/reference/window.html#api-functions-ewm)を参照してください。
+
+指数加重の関数は、2種類の指数的な重みに対応しています。デフォルトの`adjust=True`では、重み$$w_i = (1 - \alpha)^i$$を使います。次のようになります。
+
+$$
+y_t = \frac{x_t + (1 - \alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ...
++ (1 - \alpha)^t x_{0}}{1 + (1 - \alpha) + (1 - \alpha)^2 + ...
++ (1 - \alpha)^t}
+$$
+
+`adjust=False`を指定すると、移動平均は次のように計算されます。
+
+$$
+\begin{aligned}
+y_0 &= x_0 \\
+y_t &= (1 - \alpha) y_{t-1} + \alpha x_t,
+\end{aligned}
+$$
+
+これは、次の重みを使うのと同じです。
+
+$$
+w_i = \begin{cases}
+    \alpha (1 - \alpha)^i & \text{if } i < t \\
+    (1 - \alpha)^i        & \text{if } i = t.
+\end{cases}
+$$
+
+:::note
+
+これらの式は、$$\alpha' = 1 - \alpha$$を使って、次のように書かれることもあります。
+
+$$
+y_t = \alpha' y_{t-1} + (1 - \alpha') x_t.
+$$
+
+:::
+
+上の2種類に違いが生じるのは、有限の履歴を持つ系列を扱っているからです。`adjust=True`で、無限の履歴を持つ系列を考えます。
+
+$$
+y_t = \frac{x_t + (1 - \alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ...}
+{1 + (1 - \alpha) + (1 - \alpha)^2 + ...}
+$$
+
+分母が、初項1、公比$$1 - \alpha$$の等比級数であることに注意すると、次のようになります。
+
+$$
+\begin{aligned}
+y_t &= \frac{x_t + (1 - \alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ...}
+{\frac{1}{1 - (1 - \alpha)}}\\
+&= [x_t + (1 - \alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ...] \alpha \\
+&= \alpha x_t + [(1-\alpha)x_{t-1} + (1 - \alpha)^2 x_{t-2} + ...]\alpha \\
+&= \alpha x_t + (1 - \alpha)[x_{t-1} + (1 - \alpha) x_{t-2} + ...]\alpha\\
+&= \alpha x_t + (1 - \alpha) y_{t-1}
+\end{aligned}
+$$
+
+これは上の`adjust=False`と同じ式なので、無限の系列では2種類が等しいことがわかります。`adjust=False`の場合は、$$y_0 = x_0$$と$$y_t = \alpha x_t + (1 - \alpha) y_{t-1}$$が成り立ちます。つまり、$$x_0$$は普通の値ではなく、その時点までの無限の系列の指数加重モーメントである、という仮定が置かれています。
+
+$$0 < \alpha \leq 1$$でなければなりません。$$\alpha$$を直接渡すこともできますが、指数加重モーメントの期間（span）、重心（com）、半減期（half-life）のどれかで考えるほうが簡単なことがよくあります。
+
+$$
+\alpha =
+ \begin{cases}
+     \frac{2}{s + 1},            & \text{for span}\ s \geq 1\\
+     \frac{1}{1 + c},            & \text{for center of mass}\ c \geq 0\\
+     1 - e^{\frac{\log 0.5}{h}}, & \text{for half-life}\ h > 0
+ \end{cases}
+$$
+
+指数加重の関数には、**span**、**com**、**halflife**、**alpha**のうち、ちょうど1つを指定しなければなりません。
+
+- **span**は、一般に「N日の指数加重移動平均」と呼ばれるものに対応する
+- **com**（重心）は、より物理的に解釈でき、spanを使って$$c = (s - 1) / 2$$と考えられる
+- **halflife**は、指数的な重みが半分になるまでの期間
+- **alpha**は、平滑化係数を直接指定する
+
+時刻のシーケンス`times`も指定する場合は、`halflife`を時間差に変換できる単位で指定して、観測の値が半分に減衰するまでの時間を表せます。
+
+```python title="In [38]"
+df = pd.DataFrame({"B": [0, 1, 2, np.nan, 4]})
+df
+```
+
+```text title="Out[38]"
+     B
+0  0.0
+1  1.0
+2  2.0
+3  NaN
+4  4.0
+```
+
+```python title="In [39]"
+times = ["2020-01-01", "2020-01-03", "2020-01-10", "2020-01-15", "2020-01-17"]
+df.ewm(halflife="4 days", times=pd.DatetimeIndex(times)).mean()
+```
+
+```text title="Out[39]"
+          B
+0  0.000000
+1  0.585786
+2  1.523889
+3  1.523889
+4  3.233686
+```
+
+時刻のベクトルを入力した場合の指数加重平均は、次の式で計算されます。
+
+$$
+y_t = \frac{\sum_{i=0}^t 0.5^\frac{t_{t} - t_{i}}{\lambda} x_{i}}{\sum_{i=0}^t 0.5^\frac{t_{t} - t_{i}}{\lambda}},
+$$
+
+ExponentialMovingWindowには`ignore_na`引数もあり、途中のnullの値が重みの計算にどう影響するかを決めます。`ignore_na=False`（デフォルト）の場合、重みは絶対的な位置に基づいて計算されるので、途中のnullの値が結果に影響します。`ignore_na=True`の場合、重みは途中のnullの値を無視して計算されます。たとえば、`adjust=True`とすると、`ignore_na=False`の場合、`3, NaN, 5`の加重平均は次のように計算されます。
+
+$$
+\frac{(1-\alpha)^2 \cdot 3 + 1 \cdot 5}{(1-\alpha)^2 + 1}.
+$$
+
+一方、`ignore_na=True`の場合、加重平均は次のように計算されます。
+
+$$
+\frac{(1-\alpha) \cdot 3 + 1 \cdot 5}{(1-\alpha) + 1}.
+$$
+
+上で示した`adjust=False`の重みを使う`adjust=False`の場合も同じです。`adjust=False`とすると、`ignore_na=False`の場合、`3, NaN, 5`の加重平均は次のように計算されます。
+
+$$
+\frac{(1-\alpha)^2 \cdot 3 + \alpha \cdot 5}{(1-\alpha)^2 + \alpha},
+$$
+
+`ignore_na=True`の場合は、次のように計算されます。
+
+$$
+\frac{(1-\alpha) \cdot 3 + \alpha \cdot 5}{(1-\alpha) + \alpha}.
+$$
+
+:::note
+
+`adjust=False`について上で示した漸化式$$y_t = (1 - \alpha) y_{t-1} + \alpha x_t$$は、欠損値がないことを仮定しています。重みの合計がちょうど1になるので成り立ちます。値が欠けていると、残りの観測の重みの合計は1にならず、正規化し直されます。そのため、欠けている要素の両側の値にこの漸化式を直接適用しても、結果は再現されません。
+
+:::
+
+```python title="In [40]"
+ser = pd.Series([3, np.nan, 5])
+ser.ewm(alpha=2 / 3, adjust=False, ignore_na=False).mean()
+```
+
+```text title="Out[40]"
+0    3.000000
+1    3.000000
+2    4.714286
+dtype: float64
+```
+
+```python title="In [41]"
+ser.ewm(alpha=2 / 3, adjust=False, ignore_na=True).mean()
+```
+
+```text title="Out[41]"
+0    3.000000
+1    3.000000
+2    4.333333
+dtype: float64
+```
+
+[`var()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.ExponentialMovingWindow.var.html)、[`std()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.ExponentialMovingWindow.std.html)、[`cov()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.ExponentialMovingWindow.cov.html)関数には`bias`引数があり、結果を偏りのある統計量にするか、不偏統計量にするかを指定します。たとえば、`bias=True`の場合、`ewmvar(x)`は`ewmvar(x) = ewma(x**2) - ewma(x)**2`と計算されます。一方、`bias=False`（デフォルト）の場合は、偏りのある分散の統計量に、偏りを補正する次の係数が掛けられます。
+
+$$
+\frac{\left(\sum_{i=0}^t w_i\right)^2}{\left(\sum_{i=0}^t w_i\right)^2 - \sum_{i=0}^t w_i^2}.
+$$
+
+（$$w_i = 1$$の場合、これは$$N = t + 1$$とした通常の係数$$N / (N - 1)$$になります。）詳しくは、Wikipediaの[加重標本分散](https://en.wikipedia.org/wiki/Weighted_arithmetic_mean#Weighted_sample_variance)を参照してください。

@@ -1,0 +1,297 @@
+---
+title: "大規模なデータセットへの対応"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/scale.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/scale.html" />
+
+pandasはメモリ内で分析するためのデータ構造を提供します。そのため、メモリより大きいデータセットをpandasで分析するのは、少し厄介です。一部の操作では中間のコピーを作る必要があるので、メモリのかなりの割合を占めるデータセットでさえ、扱いにくくなります。
+
+このドキュメントでは、より大きなデータセットに分析を広げるための方法をいくつか紹介します。これは、メモリに収まるデータセットの分析の高速化に焦点を当てた[性能の向上](./enhancingperf.mdx)を補うものです。
+
+## 読み込むデータを減らす {/* #load-less-data */}
+
+ディスク上の生のデータセットに、多くの列があるとします。
+
+```python title="In [1]"
+import pandas as pd
+import numpy as np
+def make_timeseries(start="2000-01-01", end="2000-12-31", freq="1D", seed=None):
+    index = pd.date_range(start=start, end=end, freq=freq, name="timestamp")
+    n = len(index)
+    state = np.random.RandomState(seed)
+    columns = {
+        "name": state.choice(["Alice", "Bob", "Charlie"], size=n),
+        "id": state.poisson(1000, size=n),
+        "x": state.rand(n) * 2 - 1,
+        "y": state.rand(n) * 2 - 1,
+    }
+    df = pd.DataFrame(columns, index=index, columns=sorted(columns))
+    if df.index[-1] == end:
+        df = df.iloc[:-1]
+    return df
+timeseries = [
+    make_timeseries(freq="1min", seed=i).rename(columns=lambda x: f"{x}_{i}")
+    for i in range(10)
+]
+ts_wide = pd.concat(timeseries, axis=1)
+ts_wide.head()
+```
+
+```text title="Out[1]"
+                     id_0 name_0       x_0  ...   name_9       x_9       y_9
+timestamp                                   ...
+2000-01-01 00:00:00   977  Alice -0.821225  ...  Charlie -0.957208 -0.757508
+2000-01-01 00:01:00  1018    Bob -0.219182  ...    Alice -0.414445 -0.100298
+2000-01-01 00:02:00   927  Alice  0.660908  ...  Charlie -0.325838  0.581859
+2000-01-01 00:03:00   997    Bob -0.852458  ...      Bob  0.992033 -0.686692
+2000-01-01 00:04:00   965    Bob  0.717283  ...  Charlie -0.924556 -0.184161
+
+[5 rows x 40 columns]
+```
+
+```python title="In [2]"
+ts_wide.to_parquet("timeseries_wide.parquet")
+```
+
+必要な列を読み込むには、2つの方法があります。1つ目の方法では、すべてのデータを読み込んでから、必要なものに絞り込みます。
+
+```python title="In [3]"
+columns = ["id_0", "name_0", "x_0", "y_0"]
+pd.read_parquet("timeseries_wide.parquet")[columns]
+```
+
+```text title="Out[3]"
+                     id_0 name_0       x_0       y_0
+timestamp
+2000-01-01 00:00:00   977  Alice -0.821225  0.906222
+2000-01-01 00:01:00  1018    Bob -0.219182  0.350855
+2000-01-01 00:02:00   927  Alice  0.660908 -0.798511
+2000-01-01 00:03:00   997    Bob -0.852458  0.735260
+2000-01-01 00:04:00   965    Bob  0.717283  0.393391
+...                   ...    ...       ...       ...
+2000-12-30 23:56:00  1037    Bob -0.814321  0.612836
+2000-12-30 23:57:00   980    Bob  0.232195 -0.618828
+2000-12-30 23:58:00   965  Alice -0.231131  0.026310
+2000-12-30 23:59:00   984  Alice  0.942819  0.853128
+2000-12-31 00:00:00  1003  Alice  0.201125 -0.136655
+
+[525601 rows x 4 columns]
+```
+
+2つ目の方法では、要求した列だけを読み込みます。
+
+```python title="In [4]"
+pd.read_parquet("timeseries_wide.parquet", columns=columns)
+```
+
+```text title="Out[4]"
+                     id_0 name_0       x_0       y_0
+timestamp
+2000-01-01 00:00:00   977  Alice -0.821225  0.906222
+2000-01-01 00:01:00  1018    Bob -0.219182  0.350855
+2000-01-01 00:02:00   927  Alice  0.660908 -0.798511
+2000-01-01 00:03:00   997    Bob -0.852458  0.735260
+2000-01-01 00:04:00   965    Bob  0.717283  0.393391
+...                   ...    ...       ...       ...
+2000-12-30 23:56:00  1037    Bob -0.814321  0.612836
+2000-12-30 23:57:00   980    Bob  0.232195 -0.618828
+2000-12-30 23:58:00   965  Alice -0.231131  0.026310
+2000-12-30 23:59:00   984  Alice  0.942819  0.853128
+2000-12-31 00:00:00  1003  Alice  0.201125 -0.136655
+
+[525601 rows x 4 columns]
+```
+
+2つの呼び出しのメモリの使用量を測ると、この場合、`columns`を指定したほうのメモリの使用量は約10分の1になります。
+
+[`read_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)では、`usecols`を指定して、メモリに読み込む列を制限できます。pandasで読み込めるすべてのファイル形式で、列の一部だけを読み込むオプションがあるわけではありません。
+
+## 効率的なデータ型を使う {/* #use-efficient-datatypes */}
+
+pandasのデフォルトのデータ型は、メモリ効率が最も良いわけではありません。これは特に、重複しない値が比較的少ないテキストデータの列（一般に「カーディナリティの低い」データと呼ばれます）に当てはまります。より効率的なデータ型を使うと、より大きなデータセットをメモリに保存できます。
+
+```python title="In [5]"
+ts = make_timeseries(freq="30s", seed=0)
+ts.to_parquet("timeseries.parquet")
+ts = pd.read_parquet("timeseries.parquet")
+ts
+```
+
+```text title="Out[5]"
+                       id     name         x         y
+timestamp
+2000-01-01 00:00:00  1041    Alice  0.889987  0.281011
+2000-01-01 00:00:30   988      Bob -0.455299  0.488153
+2000-01-01 00:01:00  1018    Alice  0.096061  0.580473
+2000-01-01 00:01:30   992      Bob  0.142482  0.041665
+2000-01-01 00:02:00   960      Bob -0.036235  0.802159
+...                   ...      ...       ...       ...
+2000-12-30 23:58:00  1022    Alice  0.266191  0.875579
+2000-12-30 23:58:30   974    Alice -0.009826  0.413686
+2000-12-30 23:59:00  1028  Charlie  0.307108 -0.656789
+2000-12-30 23:59:30  1002    Alice  0.202602  0.541335
+2000-12-31 00:00:00   987    Alice  0.200832  0.615972
+
+[1051201 rows x 4 columns]
+```
+
+データ型とメモリの使用量を調べて、どこに注目すべきかを見てみましょう。
+
+```python title="In [6]"
+ts.dtypes
+```
+
+```text title="Out[6]"
+id        int32
+name        str
+x       float64
+y       float64
+dtype: object
+```
+
+```python title="In [7]"
+ts.memory_usage(deep=True)  # memory usage in bytes
+```
+
+```text title="Out[7]"
+Index     8409608
+id        4204804
+name     13667585
+x         8409608
+y         8409608
+dtype: int64
+```
+
+`name`列は、ほかの列よりずっと多くのメモリを使っています。重複しない値が少ししかないので、[`pandas.Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html)に変換するのに向いています。[`pandas.Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html)では、重複しない名前をそれぞれ1回だけ保存し、各行でどの名前が使われているかを、省スペースな整数で表します。
+
+```python title="In [8]"
+ts2 = ts.copy()
+ts2["name"] = ts2["name"].astype("category")
+ts2.memory_usage(deep=True)
+```
+
+```text title="Out[8]"
+Index    8409608
+id       4204804
+name     1051241
+x        8409608
+y        8409608
+dtype: int64
+```
+
+もう少し進めて、[`to_numeric()`](https://pandas.pydata.org/docs/reference/api/pandas.to_numeric.html)を使い、数値の列を最も小さい型にダウンキャストできます。
+
+```python title="In [9]"
+ts2["id"] = pd.to_numeric(ts2["id"], downcast="unsigned")
+ts2[["x", "y"]] = ts2[["x", "y"]].apply(pd.to_numeric, downcast="float")
+ts2.dtypes
+```
+
+```text title="Out[9]"
+id        uint16
+name    category
+x        float32
+y        float32
+dtype: object
+```
+
+```python title="In [10]"
+ts2.memory_usage(deep=True)
+```
+
+```text title="Out[10]"
+Index    8409608
+id       2102402
+name     1051241
+x        4204804
+y        4204804
+dtype: int64
+```
+
+```python title="In [11]"
+reduction = ts2.memory_usage(deep=True).sum() / ts.memory_usage(deep=True).sum()
+print(f"{reduction:0.2f}")
+```
+
+```text title="Out[11]"
+0.46
+```
+
+全体として、このデータセットのメモリの使用量を、元の5分の1に減らせました。
+
+[`pandas.Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html)について詳しくは[カテゴリカルデータ](./categorical.mdx)を、pandasのすべてのdtypeの概要は[dtype](./basics.mdx#dtypes)を参照してください。
+
+## チャンクに分ける {/* #use-chunking */}
+
+処理によっては、大きな問題をいくつもの小さな問題に分けて、チャンクごとに処理できます。たとえば、個々のCSVファイルをParquetファイルに変換し、それをディレクトリの各ファイルに対して繰り返す場合です。各チャンクがメモリに収まる限り、メモリよりずっと大きいデータセットを扱えます。
+
+:::note
+
+チャンクに分ける方法は、行う操作で、チャンクの間の調整がまったく、またはほとんど必要ない場合にうまくいきます。もっと複雑な処理では、[ほかのライブラリを使う](#use-other-libraries)ほうがよいです。
+
+:::
+
+parquetファイルのディレクトリからなる、さらに大きな「論理データセット」がディスク上にあるとします。ディレクトリの各ファイルは、データセット全体の異なる年を表します。
+
+```python title="In [12]"
+import glob
+import tempfile
+N = 12
+starts = [f"20{i:>02d}-01-01" for i in range(N)]
+ends = [f"20{i:>02d}-12-13" for i in range(N)]
+tmpdir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+for i, (start, end) in enumerate(zip(starts, ends)):
+    ts = make_timeseries(start=start, end=end, freq="1min", seed=i)
+    ts.to_parquet(f"{tmpdir.name}/ts-{i:0>2d}.parquet")
+```
+
+```text
+tmpdir
+├── ts-00.parquet
+├── ts-01.parquet
+├── ts-02.parquet
+├── ts-03.parquet
+├── ts-04.parquet
+├── ts-05.parquet
+├── ts-06.parquet
+├── ts-07.parquet
+├── ts-08.parquet
+├── ts-09.parquet
+├── ts-10.parquet
+└── ts-11.parquet
+```
+
+メモリに収まらないデータに対する[`Series.value_counts()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.value_counts.html)を実装してみましょう。この処理のメモリの最大使用量は、最も大きい1つのチャンクと、その時点までの重複しない値の個数を保存する小さなSeriesを合わせたものです。個々のファイルがメモリに収まる限り、どんな大きさのデータセットでも動作します。
+
+```python title="In [13]"
+%%time
+files = glob.iglob(f"{tmpdir.name}/ts*.parquet")
+counts = pd.Series(dtype=int)
+for path in files:
+    df = pd.read_parquet(path)
+    counts = counts.add(df["name"].value_counts(), fill_value=0)
+counts.astype(int)
+```
+
+```text title="Out[13]"
+name
+Alice      1994645
+Bob        1993692
+Charlie    1994875
+dtype: int64
+```
+
+```text title="Out[13]"
+CPU times: total: 0.703 s
+Wall time: 1.09 s
+```
+
+[`read_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)のような一部の読み込み関数には、1つのファイルを読み込むときの`chunksize`を制御する引数があります。
+
+あまり高度な操作を必要としない処理では、手作業でチャンクに分けるのもよい方法です。[`DataFrame.groupby()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html)のような一部の操作は、チャンクごとに行うのがずっと難しくなります。そのような場合は、メモリに収まらないデータのためのアルゴリズムを実装した、別のライブラリに切り替えるほうがよいかもしれません。
+
+## ほかのライブラリを使う {/* #use-other-libraries */}
+
+pandasに似たAPIを備え、pandasのDataFrameとうまく連携するほかのライブラリもあります。並列実行、分散メモリ、クラスター化などによって、大規模なデータセットの処理と分析に対応できます。詳しくは[エコシステムのページ](https://pandas.pydata.org/community/ecosystem.html#scaling-pandas)を参照してください。

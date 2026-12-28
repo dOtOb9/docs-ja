@@ -1,0 +1,2602 @@
+---
+title: "クックブック"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/cookbook.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/cookbook.html" />
+
+ここには、便利なpandasのレシピの、*短くて親しみやすい*例とリンクを集めています。
+
+Stack OverflowとGitHubへのリンクを補うために、できるだけ、単純化して短くまとめた、初心者にわかりやすい例を入れています。リンク先の多くには、ここにある例より詳しい情報があります。
+
+pandas（pd）とNumPy（np）だけは、省略名でインポートしています。それ以外は、新しい利用者のために明示的にインポートしています。
+
+## イディオム {/* #idioms */}
+
+pandasの気の利いた`イディオム`を紹介します。
+
+[1つの列でのif-then/if-then-elseと、別の1つ以上の列への代入](https://stackoverflow.com/questions/17128302/python-pandas-idiom-for-if-then-else)
+
+```python title="In [1]"
+df = pd.DataFrame(
+    {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]}
+)
+df
+```
+
+```text title="Out[1]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   20   50
+2    6   30  -30
+3    7   40  -50
+```
+
+### if-then… {/* #if-then */}
+
+1つの列でのif-then
+
+```python title="In [2]"
+df.loc[df.AAA >= 5, "BBB"] = -1
+df
+```
+
+```text title="Out[2]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   -1   50
+2    6   -1  -30
+3    7   -1  -50
+```
+
+2つの列に代入するif-then
+
+```python title="In [3]"
+df.loc[df.AAA >= 5, ["BBB", "CCC"]] = 555
+df
+```
+
+```text title="Out[3]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5  555  555
+2    6  555  555
+3    7  555  555
+```
+
+異なる条件の行をもう1つ加えて、elseの処理を行う
+
+```python title="In [4]"
+df.loc[df.AAA < 5, ["BBB", "CCC"]] = 2000
+df
+```
+
+```text title="Out[4]"
+   AAA   BBB   CCC
+0    4  2000  2000
+1    5   555   555
+2    6   555   555
+3    7   555   555
+```
+
+または、マスクを用意してからpandasのwhereを使う
+
+```python title="In [5]"
+df_mask = pd.DataFrame(
+    {"AAA": [True] * 4, "BBB": [False] * 4, "CCC": [True, False] * 2}
+)
+df.where(df_mask, -1000)
+```
+
+```text title="Out[5]"
+   AAA   BBB   CCC
+0    4 -1000  2000
+1    5 -1000 -1000
+2    6 -1000   555
+3    7 -1000 -1000
+```
+
+[NumPyのwhere()を使ったif-then-else](https://stackoverflow.com/questions/19913659/pandas-conditional-creation-of-a-series-dataframe-column)
+
+```python title="In [6]"
+df = pd.DataFrame(
+    {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]}
+)
+df
+```
+
+```text title="Out[6]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   20   50
+2    6   30  -30
+3    7   40  -50
+```
+
+```python title="In [7]"
+df["logic"] = np.where(df["AAA"] > 5, "high", "low")
+df
+```
+
+```text title="Out[7]"
+   AAA  BBB  CCC logic
+0    4   10  100   low
+1    5   20   50   low
+2    6   30  -30  high
+3    7   40  -50  high
+```
+
+### 分割 {/* #splitting */}
+
+[ブール値の条件でフレームを分割する](https://stackoverflow.com/questions/14957116/how-to-split-a-dataframe-according-to-a-boolean-criterion)
+
+```python title="In [8]"
+df = pd.DataFrame(
+    {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]}
+)
+df
+```
+
+```text title="Out[8]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   20   50
+2    6   30  -30
+3    7   40  -50
+```
+
+```python title="In [9]"
+df[df.AAA <= 5]
+```
+
+```text title="Out[9]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   20   50
+```
+
+```python title="In [10]"
+df[df.AAA > 5]
+```
+
+```text title="Out[10]"
+   AAA  BBB  CCC
+2    6   30  -30
+3    7   40  -50
+```
+
+### 条件の組み立て {/* #building-criteria */}
+
+[複数の列の条件で選択する](https://stackoverflow.com/questions/15315452/selecting-with-complex-criteria-from-pandas-dataframe)
+
+```python title="In [11]"
+df = pd.DataFrame(
+    {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]}
+)
+df
+```
+
+```text title="Out[11]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   20   50
+2    6   30  -30
+3    7   40  -50
+```
+
+……and（代入しなければSeriesを返す）
+
+```python title="In [12]"
+df.loc[(df["BBB"] < 25) & (df["CCC"] >= -40), "AAA"]
+```
+
+```text title="Out[12]"
+0    4
+1    5
+Name: AAA, dtype: int64
+```
+
+……or（代入しなければSeriesを返す）
+
+```python title="In [13]"
+df.loc[(df["BBB"] > 25) | (df["CCC"] >= -40), "AAA"]
+```
+
+```text title="Out[13]"
+0    4
+1    5
+2    6
+3    7
+Name: AAA, dtype: int64
+```
+
+……or（代入するとDataFrameを変更する）
+
+```python title="In [14]"
+df.loc[(df["BBB"] > 25) | (df["CCC"] >= 75), "AAA"] = 999
+df
+```
+
+```text title="Out[14]"
+   AAA  BBB  CCC
+0  999   10  100
+1    5   20   50
+2  999   30  -30
+3  999   40  -50
+```
+
+[argsortを使って、特定の値に最も近いデータの行を選択する](https://stackoverflow.com/questions/17758023/return-rows-in-a-dataframe-closest-to-a-user-defined-number)
+
+```python title="In [15]"
+df = pd.DataFrame(
+    {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]}
+)
+df
+```
+
+```text title="Out[15]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   20   50
+2    6   30  -30
+3    7   40  -50
+```
+
+```python title="In [16]"
+aValue = 43.0
+df.loc[(df.CCC - aValue).abs().argsort()]
+```
+
+```text title="Out[16]"
+   AAA  BBB  CCC
+1    5   20   50
+0    4   10  100
+2    6   30  -30
+3    7   40  -50
+```
+
+[二項演算子を使って、条件のリストを動的にまとめる](https://stackoverflow.com/questions/21058254/pandas-boolean-operation-in-a-python-list/21058331)
+
+```python title="In [17]"
+df = pd.DataFrame(
+    {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]}
+)
+df
+```
+
+```text title="Out[17]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   20   50
+2    6   30  -30
+3    7   40  -50
+```
+
+```python title="In [18]"
+Crit1 = df.AAA <= 5.5
+Crit2 = df.BBB == 10.0
+Crit3 = df.CCC > -40.0
+```
+
+直接書くこともできます。
+
+```python title="In [19]"
+AllCrit = Crit1 & Crit2 & Crit3
+```
+
+……または、動的に組み立てた条件のリストを使って行えます。
+
+```python title="In [20]"
+import functools
+CritList = [Crit1, Crit2, Crit3]
+AllCrit = functools.reduce(lambda x, y: x & y, CritList)
+df[AllCrit]
+```
+
+```text title="Out[20]"
+   AAA  BBB  CCC
+0    4   10  100
+```
+
+### 行や列の繰り返し {/* #repeating-rows-or-columns */}
+
+[`Series.repeat()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.repeat.html)とは違って、`DataFrame`には`repeat`メソッドがありません。行（または列）のラベルを繰り返して[`DataFrame.reindex()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.reindex.html)に渡すと、同じ結果が得られます。この方法では、繰り返す軸のラベルに重複がないことが必要です。（[#42943](https://github.com/pandas-dev/pandas/issues/42943)）
+
+```python title="In [21]"
+df = pd.DataFrame({"AAA": [1, 2], "BBB": [3, 4]})
+df.reindex(df.index.repeat(2))
+```
+
+```text title="Out[21]"
+   AAA  BBB
+0    1    3
+0    1    3
+1    2    4
+1    2    4
+```
+
+```python title="In [22]"
+df.reindex(df.index.repeat(2)).reset_index(drop=True)
+```
+
+```text title="Out[22]"
+   AAA  BBB
+0    1    3
+1    1    3
+2    2    4
+3    2    4
+```
+
+```python title="In [23]"
+df.reindex(columns=df.columns.repeat([1, 2]))
+```
+
+```text title="Out[23]"
+   AAA  BBB  BBB
+0    1    3    3
+1    2    4    4
+```
+
+代わりに[`DataFrame.iloc`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iloc.html)で位置を繰り返すと、ラベルに重複があるかどうかに関係なく動作します。
+
+```python title="In [24]"
+df.iloc[np.repeat(np.arange(len(df)), 2)]
+```
+
+```text title="Out[24]"
+   AAA  BBB
+0    1    3
+0    1    3
+1    2    4
+1    2    4
+```
+
+### 範囲を行に展開する {/* #expanding-ranges-into-rows */}
+
+`start`と`stop`の値の列があるとき、各行を、`range(start, stop)`の値ごとに1行になるように展開します。行ごとに`range`を適用して[`Series.explode()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.explode.html)を呼び出す方法は単純ですが、入力が大きいと遅くなります。[`numpy.repeat()`](https://numpy.org/doc/stable/reference/generated/numpy.repeat.html)を使うベクトル化した方法のほうが、特に展開する行が多い場合にずっと高速です。（[#39630](https://github.com/pandas-dev/pandas/issues/39630)）
+
+```python title="In [25]"
+df = pd.DataFrame({"start": [10, 27, 30], "stop": [15, 31, 31]})
+start = df["start"].to_numpy()
+stop = df["stop"].to_numpy()
+counts = stop - start
+offsets = np.arange(counts.sum()) - np.repeat(counts.cumsum() - counts, counts)
+pd.Series(np.repeat(start, counts) + offsets, index=df.index.repeat(counts))
+```
+
+```text title="Out[25]"
+0    10
+0    11
+0    12
+0    13
+0    14
+1    27
+1    28
+1    29
+1    30
+2    30
+dtype: int64
+```
+
+## 選択 {/* #selection */}
+
+### DataFrame {/* #dataframes */}
+
+[インデックス操作](./indexing.mdx)のドキュメント。
+
+[行のラベルと値の条件の両方を使う](https://stackoverflow.com/questions/14725068/pandas-using-row-labels-in-boolean-indexing)
+
+```python title="In [26]"
+df = pd.DataFrame(
+    {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]}
+)
+df
+```
+
+```text title="Out[26]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   20   50
+2    6   30  -30
+3    7   40  -50
+```
+
+```python title="In [27]"
+df[(df.AAA <= 6) & (df.index.isin([0, 2, 4]))]
+```
+
+```text title="Out[27]"
+   AAA  BBB  CCC
+0    4   10  100
+2    6   30  -30
+```
+
+ラベルに基づくスライスにはlocを、位置によるスライスにはilocを使う（[#2904](https://github.com/pandas-dev/pandas/issues/2904)）
+
+```python title="In [28]"
+df = pd.DataFrame(
+    {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]},
+    index=["foo", "bar", "boo", "kar"],
+)
+```
+
+明示的なスライスの方法が2つと、3つ目の一般的な場合があります。
+
+1. 位置に基づく（Pythonのスライスの形式：終わりを含まない）
+2. ラベルに基づく（Pythonとは異なるスライスの形式：終わりを含む）
+3. 一般（どちらのスライスの形式にもなる：スライスに含まれるのがラベルか位置かによる）
+
+```python title="In [29]"
+df.iloc[0:3]  # Positional
+```
+
+```text title="Out[29]"
+     AAA  BBB  CCC
+foo    4   10  100
+bar    5   20   50
+boo    6   30  -30
+```
+
+```python title="In [30]"
+df.loc["bar":"kar"]  # Label
+```
+
+```text title="Out[30]"
+     AAA  BBB  CCC
+bar    5   20   50
+boo    6   30  -30
+kar    7   40  -50
+```
+
+```python title="In [31]"
+# Generic
+df[0:3]
+```
+
+```text title="Out[31]"
+     AAA  BBB  CCC
+foo    4   10  100
+bar    5   20   50
+boo    6   30  -30
+```
+
+```python title="In [32]"
+df["bar":"kar"]
+```
+
+```text title="Out[32]"
+     AAA  BBB  CCC
+bar    5   20   50
+boo    6   30  -30
+kar    7   40  -50
+```
+
+インデックスが、0以外から始まる整数や、増分が1でない整数からなる場合は、曖昧さが生じます。
+
+```python title="In [33]"
+data = {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]}
+df2 = pd.DataFrame(data=data, index=[1, 2, 3, 4])  # Note index starts at 1.
+df2.iloc[1:3]  # Position-oriented
+```
+
+```text title="Out[33]"
+   AAA  BBB  CCC
+2    5   20   50
+3    6   30  -30
+```
+
+```python title="In [34]"
+df2.loc[1:3]  # Label-oriented
+```
+
+```text title="Out[34]"
+   AAA  BBB  CCC
+1    4   10  100
+2    5   20   50
+3    6   30  -30
+```
+
+[反転演算子（~）を使って、マスクの補集合を取る](https://stackoverflow.com/q/14986510)
+
+```python title="In [35]"
+df = pd.DataFrame(
+    {"AAA": [4, 5, 6, 7], "BBB": [10, 20, 30, 40], "CCC": [100, 50, -30, -50]}
+)
+df
+```
+
+```text title="Out[35]"
+   AAA  BBB  CCC
+0    4   10  100
+1    5   20   50
+2    6   30  -30
+3    7   40  -50
+```
+
+```python title="In [36]"
+df[~((df.AAA <= 6) & (df.index.isin([0, 2, 4])))]
+```
+
+```text title="Out[36]"
+   AAA  BBB  CCC
+1    5   20   50
+3    7   40  -50
+```
+
+[pandasのDataFrameから、連続するn行をランダムに取り出すには？](https://stackoverflow.com/questions/67349588/how-to-randomly-extract-n-contiguous-rows-in-a-pandas-dataframe)
+
+```python title="In [37]"
+df = pd.DataFrame({
+    'A': range(10),
+    'B': range(10),
+    'C': range(10)
+})
+window_size = 5
+start_idx = np.random.randint(0, len(df) - window_size + 1)
+df.iloc[start_idx:start_idx+window_size]
+```
+
+```text title="Out[37]"
+   A  B  C
+1  1  1  1
+2  2  2  2
+3  3  3  3
+4  4  4  4
+5  5  5  5
+```
+
+### 新しい列 {/* #new-columns */}
+
+[DataFrame.map（以前の名前はapplymap）を使って、新しい列を効率的かつ動的に作る](https://stackoverflow.com/questions/16575868/efficiently-creating-additional-columns-in-a-pandas-dataframe-using-map)
+
+```python title="In [38]"
+df = pd.DataFrame({"AAA": [1, 2, 1, 3], "BBB": [1, 1, 2, 2], "CCC": [2, 1, 3, 1]})
+df
+```
+
+```text title="Out[38]"
+   AAA  BBB  CCC
+0    1    1    2
+1    2    1    1
+2    1    2    3
+3    3    2    1
+```
+
+```python title="In [39]"
+source_cols = df.columns  # Or some subset would work too
+new_cols = [str(x) + "_cat" for x in source_cols]
+categories = {1: "Alpha", 2: "Beta", 3: "Charlie"}
+df[new_cols] = df[source_cols].map(categories.get)
+df
+```
+
+```text title="Out[39]"
+   AAA  BBB  CCC  AAA_cat BBB_cat  CCC_cat
+0    1    1    2    Alpha   Alpha     Beta
+1    2    1    1     Beta   Alpha    Alpha
+2    1    2    3    Alpha    Beta  Charlie
+3    3    2    1  Charlie    Beta    Alpha
+```
+
+[groupbyでmin()を使うときに、ほかの列を残す](https://stackoverflow.com/q/23394476)
+
+```python title="In [40]"
+df = pd.DataFrame(
+    {"AAA": [1, 1, 1, 2, 2, 2, 3, 3], "BBB": [2, 1, 3, 4, 5, 1, 2, 3]}
+)
+df
+```
+
+```text title="Out[40]"
+   AAA  BBB
+0    1    2
+1    1    1
+2    1    3
+3    2    4
+4    2    5
+5    2    1
+6    3    2
+7    3    3
+```
+
+方法1：idxmin()で最小値のインデックスを取得する
+
+```python title="In [41]"
+df.loc[df.groupby("AAA")["BBB"].idxmin()]
+```
+
+```text title="Out[41]"
+   AAA  BBB
+1    1    1
+5    2    1
+6    3    2
+```
+
+方法2：ソートしてから、それぞれの最初のものを取る
+
+```python title="In [42]"
+df.sort_values(by="BBB").groupby("AAA", as_index=False).first()
+```
+
+```text title="Out[42]"
+   AAA  BBB
+0    1    1
+1    2    1
+2    3    2
+```
+
+インデックスを除いて、結果が同じであることに注目してください。
+
+## マルチインデックス {/* #multiindexing */}
+
+[マルチインデックス](./advanced.mdx#hierarchical-indexing-multiindex)のドキュメント。
+
+[ラベル付きのフレームからMultiIndexを作る](https://stackoverflow.com/questions/14916358/reshaping-dataframes-in-pandas-based-on-column-labels)
+
+```python title="In [43]"
+df = pd.DataFrame(
+    {
+        "row": [0, 1, 2],
+        "One_X": [1.1, 1.1, 1.1],
+        "One_Y": [1.2, 1.2, 1.2],
+        "Two_X": [1.11, 1.11, 1.11],
+        "Two_Y": [1.22, 1.22, 1.22],
+    }
+)
+df
+```
+
+```text title="Out[43]"
+   row  One_X  One_Y  Two_X  Two_Y
+0    0    1.1    1.2   1.11   1.22
+1    1    1.1    1.2   1.11   1.22
+2    2    1.1    1.2   1.11   1.22
+```
+
+```python title="In [44]"
+# As Labelled Index
+df = df.set_index("row")
+df
+```
+
+```text title="Out[44]"
+     One_X  One_Y  Two_X  Two_Y
+row
+0      1.1    1.2   1.11   1.22
+1      1.1    1.2   1.11   1.22
+2      1.1    1.2   1.11   1.22
+```
+
+```python title="In [45]"
+# With Hierarchical Columns
+df.columns = pd.MultiIndex.from_tuples([tuple(c.split("_")) for c in df.columns])
+df
+```
+
+```text title="Out[45]"
+     One        Two
+       X    Y     X     Y
+row
+0    1.1  1.2  1.11  1.22
+1    1.1  1.2  1.11  1.22
+2    1.1  1.2  1.11  1.22
+```
+
+```python title="In [46]"
+# Now stack & Reset
+df = df.stack(0).reset_index(1)
+df
+```
+
+```text title="Out[46]"
+    level_1     X     Y
+row
+0       One  1.10  1.20
+0       Two  1.11  1.22
+1       One  1.10  1.20
+1       Two  1.11  1.22
+2       One  1.10  1.20
+2       Two  1.11  1.22
+```
+
+```python title="In [47]"
+# And fix the labels (Notice the label 'level_1' got added automatically)
+df.columns = ["Sample", "All_X", "All_Y"]
+df
+```
+
+```text title="Out[47]"
+    Sample  All_X  All_Y
+row
+0      One   1.10   1.20
+0      Two   1.11   1.22
+1      One   1.10   1.20
+1      Two   1.11   1.22
+2      One   1.10   1.20
+2      Two   1.11   1.22
+```
+
+### 算術演算 {/* #arithmetic */}
+
+[ブロードキャストが必要なMultiIndexで算術演算を行う](https://stackoverflow.com/questions/19501510/divide-entire-pandas-multiindex-dataframe-by-dataframe-variable/19502176#19502176)
+
+```python title="In [48]"
+cols = pd.MultiIndex.from_tuples(
+    [(x, y) for x in ["A", "B", "C"] for y in ["O", "I"]]
+)
+df = pd.DataFrame(np.random.randn(2, 6), index=["n", "m"], columns=cols)
+df
+```
+
+```text title="Out[48]"
+          A                   B                   C
+          O         I         O         I         O         I
+n  0.952516  0.035680  0.974184  0.719101  0.184765  0.619326
+m -1.138680 -0.641576  0.443212 -0.110240 -0.166778  0.501113
+```
+
+```python title="In [49]"
+df = df.div(df["C"], level=1)
+df
+```
+
+```text title="Out[49]"
+          A                   B              C
+          O         I         O         I    O    I
+n  5.155278  0.057611  5.272551  1.161103  1.0  1.0
+m  6.827507 -1.280302 -2.657489 -0.219990  1.0  1.0
+```
+
+### スライス {/* #slicing */}
+
+[xsでMultiIndexをスライスする](https://stackoverflow.com/questions/12590131/how-to-slice-multindex-columns-in-pandas-dataframes)
+
+```python title="In [50]"
+coords = [("AA", "one"), ("AA", "six"), ("BB", "one"), ("BB", "two"), ("BB", "six")]
+index = pd.MultiIndex.from_tuples(coords)
+df = pd.DataFrame([11, 22, 33, 44, 55], index, ["MyData"])
+df
+```
+
+```text title="Out[50]"
+        MyData
+AA one      11
+   six      22
+BB one      33
+   two      44
+   six      55
+```
+
+1番目のレベルと、1番目の軸（インデックス）の断面を取るには、次のようにします。
+
+```python title="In [51]"
+# Note : level and axis are optional, and default to zero
+df.xs("BB", level=0, axis=0)
+```
+
+```text title="Out[51]"
+     MyData
+one      33
+two      44
+six      55
+```
+
+……次は、1番目の軸の2番目のレベルです。
+
+```python title="In [52]"
+df.xs("six", level=1, axis=0)
+```
+
+```text title="Out[52]"
+    MyData
+AA      22
+BB      55
+```
+
+[xsでMultiIndexをスライスする：方法2](https://stackoverflow.com/questions/14964493/multiindex-based-indexing-in-pandas)
+
+```python title="In [53]"
+import itertools
+index = list(itertools.product(["Ada", "Quinn", "Violet"], ["Comp", "Math", "Sci"]))
+headr = list(itertools.product(["Exams", "Labs"], ["I", "II"]))
+indx = pd.MultiIndex.from_tuples(index, names=["Student", "Course"])
+cols = pd.MultiIndex.from_tuples(headr)  # Notice these are un-named
+data = [[70 + x + y + (x * y) % 3 for x in range(4)] for y in range(9)]
+df = pd.DataFrame(data, indx, cols)
+df
+```
+
+```text title="Out[53]"
+               Exams     Labs
+                   I  II    I  II
+Student Course
+Ada     Comp      70  71   72  73
+        Math      71  73   75  74
+        Sci       72  75   75  75
+Quinn   Comp      73  74   75  76
+        Math      74  76   78  77
+        Sci       75  78   78  78
+Violet  Comp      76  77   78  79
+        Math      77  79   81  80
+        Sci       78  81   81  81
+```
+
+```python title="In [54]"
+All = slice(None)
+df.loc["Violet"]
+```
+
+```text title="Out[54]"
+       Exams     Labs
+           I  II    I  II
+Course
+Comp      76  77   78  79
+Math      77  79   81  80
+Sci       78  81   81  81
+```
+
+```python title="In [55]"
+df.loc[(All, "Math"), All]
+```
+
+```text title="Out[55]"
+               Exams     Labs
+                   I  II    I  II
+Student Course
+Ada     Math      71  73   75  74
+Quinn   Math      74  76   78  77
+Violet  Math      77  79   81  80
+```
+
+```python title="In [56]"
+df.loc[(slice("Ada", "Quinn"), "Math"), All]
+```
+
+```text title="Out[56]"
+               Exams     Labs
+                   I  II    I  II
+Student Course
+Ada     Math      71  73   75  74
+Quinn   Math      74  76   78  77
+```
+
+```python title="In [57]"
+df.loc[(All, "Math"), ("Exams")]
+```
+
+```text title="Out[57]"
+                 I  II
+Student Course
+Ada     Math    71  73
+Quinn   Math    74  76
+Violet  Math    77  79
+```
+
+```python title="In [58]"
+df.loc[(All, "Math"), (All, "II")]
+```
+
+```text title="Out[58]"
+               Exams Labs
+                  II   II
+Student Course
+Ada     Math      73   74
+Quinn   Math      76   77
+Violet  Math      79   80
+```
+
+[xsでMultiIndexの一部を設定する](https://stackoverflow.com/questions/19319432/pandas-selecting-a-lower-level-in-a-dataframe-to-do-a-ffill)
+
+### ソート {/* #sorting */}
+
+[MultiIndexで、特定の列、または順序付きの列のリストでソートする](https://stackoverflow.com/q/14733871)
+
+```python title="In [59]"
+df.sort_values(by=("Labs", "II"), ascending=False)
+```
+
+```text title="Out[59]"
+               Exams     Labs
+                   I  II    I  II
+Student Course
+Violet  Sci       78  81   81  81
+        Math      77  79   81  80
+        Comp      76  77   78  79
+Quinn   Sci       75  78   78  78
+        Math      74  76   78  77
+        Comp      73  74   75  76
+Ada     Sci       72  75   75  75
+        Math      71  73   75  74
+        Comp      70  71   72  73
+```
+
+部分選択と、ソートされている必要性（[#2995](https://github.com/pandas-dev/pandas/issues/2995)）
+
+### レベル {/* #levels */}
+
+[マルチインデックスの先頭にレベルを加える](https://stackoverflow.com/questions/14744068/prepend-a-level-to-a-pandas-multiindex)
+
+```python title="In [60]"
+df = pd.DataFrame(
+    {"A": ["a1", "a1", "a2", "a3"], "B": ["b1", "b2", "b3", "b4"], "Vals": np.random.randn(4)}
+).groupby(["A", "B"]).sum()
+df
+```
+
+```text title="Out[60]"
+           Vals
+A  B
+a1 b1 -0.355322
+   b2 -0.337890
+a2 b3  0.580967
+a3 b4  0.983801
+```
+
+`pd.concat`の`keys`引数を使って、既存の行のMultiIndexの先頭に、一定のラベルを加えます。
+
+```python title="In [61]"
+df = pd.concat([df], keys=["Foo"], names=["FirstLevel"])
+df
+```
+
+```text title="Out[61]"
+                      Vals
+FirstLevel A  B
+Foo        a1 b1 -0.355322
+              b2 -0.337890
+           a2 b3  0.580967
+           a3 b4  0.983801
+```
+
+[階層的な列を平らにする](https://stackoverflow.com/q/14507794)
+
+```python title="In [62]"
+df = pd.DataFrame(
+    {
+        "USAF": ["702730"] * 4,
+        "WBAN": [26451] * 4,
+        "day": [1, 2, 3, 4],
+        "s_PC": [1, 0, 1, 3],
+        "s_CL": [0, 0, 10, 0],
+        "tempf": [30.92, 32.00, 23.00, 10.04],
+    }
+)
+df = df.groupby(["USAF", "WBAN", "day"]).agg(
+    {"s_PC": "sum", "s_CL": "sum", "tempf": ["max", "min"]}
+).reset_index()
+df
+```
+
+```text title="Out[62]"
+     USAF   WBAN day s_PC s_CL  tempf
+                      sum  sum    max    min
+0  702730  26451   1    1    0  30.92  30.92
+1  702730  26451   2    0    0  32.00  32.00
+2  702730  26451   3    1   10  23.00  23.00
+3  702730  26451   4    3    0  10.04  10.04
+```
+
+ジェネレーター式を使って、つなぐ前に空文字列の2番目のレベルを取り除きます。これにより、`("USAF", "")`は`"USAF_"`ではなく`"USAF"`になります。実際の集約のラベルを持つ列は、普通につながれます。つまり、`("tempf", "max")`は`"tempf_max"`に、`("s_PC", "sum")`は`"s_PC_sum"`になります。
+
+```python title="In [63]"
+df.columns = ["_".join(c for c in col if c) for col in df.columns]
+df
+```
+
+```text title="Out[63]"
+     USAF   WBAN  day  s_PC_sum  s_CL_sum  tempf_max  tempf_min
+0  702730  26451    1         1         0      30.92      30.92
+1  702730  26451    2         0         0      32.00      32.00
+2  702730  26451    3         1        10      23.00      23.00
+3  702730  26451    4         3         0      10.04      10.04
+```
+
+## 欠損データ {/* #missing-data */}
+
+[欠損データ](./missing_data.mdx)のドキュメント。
+
+逆順にした時系列を前方に穴埋めする
+
+```python title="In [64]"
+df = pd.DataFrame(
+    np.random.randn(6, 1),
+    index=pd.date_range("2013-08-01", periods=6, freq="B"),
+    columns=list("A"),
+)
+df.loc[df.index[3], "A"] = np.nan
+df
+```
+
+```text title="Out[64]"
+                   A
+2013-08-01  0.057802
+2013-08-02  0.761948
+2013-08-05 -0.712964
+2013-08-06       NaN
+2013-08-07 -0.974602
+2013-08-08  1.047704
+```
+
+```python title="In [65]"
+df.bfill()
+```
+
+```text title="Out[65]"
+                   A
+2013-08-01  0.057802
+2013-08-02  0.761948
+2013-08-05 -0.712964
+2013-08-06 -0.974602
+2013-08-07 -0.974602
+2013-08-08  1.047704
+```
+
+[NaNの値でcumsumをリセットする](https://stackoverflow.com/questions/18196811/cumsum-reset-at-nan)
+
+### 置き換え {/* #replace */}
+
+[後方参照を使ったreplace](https://stackoverflow.com/questions/16818871/extracting-value-and-creating-new-column-out-of-it)
+
+## グループ化 {/* #grouping */}
+
+[グループ化](./groupby.mdx)のドキュメント。
+
+[applyを使った基本的なグループ化](https://stackoverflow.com/questions/15322632/python-pandas-df-groupy-agg-column-reference-in-agg)
+
+aggとは違って、applyの呼び出し可能オブジェクトには、すべての列にアクセスできる部分的なDataFrameが渡されます。
+
+```python title="In [66]"
+df = pd.DataFrame(
+    {
+        "animal": "cat dog cat fish dog cat cat".split(),
+        "size": list("SSMMMLL"),
+        "weight": [8, 10, 11, 1, 20, 12, 12],
+        "adult": [False] * 5 + [True] * 2,
+    }
+)
+df
+```
+
+```text title="Out[66]"
+  animal size  weight  adult
+0    cat    S       8  False
+1    dog    S      10  False
+2    cat    M      11  False
+3   fish    M       1  False
+4    dog    M      20  False
+5    cat    L      12   True
+6    cat    L      12   True
+```
+
+```python title="In [67]"
+# List the size of the animals with the highest weight.
+df.groupby("animal").apply(lambda subf: subf["size"][subf["weight"].idxmax()])
+```
+
+```text title="Out[67]"
+animal
+cat     L
+dog     M
+fish    M
+dtype: str
+```
+
+[get_groupの使用](https://stackoverflow.com/questions/14734533/how-to-access-pandas-groupby-dataframe-by-key)
+
+```python title="In [68]"
+gb = df.groupby("animal")
+gb.get_group("cat")
+```
+
+```text title="Out[68]"
+  animal size  weight  adult
+0    cat    S       8  False
+2    cat    M      11  False
+5    cat    L      12   True
+6    cat    L      12   True
+```
+
+[グループの異なる項目に適用する](https://stackoverflow.com/questions/15262134/apply-different-functions-to-different-items-in-group-object-python-pandas)
+
+```python title="In [69]"
+def GrowUp(x):
+    avg_weight = sum(x[x["size"] == "S"].weight * 1.5)
+    avg_weight += sum(x[x["size"] == "M"].weight * 1.25)
+    avg_weight += sum(x[x["size"] == "L"].weight)
+    avg_weight /= len(x)
+    return pd.Series(["L", avg_weight, True], index=["size", "weight", "adult"])
+expected_df = gb.apply(GrowUp)
+expected_df
+```
+
+```text title="Out[69]"
+       size   weight  adult
+animal
+cat       L  12.4375   True
+dog       L  20.0000   True
+fish      L   1.2500   True
+```
+
+[拡張ウィンドウのapply](https://stackoverflow.com/questions/14542145/reductions-down-a-column-in-pandas)
+
+```python title="In [70]"
+S = pd.Series([i / 100.0 for i in range(1, 11)])
+def cum_ret(x, y):
+    return x * (1 + y)
+def red(x):
+    return functools.reduce(cum_ret, x, 1.0)
+S.expanding().apply(red, raw=True)
+```
+
+```text title="Out[70]"
+0    1.010000
+1    1.030200
+2    1.061106
+3    1.103550
+4    1.158728
+5    1.228251
+6    1.314229
+7    1.419367
+8    1.547110
+9    1.701821
+dtype: float64
+```
+
+[一部の値を、グループの残りの平均で置き換える](https://stackoverflow.com/questions/14760757/replacing-values-with-groupby-means)
+
+```python title="In [71]"
+df = pd.DataFrame({"A": [1, 1, 2, 2], "B": [1, -1, 1, 2]})
+gb = df.groupby("A")
+def replace(g):
+    mask = g < 0
+    return g.where(~mask, g[~mask].mean())
+gb.transform(replace)
+```
+
+```text title="Out[71]"
+   B
+0  1
+1  1
+2  1
+3  2
+```
+
+[集約したデータでグループをソートする](https://stackoverflow.com/questions/14941366/pandas-sort-by-group-aggregate-and-column)
+
+```python title="In [72]"
+df = pd.DataFrame(
+    {
+        "code": ["foo", "bar", "baz"] * 2,
+        "data": [0.16, -0.21, 0.33, 0.45, -0.59, 0.62],
+        "flag": [False, True] * 3,
+    }
+)
+code_groups = df.groupby("code")
+agg_n_sort_order = code_groups[["data"]].transform("sum").sort_values(by="data")
+sorted_df = df.loc[agg_n_sort_order.index]
+sorted_df
+```
+
+```text title="Out[72]"
+  code  data   flag
+1  bar -0.21   True
+4  bar -0.59  False
+3  foo  0.45   True
+0  foo  0.16  False
+2  baz  0.33  False
+5  baz  0.62   True
+```
+
+[複数の集約した列を作る](https://stackoverflow.com/questions/14897100/create-multiple-columns-in-pandas-aggregation-function)
+
+```python title="In [73]"
+rng = pd.date_range(start="2014-10-07", periods=10, freq="2min")
+ts = pd.Series(data=list(range(10)), index=rng)
+def MyCust(x):
+    if len(x) > 2:
+        return x.iloc[1] * 1.234
+    return pd.NaT
+mhc = {"Mean": "mean", "Max": "max", "Custom": MyCust}
+ts.resample("5min").apply(mhc)
+```
+
+```text title="Out[73]"
+                     Mean  Max Custom
+2014-10-07 00:00:00   1.0    2  1.234
+2014-10-07 00:05:00   3.5    4    NaT
+2014-10-07 00:10:00   6.0    7  7.404
+2014-10-07 00:15:00   8.5    9    NaT
+```
+
+```python title="In [74]"
+ts
+```
+
+```text title="Out[74]"
+2014-10-07 00:00:00    0
+2014-10-07 00:02:00    1
+2014-10-07 00:04:00    2
+2014-10-07 00:06:00    3
+2014-10-07 00:08:00    4
+2014-10-07 00:10:00    5
+2014-10-07 00:12:00    6
+2014-10-07 00:14:00    7
+2014-10-07 00:16:00    8
+2014-10-07 00:18:00    9
+Freq: 2min, dtype: int64
+```
+
+[値の個数の列を作り、DataFrameに代入し直す](https://stackoverflow.com/q/17709270)
+
+```python title="In [75]"
+df = pd.DataFrame(
+    {"Color": "Red Red Red Blue".split(), "Value": [100, 150, 50, 50]}
+)
+df
+```
+
+```text title="Out[75]"
+  Color  Value
+0   Red    100
+1   Red    150
+2   Red     50
+3  Blue     50
+```
+
+```python title="In [76]"
+df["Counts"] = df.groupby(["Color"]).transform(len)
+df
+```
+
+```text title="Out[76]"
+  Color  Value  Counts
+0   Red    100       3
+1   Red    150       3
+2   Red     50       3
+3  Blue     50       1
+```
+
+[インデックスに基づいて、列の値をグループごとにずらす](https://stackoverflow.com/q/23198053/190597)
+
+```python title="In [77]"
+df = pd.DataFrame(
+    {"line_race": [10, 10, 8, 10, 10, 8], "beyer": [99, 102, 103, 103, 88, 100]},
+    index=[
+        "Last Gunfighter",
+        "Last Gunfighter",
+        "Last Gunfighter",
+        "Paynter",
+        "Paynter",
+        "Paynter",
+    ],
+)
+df
+```
+
+```text title="Out[77]"
+                 line_race  beyer
+Last Gunfighter         10     99
+Last Gunfighter         10    102
+Last Gunfighter          8    103
+Paynter                 10    103
+Paynter                 10     88
+Paynter                  8    100
+```
+
+```python title="In [78]"
+df["beyer_shifted"] = df.groupby(level=0)["beyer"].shift(1)
+df
+```
+
+```text title="Out[78]"
+                 line_race  beyer  beyer_shifted
+Last Gunfighter         10     99            NaN
+Last Gunfighter         10    102           99.0
+Last Gunfighter          8    103          102.0
+Paynter                 10    103            NaN
+Paynter                 10     88          103.0
+Paynter                  8    100           88.0
+```
+
+[各グループから最大値の行を選択する](https://stackoverflow.com/q/26701849/190597)
+
+```python title="In [79]"
+df = pd.DataFrame(
+    {
+        "host": ["other", "other", "that", "this", "this"],
+        "service": ["mail", "web", "mail", "mail", "web"],
+        "no": [1, 2, 1, 2, 1],
+    }
+).set_index(["host", "service"])
+mask = df.groupby(level=0).agg("idxmax")
+df_count = df.loc[mask["no"]].reset_index()
+df_count
+```
+
+```text title="Out[79]"
+    host service  no
+0  other     web   2
+1   that    mail   1
+2   this    mail   2
+```
+
+[Pythonのitertools.groupbyのようなグループ化](https://stackoverflow.com/q/29142487/846892)
+
+```python title="In [80]"
+df = pd.DataFrame([0, 1, 0, 1, 1, 1, 0, 1, 1], columns=["A"])
+df["A"].groupby((df["A"] != df["A"].shift()).cumsum()).groups
+```
+
+```text title="Out[80]"
+{1: [0], 2: [1], 3: [2], 4: [3, 4, 5], 5: [6], 6: [7, 8]}
+```
+
+```python title="In [81]"
+df["A"].groupby((df["A"] != df["A"].shift()).cumsum()).cumsum()
+```
+
+```text title="Out[81]"
+0    0
+1    1
+2    0
+3    1
+4    2
+5    3
+6    0
+7    1
+8    2
+Name: A, dtype: int64
+```
+
+### 拡張するデータ {/* #expanding-data */}
+
+[位置合わせと現在までの累計](https://stackoverflow.com/questions/15489011/python-time-series-alignment-and-to-date-functions)
+
+[個数ではなく値に基づくローリング計算のウィンドウ](https://stackoverflow.com/questions/14300768/pandas-rolling-computation-with-window-based-on-values-instead-of-counts)
+
+[時間の間隔によるローリング平均](https://stackoverflow.com/questions/15771472/pandas-rolling-mean-by-time-interval)
+
+### フレームの分割 {/* #splitting-1 */}
+
+[フレームの分割](https://stackoverflow.com/questions/13353233/best-way-to-split-a-dataframe-given-an-edge/15449992#15449992)
+
+行に含まれる条件に基づく区切りで分割した、データフレームのリストを作ります。
+
+```python title="In [82]"
+df = pd.DataFrame(
+    data={
+        "Case": ["A", "A", "A", "B", "A", "A", "B", "A", "A"],
+        "Data": np.random.randn(9),
+    }
+)
+dfs = list(
+    zip(
+        *df.groupby(
+            (1 * (df["Case"] == "B"))
+            .cumsum()
+            .rolling(window=3, min_periods=1)
+            .median()
+        )
+    )
+)[-1]
+dfs[0]
+```
+
+```text title="Out[82]"
+  Case      Data
+0    A -0.717852
+1    A -1.053898
+2    A -0.019369
+3    B  0.758887
+```
+
+```python title="In [83]"
+dfs[1]
+```
+
+```text title="Out[83]"
+  Case      Data
+4    A  2.340598
+5    A  0.219039
+6    B -1.235583
+```
+
+```python title="In [84]"
+dfs[2]
+```
+
+```text title="Out[84]"
+  Case      Data
+7    A  0.031785
+8    A  0.701683
+```
+
+### ピボット {/* #pivot */}
+
+[ピボット](./reshaping.mdx#pivot-table)のドキュメント。
+
+[部分和と小計](https://stackoverflow.com/a/15574875)
+
+```python title="In [85]"
+df = pd.DataFrame(
+    data={
+        "Province": ["ON", "QC", "BC", "AL", "AL", "MN", "ON"],
+        "City": [
+            "Toronto",
+            "Montreal",
+            "Vancouver",
+            "Calgary",
+            "Edmonton",
+            "Winnipeg",
+            "Windsor",
+        ],
+        "Sales": [13, 6, 16, 8, 4, 3, 1],
+    }
+)
+table = pd.pivot_table(
+    df,
+    values=["Sales"],
+    index=["Province"],
+    columns=["City"],
+    aggfunc="sum",
+    margins=True,
+)
+table.stack("City")
+```
+
+```text title="Out[85]"
+                    Sales
+Province City
+AL       Calgary      8.0
+         Edmonton     4.0
+         Montreal     NaN
+         Toronto      NaN
+         Vancouver    NaN
+...                   ...
+All      Toronto     13.0
+         Vancouver   16.0
+         Windsor      1.0
+         Winnipeg     3.0
+         All         51.0
+
+[48 rows x 1 columns]
+```
+
+[Rのplyrのような度数表](https://stackoverflow.com/questions/15589354/frequency-tables-in-pandas-like-plyr-in-r)
+
+```python title="In [86]"
+grades = [48, 99, 75, 80, 42, 80, 72, 68, 36, 78]
+df = pd.DataFrame(
+    {
+        "ID": ["x%d" % r for r in range(10)],
+        "Gender": ["F", "M", "F", "M", "F", "M", "F", "M", "M", "M"],
+        "ExamYear": [
+            "2007",
+            "2007",
+            "2007",
+            "2008",
+            "2008",
+            "2008",
+            "2008",
+            "2009",
+            "2009",
+            "2009",
+        ],
+        "Class": [
+            "algebra",
+            "stats",
+            "bio",
+            "algebra",
+            "algebra",
+            "stats",
+            "stats",
+            "algebra",
+            "bio",
+            "bio",
+        ],
+        "Participated": [
+            "yes",
+            "yes",
+            "yes",
+            "yes",
+            "no",
+            "yes",
+            "yes",
+            "yes",
+            "yes",
+            "yes",
+        ],
+        "Passed": ["yes" if x > 50 else "no" for x in grades],
+        "Employed": [
+            True,
+            True,
+            True,
+            False,
+            False,
+            False,
+            False,
+            True,
+            True,
+            False,
+        ],
+        "Grade": grades,
+    }
+)
+df.groupby("ExamYear").agg(
+    {
+        "Participated": lambda x: x.value_counts()["yes"],
+        "Passed": lambda x: sum(x == "yes"),
+        "Employed": lambda x: sum(x),
+        "Grade": lambda x: sum(x) / len(x),
+    }
+)
+```
+
+```text title="Out[86]"
+          Participated  Passed  Employed      Grade
+ExamYear
+2007                 3       2         3  74.000000
+2008                 3       3         0  68.500000
+2009                 3       2         2  60.666667
+```
+
+[前年比のデータでpandasのDataFrameを描く](https://stackoverflow.com/questions/30379789/plot-pandas-data-frame-with-year-over-year-data)
+
+年と月のクロス集計を作るには、次のようにします。
+
+```python title="In [87]"
+df = pd.DataFrame(
+    {"value": np.random.randn(36)},
+    index=pd.date_range("2011-01-01", freq="ME", periods=36),
+)
+pd.pivot_table(
+    df, index=df.index.month, columns=df.index.year, values="value", aggfunc="sum"
+)
+```
+
+```text title="Out[87]"
+        2011      2012      2013
+1  -1.557016  0.109001  1.171652
+2  -0.636986 -0.533294  1.387952
+3  -1.238610  0.243981  0.009025
+4   0.179286 -1.037831  0.613766
+5  -1.002278 -1.150016 -0.031653
+6   0.654052 -0.871461  0.543156
+7   1.150663 -0.687693 -0.983195
+8  -1.269741  1.921056 -1.247823
+9   1.053999 -0.121113  1.710348
+10  0.651981 -0.258742 -0.466489
+11  0.280668 -0.706329 -0.590065
+12  0.642481  0.402547 -0.245043
+```
+
+### 適用（apply） {/* #apply */}
+
+[applyによる整理：埋め込まれたリストをMultiIndexのフレームにする](https://stackoverflow.com/questions/17349981/converting-pandas-dataframe-with-categorical-values-into-binary-values)
+
+```python title="In [88]"
+df = pd.DataFrame(
+    data={
+        "A": [[2, 4, 8, 16], [100, 200], [10, 20, 30]],
+        "B": [["a", "b", "c"], ["jj", "kk"], ["ccc"]],
+    },
+    index=["I", "II", "III"],
+)
+def SeriesFromSubList(aList):
+    return pd.Series(aList)
+df_orgz = pd.concat(
+    {ind: row.apply(SeriesFromSubList) for ind, row in df.iterrows()}
+)
+df_orgz
+```
+
+```text title="Out[88]"
+         0     1     2     3
+I   A    2     4     8  16.0
+    B    a     b     c   NaN
+II  A  100   200   NaN   NaN
+    B   jj    kk   NaN   NaN
+III A   10  20.0  30.0   NaN
+    B  ccc   NaN   NaN   NaN
+```
+
+[DataFrameのローリングapplyでSeriesを返す](https://stackoverflow.com/questions/19121854/using-rolling-apply-on-a-dataframe-object)
+
+複数の列へのローリングapplyで、関数がSeriesを計算してから、そのSeriesのスカラーを返す場合
+
+```python title="In [89]"
+df = pd.DataFrame(
+    data=np.random.randn(2000, 2) / 10000,
+    index=pd.date_range("2001-01-01", periods=2000),
+    columns=["A", "B"],
+)
+df
+```
+
+```text title="Out[89]"
+                   A         B
+2001-01-01 -0.000055  0.000094
+2001-01-02 -0.000019 -0.000077
+2001-01-03  0.000018  0.000007
+2001-01-04 -0.000015 -0.000055
+2001-01-05  0.000153 -0.000160
+...              ...       ...
+2006-06-19  0.000061 -0.000188
+2006-06-20 -0.000005 -0.000152
+2006-06-21  0.000083 -0.000141
+2006-06-22  0.000222  0.000099
+2006-06-23 -0.000001 -0.000118
+
+[2000 rows x 2 columns]
+```
+
+```python title="In [90]"
+def gm(df, const):
+    v = ((((df["A"] + df["B"]) + 1).cumprod()) - 1) * const
+    return v.iloc[-1]
+s = pd.Series(
+    {
+        df.index[i]: gm(df.iloc[i: min(i + 51, len(df) - 1)], 5)
+        for i in range(len(df) - 50)
+    }
+)
+s
+```
+
+```text title="Out[90]"
+2001-01-01    0.002351
+2001-01-02    0.000715
+2001-01-03    0.000781
+2001-01-04    0.000600
+2001-01-05    0.000553
+                ...
+2006-04-30    0.002038
+2006-05-01   -0.000297
+2006-05-02   -0.001285
+2006-05-03   -0.000136
+2006-05-04    0.000555
+Length: 1950, dtype: float64
+```
+
+[DataFrameのローリングapplyでスカラーを返す](https://stackoverflow.com/questions/21040766/python-pandas-rolling-apply-two-column-input-into-function/21045831#21045831)
+
+複数の列へのローリングapplyで、関数がスカラーを返す場合（出来高加重平均価格）
+
+```python title="In [91]"
+rng = pd.date_range(start="2014-01-01", periods=100)
+df = pd.DataFrame(
+    {
+        "Open": np.random.randn(len(rng)),
+        "Close": np.random.randn(len(rng)),
+        "Volume": np.random.randint(100, 2000, len(rng)),
+    },
+    index=rng,
+)
+df
+```
+
+```text title="Out[91]"
+                Open     Close  Volume
+2014-01-01  0.033486 -0.696814    1584
+2014-01-02 -0.814911  0.757498    1646
+2014-01-03  0.914505 -0.050488    1834
+2014-01-04  1.341414  0.334399     714
+2014-01-05 -0.147454  0.267882    1209
+...              ...       ...     ...
+2014-04-06 -1.003720  1.057274     820
+2014-04-07 -1.267996 -0.758783    1720
+2014-04-08  0.014528  0.120241     484
+2014-04-09  0.705241 -0.277638    1675
+2014-04-10 -0.281064  0.371639     835
+
+[100 rows x 3 columns]
+```
+
+```python title="In [92]"
+def vwap(bars):
+    return (bars.Close * bars.Volume).sum() / bars.Volume.sum()
+window = 5
+s = pd.concat(
+    [
+        (pd.Series(vwap(df.iloc[i: i + window]), index=[df.index[i + window]]))
+        for i in range(len(df) - window)
+    ]
+)
+s.round(2)
+```
+
+```text title="Out[92]"
+2014-01-06    0.09
+2014-01-07    0.37
+2014-01-08    0.12
+2014-01-09    0.10
+2014-01-10    0.14
+              ...
+2014-04-06    0.06
+2014-04-07    0.05
+2014-04-08   -0.55
+2014-04-09   -0.49
+2014-04-10   -0.21
+Length: 95, dtype: float64
+```
+
+## 時系列 {/* #timeseries */}
+
+### 時間の距離で重み付けしたローリングの集約 {/* #time-distance-weighted-rolling-aggregations */}
+
+時間に基づくローリングウィンドウの中で、減衰する重みを付けた集約を適用できます。重みは、ウィンドウの中の最も新しいタイムスタンプから、各観測がどれだけ離れているかで決まります。これは、ローリングの統計量に、古い値より新しい値を大きく反映させたい場合に役立ちます。特に、観測の時間の間隔が均等でない場合に便利です。
+
+この方法は`rolling.apply`を使い、ウィンドウごとに重みを計算し直すので、大きなデータセットでは遅くなることがあります。
+
+```python
+df = pd.DataFrame(
+    {
+        "timestamp": [
+            "2024-01-01 01:00",
+            "2024-01-01 02:00",
+            "2024-01-01 05:00",
+            "2024-01-01 05:00",
+            "2024-01-01 07:00",
+            "2024-01-01 08:00",
+        ],
+        "value": [12, 13, 20, 26, 24, 27],
+    }
+)
+
+df["timestamp"] = pd.to_datetime(df["timestamp"])
+df = df.set_index("timestamp")
+
+def decay_weighted_mean(values, alpha=0.1):
+    timestamps = values.index
+    age_hours = (timestamps.max() - timestamps).total_seconds() / 3600
+    weights = np.exp(-alpha * age_hours)
+    return (weights * values).sum() / weights.sum()
+
+result = (
+    df["value"]
+    .rolling("7h")
+    .apply(decay_weighted_mean)
+)
+```
+
+[時刻の間](https://stackoverflow.com/questions/14539992/pandas-drop-rows-outside-of-time-range)
+
+[between_timeのインデクサーの使用](https://stackoverflow.com/questions/17559885/pandas-dataframe-mask-based-on-index)
+
+[週末を除き、特定の時刻だけを含む日時の範囲を作る](https://stackoverflow.com/a/24014440)
+
+[ベクトル化された参照](https://stackoverflow.com/questions/13893227/vectorized-look-up-of-values-in-pandas-dataframe)
+
+[時系列の集約とグラフ](https://nipunbatra.github.io/blog/posts/2013-05-01-aggregation-timeseries.html)
+
+列が時刻で行が日の行列を、時系列の形の連続した行の並びにする。[PythonのpandasのDataFrameを並べ替えるには？](https://stackoverflow.com/questions/15432659/how-to-rearrange-a-python-pandas-dataframe)
+
+[指定した頻度に時系列を再インデックスするときの重複への対処](https://stackoverflow.com/questions/22244383/pandas-df-refill-adding-two-columns-of-different-shape)
+
+DatetimeIndexの各要素について、その月の最初の日を計算する
+
+```python title="In [93]"
+dates = pd.date_range("2000-01-01", periods=5)
+dates.to_period(freq="M").to_timestamp()
+```
+
+```text title="Out[93]"
+DatetimeIndex(['2000-01-01', '2000-01-01', '2000-01-01', '2000-01-01',
+               '2000-01-01'],
+              dtype='datetime64[us]', freq=None)
+```
+
+開始時刻と終了時刻を持つ出来事を表す行を複数の行に分割し、各行が固定の頻度の1つの区間に収まるようにします。追加の列は分割した各行に複製され、元の行ラベルによって、それぞれがどの出来事から来たかがわかります。（[#34836](https://github.com/pandas-dev/pandas/issues/34836)）
+
+```python title="In [94]"
+df = pd.DataFrame(
+    {
+        "start": pd.to_datetime(["2020-06-01 08:06", "2020-06-01 21:10"]),
+        "stop": pd.to_datetime(["2020-06-01 09:14", "2020-06-02 01:30"]),
+        "foo": ["bar", "baz"],
+    }
+)
+freq = "30min"
+def split_event(start, stop, freq):
+    edges = pd.date_range(start.floor(freq), stop.ceil(freq), freq=freq)
+    cuts = [start, *edges[(edges > start) & (edges < stop)], stop]
+    return list(zip(cuts[:-1], cuts[1:]))
+result = df.assign(
+    pieces=[split_event(start, stop, freq) for start, stop in zip(df["start"], df["stop"])]
+).explode("pieces")
+result[["start", "stop"]] = pd.DataFrame(result["pieces"].tolist(), index=result.index)
+result.drop(columns="pieces")
+```
+
+```text title="Out[94]"
+                start                stop  foo
+0 2020-06-01 08:06:00 2020-06-01 08:30:00  bar
+0 2020-06-01 08:30:00 2020-06-01 09:00:00  bar
+0 2020-06-01 09:00:00 2020-06-01 09:14:00  bar
+1 2020-06-01 21:10:00 2020-06-01 21:30:00  baz
+1 2020-06-01 21:30:00 2020-06-01 22:00:00  baz
+1 2020-06-01 22:00:00 2020-06-01 22:30:00  baz
+1 2020-06-01 22:30:00 2020-06-01 23:00:00  baz
+1 2020-06-01 23:00:00 2020-06-01 23:30:00  baz
+1 2020-06-01 23:30:00 2020-06-02 00:00:00  baz
+1 2020-06-02 00:00:00 2020-06-02 00:30:00  baz
+1 2020-06-02 00:30:00 2020-06-02 01:00:00  baz
+1 2020-06-02 01:00:00 2020-06-02 01:30:00  baz
+```
+
+### リサンプリング {/* #resampling */}
+
+[リサンプリング](./timeseries.mdx#resampling)のドキュメント。
+
+[値の時間によるグループ化に、TimeGrouperの代わりにGrouperを使う](https://stackoverflow.com/questions/15297053/how-can-i-divide-single-values-of-a-dataframe-by-monthly-averages)
+
+[欠損値のある、時間によるグループ化](https://stackoverflow.com/questions/33637312/pandas-grouper-by-frequency-with-completeness-requirement)
+
+Grouperの有効な頻度の引数：[時系列](./timeseries.mdx#offset-aliases)
+
+[MultiIndexを使ったグループ化](https://stackoverflow.com/questions/41483763/pandas-timegrouper-on-multiindex)
+
+TimeGrouperと別のグループ化を使って部分グループを作り、独自の関数を適用する（[#3791](https://github.com/pandas-dev/pandas/issues/3791)）
+
+[独自の期間でのリサンプリング](https://stackoverflow.com/questions/15408156/resampling-with-custom-periods)
+
+[新しい日を加えずに、日中のフレームをリサンプリングする](https://stackoverflow.com/questions/14898574/resample-intraday-pandas-dataframe-without-add-new-days)
+
+[分単位のデータをリサンプリングする](https://stackoverflow.com/questions/14861023/resampling-minute-data)
+
+[groupbyを使ったリサンプリング](https://stackoverflow.com/q/18677271/564538)
+
+## マージ {/* #merge */}
+
+[結合](./merging.mdx#merge)のドキュメント。
+
+[インデックスが重なる2つのデータフレームを連結する（Rのrbindの再現）](https://stackoverflow.com/questions/14988480/pandas-version-of-rbind)
+
+```python title="In [95]"
+rng = pd.date_range("2000-01-01", periods=6)
+df1 = pd.DataFrame(np.random.randn(6, 3), index=rng, columns=["A", "B", "C"])
+df2 = df1.copy()
+```
+
+dfの作り方によっては、`ignore_index`が必要なことがあります。
+
+```python title="In [96]"
+df = pd.concat([df1, df2], ignore_index=True)
+df
+```
+
+```text title="Out[96]"
+           A         B         C
+0   0.005581 -0.141065  0.328092
+1   0.021672 -0.352088 -0.444963
+2  -0.057350  0.890862  0.279513
+3   0.852785 -0.853224  1.682849
+4  -0.889863  0.463793 -1.533246
+5   1.406591 -1.175524 -1.905383
+6   0.005581 -0.141065  0.328092
+7   0.021672 -0.352088 -0.444963
+8  -0.057350  0.890862  0.279513
+9   0.852785 -0.853224  1.682849
+10 -0.889863  0.463793 -1.533246
+11  1.406591 -1.175524 -1.905383
+```
+
+DataFrameの自己結合（[#2996](https://github.com/pandas-dev/pandas/issues/2996)）
+
+```python title="In [97]"
+df = pd.DataFrame(
+    data={
+        "Area": ["A"] * 5 + ["C"] * 2,
+        "Bins": [110] * 2 + [160] * 3 + [40] * 2,
+        "Test_0": [0, 1, 0, 1, 2, 0, 1],
+        "Data": np.random.randn(7),
+    }
+)
+df
+```
+
+```text title="Out[97]"
+  Area  Bins  Test_0      Data
+0    A   110       0 -0.197435
+1    A   110       1 -0.831425
+2    A   160       0 -0.138160
+3    A   160       1  1.663817
+4    A   160       2 -0.368981
+5    C    40       0  1.058936
+6    C    40       1  0.258897
+```
+
+```python title="In [98]"
+df["Test_1"] = df["Test_0"] - 1
+pd.merge(
+    df,
+    df,
+    left_on=["Bins", "Area", "Test_0"],
+    right_on=["Bins", "Area", "Test_1"],
+    suffixes=("_L", "_R"),
+)
+```
+
+```text title="Out[98]"
+  Area  Bins  Test_0_L    Data_L  Test_1_L  Test_0_R    Data_R  Test_1_R
+0    A   110         0 -0.197435        -1         1 -0.831425         0
+1    A   160         0 -0.138160        -1         1  1.663817         0
+2    A   160         1  1.663817         0         2 -0.368981         1
+3    C    40         0  1.058936        -1         1  0.258897         0
+```
+
+[インデックスを設定して結合する方法](https://stackoverflow.com/questions/14341805/pandas-merge-pd-merge-how-to-set-the-index-and-join)
+
+[KDBのようなasof結合](https://stackoverflow.com/questions/12322289/kdb-like-asof-join-for-timeseries-data-in-pandas/12336039#12336039)
+
+[値に基づく条件での結合](https://stackoverflow.com/questions/15581829/how-to-perform-an-inner-or-outer-join-of-dataframes-with-pandas-on-non-simplisti)
+
+[searchsortedを使って、範囲の中の値に基づいてマージする](https://stackoverflow.com/questions/25125626/pandas-merge-with-logic/2512764)
+
+## 描画 {/* #plotting */}
+
+[描画](./visualization.mdx)のドキュメント。
+
+[MatplotlibをRのような見た目にする](https://stackoverflow.com/questions/14349055/making-matplotlib-graphs-look-like-r-by-default)
+
+[x軸の主目盛と補助目盛のラベルを設定する](https://stackoverflow.com/questions/12945971/pandas-timeseries-plot-setting-x-axis-major-and-minor-ticks-and-labels)
+
+[IPythonのJupyterノートブックで複数のグラフを描く](https://stackoverflow.com/questions/16392921/make-more-than-one-chart-in-same-ipython-notebook-cell)
+
+[複数の線のグラフを作る](https://stackoverflow.com/questions/16568964/make-a-multiline-plot-from-csv-file-in-matplotlib)
+
+[ヒートマップを描く](https://stackoverflow.com/questions/17050202/plot-timeseries-of-histograms-in-python)
+
+[時系列のグラフに注釈を付ける](https://stackoverflow.com/questions/11067368/annotate-time-series-plot-in-matplotlib)
+
+[時系列のグラフに注釈を付ける：その2](https://stackoverflow.com/questions/17891493/annotating-points-from-a-pandas-dataframe-in-matplotlib-plot)
+
+[Pandas、Vincent、xlsxwriterを使って、Excelファイルに埋め込みのグラフを生成する](https://pandas-xlsxwriter-charts.readthedocs.io/)
+
+[層別の変数の四分位ごとの箱ひげ図](https://stackoverflow.com/questions/23232989/boxplot-stratified-by-column-in-python-pandas)
+
+```python title="In [99]"
+df = pd.DataFrame(
+    {
+        "stratifying_var": np.random.uniform(0, 100, 20),
+        "price": np.random.normal(100, 5, 20),
+    }
+)
+df["quartiles"] = pd.qcut(
+    df["stratifying_var"], 4, labels=["0-25%", "25-50%", "50-75%", "75-100%"]
+)
+df.boxplot(column="price", by="quartiles")
+```
+
+```text title="Out[99]"
+<Axes: title={'center': 'price'}, xlabel='quartiles'>
+```
+
+![Cookbook：図1](./img/cookbook-01.png)
+
+## データの入出力 {/* #data-in-out */}
+
+[SQLとHDF5の性能の比較](https://stackoverflow.com/q/16628329)
+
+### CSV {/* #csv */}
+
+[CSV](https://pandas.pydata.org/docs/user_guide/io.html#io-read-csv-table)のドキュメント
+
+[read_csvの実際](https://www.datacamp.com/tutorial/pandas-read-csv)
+
+[csvに追記する](https://stackoverflow.com/questions/17134942/pandas-dataframe-output-end-of-csv)
+
+[csvをチャンクごとに読み込む](https://stackoverflow.com/questions/11622652/large-persistent-dataframe-in-pandas/12193309#12193309)
+
+条件に一致する行だけを、チャンクごとに読み込みます。ファイル全体ではなく、一度に`chunksize`の行だけが読み込まれます。（[#32072](https://github.com/pandas-dev/pandas/issues/32072)）
+
+```python title="In [100]"
+from io import StringIO
+data = "col_1,col_2\n940,45\n1040,52\n1530,46\n753,43\n890,32\n"
+pd.concat(
+    (chunk.query("col_1 >= 1000") for chunk in pd.read_csv(StringIO(data), chunksize=2)),
+    ignore_index=True,
+)
+```
+
+```text title="Out[100]"
+   col_1  col_2
+0   1040     52
+1   1530     46
+```
+
+[フレームの最初の数行を読み込む](https://stackoverflow.com/questions/15008970/way-to-read-first-few-lines-for-pandas-dataframe)
+
+`gzip/bz2`（`read_csv`が直接扱える圧縮形式）以外で圧縮されたファイルを読み込みます。この例は`WinZip`で圧縮されたファイルのものですが、コンテキストマネージャーの中でファイルを開き、そのハンドルを使って読み込むという一般的な方法です。[こちらを参照](https://stackoverflow.com/questions/17789907/pandas-convert-winzipped-csv-file-to-data-frame)
+
+[ファイルからdtypeを推測する](https://stackoverflow.com/questions/15555005/get-inferred-dataframe-types-iteratively-using-chunksize)
+
+不正な行への対処（[#2886](https://github.com/pandas-dev/pandas/issues/2886)）
+
+`read_csv`のコメントの文字を含むフィールドは、引用符で囲まれていないと、読み込むときに途中で切られます。`quoting=csv.QUOTE_NONNUMERIC`を指定して書き込むと、すべての文字列が引用符で囲まれます。読み込むときに引用符を考慮するのは、デフォルトのCエンジンだけであることに注意してください。`engine="python"`では、引用符に関係なくコメントが取り除かれます。（[#27637](https://github.com/pandas-dev/pandas/issues/27637)）
+
+```python title="In [101]"
+import csv
+from io import StringIO
+df = pd.DataFrame({"strings": ["a#b", "plain"], "value": [1, 2]})
+out = df.to_csv(index=False, quoting=csv.QUOTE_NONNUMERIC)
+print(out)
+```
+
+```text title="Out[101]"
+"strings","value"
+"a#b",1
+"plain",2
+```
+
+```python title="In [102]"
+pd.read_csv(StringIO(out), comment="#")
+```
+
+```text title="Out[102]"
+  strings  value
+0     a#b      1
+1   plain      2
+```
+
+[複数行のインデックスのCSVを、重複を書き込まずに出力する](https://stackoverflow.com/questions/17349574/pandas-write-multiindex-rows-with-to-csv)
+
+#### 複数のファイルを読み込んで1つのDataFrameを作る {/* #reading-multiple-files-to-create-a-single-dataframe */}
+
+複数のファイルを1つのDataFrameにまとめる最善の方法は、個々のフレームを1つずつ読み込み、すべてをリストに入れてから、[`pd.concat()`](https://pandas.pydata.org/docs/reference/api/pandas.concat.html)を使ってリストの中のフレームをまとめることです。
+
+```python title="In [103]"
+for i in range(3):
+    data = pd.DataFrame(np.random.randn(10, 4))
+    data.to_csv("file_{}.csv".format(i))
+files = ["file_0.csv", "file_1.csv", "file_2.csv"]
+result = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+```
+
+同じ方法で、パターンに一致するすべてのファイルを読み込めます。`glob`を使う例を示します。
+
+```python title="In [104]"
+import glob
+import os
+files = glob.glob("file_*.csv")
+result = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+```
+
+最後に、この方法は、[ioのドキュメント](https://pandas.pydata.org/docs/user_guide/io.html#io)で説明しているほかの`pd.read_*(...)`関数でも使えます。
+
+#### 複数の列にある日付の成分の解析 {/* #parsing-date-components-in-multi-columns */}
+
+複数の列にある日付の成分の解析は、formatを指定すると高速になります。
+
+```python title="In [105]"
+i = pd.date_range("20000101", periods=10000)
+df = pd.DataFrame({"year": i.year, "month": i.month, "day": i.day})
+df.head()
+```
+
+```text title="Out[105]"
+   year  month  day
+0  2000      1    1
+1  2000      1    2
+2  2000      1    3
+3  2000      1    4
+4  2000      1    5
+```
+
+```python title="In [106]"
+%timeit pd.to_datetime((df.year * 10000 + df.month * 100 + df.day).astype(str), format='%Y%m%d')
+```
+
+```text title="Out[106]"
+5.31 ms +- 733 us per loop (mean +- std. dev. of 7 runs, 50 loops each)
+```
+
+```python title="In [107]"
+ds = df.apply(lambda x: "%04d%02d%02d" % (x["year"], x["month"], x["day"]), axis=1)
+ds.head()
+```
+
+```text title="Out[107]"
+0    20000101
+1    20000102
+2    20000103
+3    20000104
+4    20000105
+dtype: str
+```
+
+```python title="In [108]"
+%timeit pd.to_datetime(ds)
+```
+
+```text title="Out[108]"
+4.84 ms +- 958 us per loop (mean +- std. dev. of 7 runs, 50 loops each)
+```
+
+#### ヘッダーとデータの間の行を飛ばす {/* #skip-row-between-header-and-data */}
+
+```python title="In [109]"
+data = """;;;;
+ ;;;;
+ ;;;;
+ ;;;;
+ ;;;;
+ ;;;;
+;;;;
+ ;;;;
+ ;;;;
+;;;;
+date;Param1;Param2;Param4;Param5
+    ;m²;°C;m²;m
+;;;;
+01.01.1990 00:00;1;1;2;3
+01.01.1990 01:00;5;3;4;5
+01.01.1990 02:00;9;5;6;7
+01.01.1990 03:00;13;7;8;9
+01.01.1990 04:00;17;9;10;11
+01.01.1990 05:00;21;11;12;13
+"""
+```
+
+##### 方法1：飛ばす行を明示的に渡す {/* #option-1-pass-rows-explicitly-to-skip-rows */}
+
+```python title="In [110]"
+from io import StringIO
+pd.read_csv(
+    StringIO(data),
+    sep=";",
+    skiprows=[11, 12],
+    index_col=0,
+    parse_dates=True,
+    header=10,
+)
+```
+
+```text title="Out[110]"
+                     Param1  Param2  Param4  Param5
+date
+1990-01-01 00:00:00       1       1       2       3
+1990-01-01 01:00:00       5       3       4       5
+1990-01-01 02:00:00       9       5       6       7
+1990-01-01 03:00:00      13       7       8       9
+1990-01-01 04:00:00      17       9      10      11
+1990-01-01 05:00:00      21      11      12      13
+```
+
+##### 方法2：列名を読み込んでからデータを読み込む {/* #option-2-read-column-names-and-then-data */}
+
+```python title="In [111]"
+pd.read_csv(StringIO(data), sep=";", header=10, nrows=10).columns
+```
+
+```text title="Out[111]"
+Index(['date', 'Param1', 'Param2', 'Param4', 'Param5'], dtype='str')
+```
+
+```python title="In [112]"
+columns = pd.read_csv(StringIO(data), sep=";", header=10, nrows=10).columns
+pd.read_csv(
+    StringIO(data), sep=";", index_col=0, header=12, parse_dates=True, names=columns
+)
+```
+
+```text title="Out[112]"
+                     Param1  Param2  Param4  Param5
+date
+1990-01-01 00:00:00       1       1       2       3
+1990-01-01 01:00:00       5       3       4       5
+1990-01-01 02:00:00       9       5       6       7
+1990-01-01 03:00:00      13       7       8       9
+1990-01-01 04:00:00      17       9      10      11
+1990-01-01 05:00:00      21      11      12      13
+```
+
+### SQL {/* #sql */}
+
+[SQL](https://pandas.pydata.org/docs/user_guide/io.html#io-sql)のドキュメント
+
+[SQLを使ってデータベースから読み込む](https://stackoverflow.com/questions/10065051/python-pandas-and-databases-like-mysql)
+
+### Excel {/* #excel */}
+
+[Excel](https://pandas.pydata.org/docs/user_guide/io.html#io-excel)のドキュメント
+
+[ファイルのようなハンドルから読み込む](https://stackoverflow.com/questions/15588713/sheets-of-excel-workbook-from-a-url-into-a-pandas-dataframe)
+
+[XlsxWriterの出力の書式を変更する](https://pbpython.com/improve-pandas-excel-output.html)
+
+表示されているシートだけを読み込む（[#19842](https://github.com/pandas-dev/pandas/issues/19842#issuecomment-892150745)）
+
+### HTML {/* #html */}
+
+[デフォルトのリクエストヘッダーを処理できないサーバーから、HTMLの表を読み込む](https://stackoverflow.com/a/18939272/564538)
+
+### HDFStore {/* #hdfstore */}
+
+[HDFStore](https://pandas.pydata.org/docs/user_guide/io.html#io-hdf5)のドキュメント
+
+[タイムスタンプのインデックスを使った単純なクエリ](https://stackoverflow.com/questions/13926089/selecting-columns-from-pandas-hdfstore-table)
+
+リンクした複数の表の階層を使って、種類の異なるデータを管理する（[#3032](https://github.com/pandas-dev/pandas/issues/3032)）
+
+[数百万行のディスク上の表をマージする](https://stackoverflow.com/questions/14614512/merging-two-tables-with-millions-of-rows-in-python/14617925#14617925)
+
+[複数のプロセスやスレッドからストアに書き込むときの不整合を避ける](https://stackoverflow.com/a/29014295/2858145)
+
+大きなストアの重複をチャンクごとに取り除く。実質的には再帰的な集約の操作です。csvファイルからデータを受け取り、日付を解析しながらチャンクごとにストアを作る関数を示しています。[こちらを参照](https://stackoverflow.com/questions/16110252/need-to-compare-very-large-files-around-1-5gb-in-python/16110391#16110391)
+
+[csvファイルからチャンクごとにストアを作る](https://stackoverflow.com/questions/20428355/appending-column-to-frame-of-hdf-file-in-pandas/20428786#20428786)
+
+[重複のないインデックスを作りながらストアに追記する](https://stackoverflow.com/questions/16997048/how-does-one-append-large-amounts-of-data-to-a-pandas-hdfstore-and-get-a-natural/16999397#16999397)
+
+[大規模なデータの処理の流れ](https://stackoverflow.com/q/14262433)
+
+[一連のファイルを読み込み、追記しながらストアに全体で重複のないインデックスを付ける](https://stackoverflow.com/questions/16997048/how-does-one-append-large-amounts-of-data-to-a-pandas-hdfstore-and-get-a-natural)
+
+[グループの密度が低いHDFStoreでのgroupby](https://stackoverflow.com/questions/15798209/pandas-group-by-query-on-large-data-in-hdfstore)
+
+[グループの密度が高いHDFStoreでのgroupby](https://stackoverflow.com/questions/25459982/trouble-with-grouby-on-millions-of-keys-on-a-chunked-file-in-python-pandas/25471765#25471765)
+
+[HDFStoreでの階層的なクエリ](https://stackoverflow.com/questions/22777284/improve-query-performance-from-a-large-hdfstore-table-with-pandas/22820780#22820780)
+
+[HDFStoreを使った計数](https://stackoverflow.com/questions/20497897/converting-dict-of-dicts-into-pandas-dataframe-memory-issues)
+
+[HDFStoreの例外の問題を解決する](https://stackoverflow.com/questions/15488809/how-to-trouble-shoot-hdfstore-exception-cannot-find-the-correct-atom-type)
+
+[文字列でmin_itemsizeを設定する](https://stackoverflow.com/questions/15988871/hdfstore-appendstring-dataframe-fails-when-string-column-contents-are-longer)
+
+[ptrepackを使って、ストアに完全にソートされたインデックスを作る](https://stackoverflow.com/questions/17893370/ptrepack-sortby-needs-full-index)
+
+グループノードに属性を保存する
+
+```python title="In [113]"
+df = pd.DataFrame(np.random.randn(8, 3))
+store = pd.HDFStore("test.h5")
+store["df"] = df
+# you can store an arbitrary Python object via pickle
+store.get_storer("df").attrs.my_attribute = {"A": 10}
+store.get_storer("df").attrs.my_attribute
+```
+
+```text title="Out[113]"
+{'A': 10}
+```
+
+PyTablesに`driver`引数を渡すと、HDFStoreをメモリ内に作ったり読み込んだりできます。変更がディスクに書き込まれるのは、HDFStoreを閉じたときだけです。
+
+```python title="In [114]"
+store = pd.HDFStore("test.h5", "w", driver="H5FD_CORE")
+df = pd.DataFrame(np.random.randn(8, 3))
+store["test"] = df
+# only after closing the store, data is written to disk:
+store.close()
+```
+
+### バイナリファイル {/* #binary-files */}
+
+Cの構造体の配列からなるバイナリファイルを読み込む必要がある場合のために、pandasはNumPyのレコード配列をそのまま受け付けます。たとえば、64ビットマシンで`gcc main.c -std=gnu99`によりコンパイルした、`main.c`というファイルの次のCプログラムがあるとします。
+
+```c
+#include <stdio.h>
+#include <stdint.h>
+
+typedef struct _Data
+{
+    int32_t count;
+    double avg;
+    float scale;
+} Data;
+
+int main(int argc, const char *argv[])
+{
+    size_t n = 10;
+    Data d[n];
+
+    for (int i = 0; i < n; ++i)
+    {
+        d[i].count = i;
+        d[i].avg = i + 1.0;
+        d[i].scale = (float) i + 2.0f;
+    }
+
+    FILE *file = fopen("binary.dat", "wb");
+    fwrite(&d, sizeof(Data), n, file);
+    fclose(file);
+
+    return 0;
+}
+```
+
+次のPythonコードは、バイナリファイル`'binary.dat'`をpandasの`DataFrame`に読み込みます。構造体の各要素が、フレームの列に対応します。
+
+```python
+names = "count", "avg", "scale"
+
+# note that the offsets are larger than the size of the type because of
+# struct padding
+offsets = 0, 8, 16
+formats = "i4", "f8", "f4"
+dt = np.dtype({"names": names, "offsets": offsets, "formats": formats}, align=True)
+df = pd.DataFrame(np.fromfile("binary.dat", dt))
+```
+
+:::note
+
+構造体の要素のオフセットは、ファイルを作ったマシンのアーキテクチャによって異なることがあります。このような生のバイナリファイルの形式は、プラットフォームをまたいで使えないので、一般的なデータの保存に使うことはおすすめしません。pandasのIO機能で使えるHDF5かparquetをおすすめします。
+
+:::
+
+## 計算 {/* #computation */}
+
+[時系列の数値積分（標本に基づく）](https://nbviewer.ipython.org/gist/metakermit/5720498)
+
+### 相関 {/* #correlation */}
+
+[`DataFrame.corr()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.corr.html)で計算した相関行列の、下（または上）三角の形を得ると便利なことがよくあります。次のように、`where`にブール値のマスクを渡して行えます。
+
+```python title="In [115]"
+df = pd.DataFrame(np.random.random(size=(100, 5)))
+corr_mat = df.corr()
+mask = np.tril(np.ones_like(corr_mat, dtype=np.bool_), k=-1)
+corr_mat.where(mask)
+```
+
+```text title="Out[115]"
+          0         1         2         3   4
+0       NaN       NaN       NaN       NaN NaN
+1 -0.092049       NaN       NaN       NaN NaN
+2  0.095091 -0.019222       NaN       NaN NaN
+3  0.061613  0.061839  0.010327       NaN NaN
+4 -0.065716  0.116280  0.075950 -0.063626 NaN
+```
+
+それぞれの組を1回だけ、相関の強さの順に並べるには、マスクした行列をスタックしてSeriesにし、絶対値でソートします。（[#24728](https://github.com/pandas-dev/pandas/issues/24728)）
+
+```python title="In [116]"
+pairs = corr_mat.where(mask).stack().dropna()
+pairs.sort_values(key=abs, ascending=False)
+```
+
+```text title="Out[116]"
+4  1    0.116280
+2  0    0.095091
+1  0   -0.092049
+4  2    0.075950
+   0   -0.065716
+   3   -0.063626
+3  1    0.061839
+   0    0.061613
+2  1   -0.019222
+3  2    0.010327
+dtype: float64
+```
+
+`DataFrame.corr`の`method`引数は、名前の付いた相関の種類のほかに、呼び出し可能オブジェクトも受け付けます。ここでは、`DataFrame`オブジェクトの[距離相関](https://en.wikipedia.org/wiki/Distance_correlation)の行列を計算します。
+
+```python title="In [117]"
+def distcorr(x, y):
+    n = len(x)
+    a = np.zeros(shape=(n, n))
+    b = np.zeros(shape=(n, n))
+    for i in range(n):
+        for j in range(i + 1, n):
+            a[i, j] = abs(x[i] - x[j])
+            b[i, j] = abs(y[i] - y[j])
+    a += a.T
+    b += b.T
+    a_bar = np.vstack([np.nanmean(a, axis=0)] * n)
+    b_bar = np.vstack([np.nanmean(b, axis=0)] * n)
+    A = a - a_bar - a_bar.T + np.full(shape=(n, n), fill_value=a_bar.mean())
+    B = b - b_bar - b_bar.T + np.full(shape=(n, n), fill_value=b_bar.mean())
+    cov_ab = np.sqrt(np.nansum(A * B)) / n
+    std_a = np.sqrt(np.sqrt(np.nansum(A ** 2)) / n)
+    std_b = np.sqrt(np.sqrt(np.nansum(B ** 2)) / n)
+    return cov_ab / std_a / std_b
+df = pd.DataFrame(np.random.normal(size=(100, 3)))
+df.corr(method=distcorr)
+```
+
+```text title="Out[117]"
+          0         1         2
+0  1.000000  0.132965  0.152845
+1  0.132965  1.000000  0.217007
+2  0.152845  0.217007  1.000000
+```
+
+## 時間差 {/* #timedeltas */}
+
+[時間差](./timedeltas.mdx)のドキュメント。
+
+[時間差の使用](https://github.com/pandas-dev/pandas/pull/2899)
+
+```python title="In [118]"
+import datetime
+s = pd.Series(pd.date_range("2012-1-1", periods=3, freq="D"))
+s - s.max()
+```
+
+```text title="Out[118]"
+0   -2 days
+1   -1 days
+2    0 days
+dtype: timedelta64[us]
+```
+
+```python title="In [119]"
+s.max() - s
+```
+
+```text title="Out[119]"
+0   2 days
+1   1 days
+2   0 days
+dtype: timedelta64[us]
+```
+
+```python title="In [120]"
+s - datetime.datetime(2011, 1, 1, 3, 5)
+```
+
+```text title="Out[120]"
+0   364 days 20:55:00
+1   365 days 20:55:00
+2   366 days 20:55:00
+dtype: timedelta64[us]
+```
+
+```python title="In [121]"
+s + datetime.timedelta(minutes=5)
+```
+
+```text title="Out[121]"
+0   2012-01-01 00:05:00
+1   2012-01-02 00:05:00
+2   2012-01-03 00:05:00
+dtype: datetime64[us]
+```
+
+```python title="In [122]"
+datetime.datetime(2011, 1, 1, 3, 5) - s
+```
+
+```text title="Out[122]"
+0   -365 days +03:05:00
+1   -366 days +03:05:00
+2   -367 days +03:05:00
+dtype: timedelta64[us]
+```
+
+```python title="In [123]"
+datetime.timedelta(minutes=5) + s
+```
+
+```text title="Out[123]"
+0   2012-01-01 00:05:00
+1   2012-01-02 00:05:00
+2   2012-01-03 00:05:00
+dtype: datetime64[us]
+```
+
+[時間差と日付の足し算と引き算](https://stackoverflow.com/questions/16385785/add-days-to-dates-in-dataframe)
+
+```python title="In [124]"
+deltas = pd.Series([datetime.timedelta(days=i) for i in range(3)])
+df = pd.DataFrame({"A": s, "B": deltas})
+df
+```
+
+```text title="Out[124]"
+           A      B
+0 2012-01-01 0 days
+1 2012-01-02 1 days
+2 2012-01-03 2 days
+```
+
+```python title="In [125]"
+df["New Dates"] = df["A"] + df["B"]
+df["Delta"] = df["A"] - df["New Dates"]
+df
+```
+
+```text title="Out[125]"
+           A      B  New Dates   Delta
+0 2012-01-01 0 days 2012-01-01  0 days
+1 2012-01-02 1 days 2012-01-03 -1 days
+2 2012-01-03 2 days 2012-01-05 -2 days
+```
+
+```python title="In [126]"
+df.dtypes
+```
+
+```text title="Out[126]"
+A             datetime64[us]
+B            timedelta64[us]
+New Dates     datetime64[us]
+Delta        timedelta64[us]
+dtype: object
+```
+
+[別の例](https://stackoverflow.com/questions/15683588/iterating-through-a-pandas-dataframe)
+
+日時と同じように、np.nanを使って値をNaTに設定できます。
+
+```python title="In [127]"
+y = s - s.shift()
+y
+```
+
+```text title="Out[127]"
+0      NaT
+1   1 days
+2   1 days
+dtype: timedelta64[us]
+```
+
+```python title="In [128]"
+y[1] = np.nan
+y
+```
+
+```text title="Out[128]"
+0      NaT
+1      NaT
+2   1 days
+dtype: timedelta64[us]
+```
+
+## 例のデータの作成 {/* #creating-example-data */}
+
+Rの`expand.grid()`関数のように、指定した値のすべての組み合わせからデータフレームを作るには、キーが列名で、値がデータの値のリストである辞書を作ります。
+
+```python title="In [129]"
+def expand_grid(data_dict):
+    rows = itertools.product(*data_dict.values())
+    return pd.DataFrame.from_records(rows, columns=data_dict.keys())
+df = expand_grid(
+    {"height": [60, 70], "weight": [100, 140, 180], "sex": ["Male", "Female"]}
+)
+df
+```
+
+```text title="Out[129]"
+    height  weight     sex
+0       60     100    Male
+1       60     100  Female
+2       60     140    Male
+3       60     140  Female
+4       60     180    Male
+5       60     180  Female
+6       70     100    Male
+7       70     100  Female
+8       70     140    Male
+9       70     140  Female
+10      70     180    Male
+11      70     180  Female
+```
+
+## 一定の値のSeries {/* #constant-series */}
+
+系列の値が一定かどうかを調べるには、`series.nunique() <= 1`かどうかを確認できます。しかし、最初に重複しない値をすべて数えることをしない、より性能の良い方法があります。
+
+```python title="In [130]"
+v = s.to_numpy()
+is_constant = v.shape[0] == 0 or (s[0] == s).all()
+```
+
+この方法は、系列に欠損値がないことを前提としています。NAの値を取り除く場合は、先に取り除いておけば済みます。
+
+```python title="In [131]"
+v = s.dropna().to_numpy()
+is_constant = v.shape[0] == 0 or (s[0] == s).all()
+```
+
+欠損値を、ほかのどの値とも異なるものとみなす場合は、次のようにできます。
+
+```python title="In [132]"
+v = s.to_numpy()
+is_constant = v.shape[0] == 0 or (s[0] == s).all() or not pd.notna(v).any()
+```
+
+（この例では、`np.nan`、`pd.NA`、`None`は区別されないことに注意してください）

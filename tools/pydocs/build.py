@@ -9,7 +9,7 @@ pandas と Matplotlib のコードは実行し、出力と図を生成する。N
 原文は SRC（環境変数 PYDOCS_SRC、既定は ../pydocs-src）の下に各リポジトリを置く。
 詳しくは tools/pydocs/README.md を参照。
 """
-import ast, contextlib, doctest, functools, io, json, os, re, statistics, sys, tempfile, textwrap, timeit, traceback, warnings
+import ast, contextlib, cProfile, doctest, functools, importlib.util, io, json, os, pstats, re, statistics, sys, tempfile, textwrap, time, timeit, traceback, warnings
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -170,19 +170,27 @@ class Runner:
         code = code.replace('\xa0', ' ')   # 原文に混ざった改行しない空白
         if PROMPT.search(code):
             code = '\n'.join(t for k, t in session(code) if k == 'in')
+        if code.lstrip().startswith('%%cython'):
+            cython_magic(code.lstrip().split('\n', 1)[1], self.ns)
+            return self.notebook([['in', code]])
         src = code.split('\n')
         saves = {i for i, s in enumerate(src) if s.strip().startswith('@savefig')}
         clean = textwrap.dedent('\n'.join('' if i in saves else s for i, s in enumerate(src)))
         lines, out, start = clean.split('\n'), [], 0
+        began = (time.perf_counter(), time.process_time()) if lines[0].strip() == '%%time' else None
+        clean = re.sub(r'\A%%time[ \t]*$', '', clean, flags=re.M)
         clean = re.sub(r'(?m)^%timeit (.+)$', lambda m: f'_timeit_({m[1]!r})', clean)   # 表示は lines の原文のまま
+        clean = re.sub(r'(?m)^%prun (.+)$', lambda m: f'_prun_({m[1]!r})', clean)
+        clean = re.sub(r'(?m)^%load_ext .+$', 'pass', clean)
+        self.ns['_prun_'] = lambda s: prun_magic(s, self.ns)
         self.ns['_timeit_'] = lambda s: timeit_magic(s, self.ns)
         for node in ast.parse(clean).body:
             seg = '\n'.join(lines[start:node.end_lineno]).strip('\n')
             want = any(start <= i < node.end_lineno for i in saves)
             start = node.end_lineno
             res, o = None, io.StringIO()
-            with contextlib.redirect_stdout(o), warnings.catch_warnings():
-                warnings.simplefilter('ignore')
+            with contextlib.redirect_stdout(o), warnings.catch_warnings(record=True) as warned:
+                warnings.simplefilter('always')
                 try:
                     one = ast.get_source_segment(clean, node)
                     if isinstance(node, ast.Expr):
@@ -194,6 +202,9 @@ class Runner:
                         raise
                     print('Traceback (most recent call last):\n  ...\n'
                           + ''.join(traceback.format_exception_only(e)).strip())
+            for w in warned:   # 本文で説明している警告だけを見せる
+                if w.category.__name__ == 'ChainedAssignmentError':
+                    print(f'ChainedAssignmentError: {str(w.message).strip()}', file=o)
             if hidden:
                 continue
             out.append(['in', seg])
@@ -204,6 +215,9 @@ class Runner:
             if want:
                 out.append(['fig', self.save(self.plt.gcf())])
                 self.plt.close('all')
+        if began:
+            wall, cpu = time.perf_counter() - began[0], time.process_time() - began[1]
+            out.append(['out', f'CPU times: total: {cpu:.3g} s\nWall time: {wall:.3g} s'])
         return self.notebook(out)
 
     def notebook(self, out):
@@ -272,6 +286,34 @@ def timeit_magic(code, ns):
                 return f'{s / k:.3g} {u}'
     print(f'{unit(statistics.mean(v))} +- {unit(statistics.pstdev(v))} per loop '
           f'(mean +- std. dev. of {runs} run{"s" * (runs > 1)}, {n:,} loop{"s" * (n > 1)} each)')
+
+
+def prun_magic(code, ns):
+    """IPythonの %prun -l N と同じ形で、時間のかかった順に表示する"""
+    n, code = re.match(r'-l (\d+) (.+)', code).groups()
+    p = cProfile.Profile()
+    p.runctx(code, ns, ns)
+    pstats.Stats(p, stream=sys.stdout).strip_dirs().sort_stats('time').print_stats(int(n))
+
+
+def cython_magic(code, ns):
+    """%%cython のセルをコンパイルし、公開された名前を取り込む"""
+    import numpy
+    from Cython.Build import cythonize
+    from setuptools import Distribution, Extension
+    d = Path(tempfile.mkdtemp())
+    name = f'_cython_{d.name}'
+    (d / f'{name}.pyx').write_text(code, encoding='utf-8')
+    with contextlib.chdir(d):
+        ext = cythonize([Extension(name, [f'{name}.pyx'], include_dirs=[numpy.get_include()])], quiet=True, language_level=3)
+        cmd = Distribution({'ext_modules': ext}).get_command_obj('build_ext')
+        cmd.inplace = True
+        cmd.ensure_finalized()
+        cmd.run()
+    spec = importlib.util.spec_from_file_location(name, next(d.glob('*.pyd'), None) or next(d.glob('*.so')))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ns.update({k: v for k, v in vars(mod).items() if not k.startswith('_')})
 
 
 PROMPT = re.compile(r'(?m)^[ \t]*In \[\d+\]: ?')
@@ -416,6 +458,8 @@ def build(lib, page):
             codes.append(run.doctest(b)); raw[len(codes)] = doc(b)
         elif PROMPT.search(b):
             codes.append(run.notebook(session(b)))
+        elif re.search(r'(?m)^>>> ', b):
+            codes.append(run.doctest(b))
         else:
             lang = {'ipython': 'python', '': 'text', 'console': 'bash', 'shell': 'bash'}.get(o.get('lang', ''), o.get('lang'))
             codes.append([fence(b, 'python' if lang == 'text' and re.search(r'^\w+(, \w+)* = |\w\(', b, re.M)

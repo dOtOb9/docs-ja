@@ -1,0 +1,1298 @@
+---
+title: "時間差"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/pandas/timedeltas.md を編集する */}
+
+<SourceLinks source="https://pandas.pydata.org/docs/user_guide/timedeltas.html" />
+
+時間差（timedelta）は時刻の差で、日、時間、分、秒などの単位で表します。正の値にも負の値にもなります。
+
+`Timedelta`は`datetime.timedelta`のサブクラスで、同じように動作します。さらに、`np.timedelta64`型との互換性があり、独自の表現、解析、属性を数多く備えています。
+
+## 解析 {/* #parsing */}
+
+`Timedelta`のスカラーは、[ISO 8601の期間](https://ja.wikipedia.org/wiki/ISO_8601#継続時間)の文字列を含む、さまざまな引数で作れます。
+
+```python title="In [1]"
+import datetime
+# strings
+pd.Timedelta("1 days")
+```
+
+```text title="Out[1]"
+Timedelta('1 days 00:00:00')
+```
+
+```python title="In [2]"
+pd.Timedelta("1 days 00:00:00")
+```
+
+```text title="Out[2]"
+Timedelta('1 days 00:00:00')
+```
+
+```python title="In [3]"
+pd.Timedelta("1 days 2 hours")
+```
+
+```text title="Out[3]"
+Timedelta('1 days 02:00:00')
+```
+
+```python title="In [4]"
+pd.Timedelta("-1 days 2 min 3us")
+```
+
+```text title="Out[4]"
+Timedelta('-2 days +23:57:59.999997')
+```
+
+```python title="In [5]"
+# like datetime.timedelta
+# note: these MUST be specified as keyword arguments
+pd.Timedelta(days=1, seconds=1)
+```
+
+```text title="Out[5]"
+Timedelta('1 days 00:00:01')
+```
+
+```python title="In [6]"
+# integers with a unit
+pd.Timedelta(1, unit="D")
+```
+
+```text title="Out[6]"
+Timedelta('1 days 00:00:00')
+```
+
+```python title="In [7]"
+# from a datetime.timedelta/np.timedelta64
+pd.Timedelta(datetime.timedelta(days=1, seconds=1))
+```
+
+```text title="Out[7]"
+Timedelta('1 days 00:00:01')
+```
+
+```python title="In [8]"
+pd.Timedelta(np.timedelta64(1, "ms"))
+```
+
+```text title="Out[8]"
+Timedelta('0 days 00:00:00.001000')
+```
+
+```python title="In [9]"
+# negative Timedeltas have this string repr
+# to be more consistent with datetime.timedelta conventions
+pd.Timedelta("-1us")
+```
+
+```text title="Out[9]"
+Timedelta('-1 days +23:59:59.999999')
+```
+
+```python title="In [10]"
+# a NaT
+pd.Timedelta("nan")
+```
+
+```text title="Out[10]"
+NaT
+```
+
+```python title="In [11]"
+pd.Timedelta("nat")
+```
+
+```text title="Out[11]"
+NaT
+```
+
+```python title="In [12]"
+# ISO 8601 Duration strings
+pd.Timedelta("P0DT0H1M0S")
+```
+
+```text title="Out[12]"
+Timedelta('0 days 00:01:00')
+```
+
+```python title="In [13]"
+pd.Timedelta("P0DT0H0M0.000000123S")
+```
+
+```text title="Out[13]"
+Timedelta('0 days 00:00:00.000000123')
+```
+
+作成には、[DateOffset](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-offsets)（`Hour, Minute, Second, Milli, Micro, Nano`）も使えます。
+
+```python title="In [14]"
+pd.Timedelta(pd.offsets.Second(2))
+```
+
+```text title="Out[14]"
+Timedelta('0 days 00:00:02')
+```
+
+さらに、スカラーどうしの演算の結果も、`Timedelta`のスカラーになります。
+
+```python title="In [15]"
+pd.Timedelta(pd.offsets.Hour(48)) + pd.Timedelta(pd.offsets.Second(2)) + pd.Timedelta(
+    "00:00:00.000123"
+)
+```
+
+```text title="Out[15]"
+Timedelta('2 days 00:00:02.000123')
+```
+
+### to_timedelta {/* #to-timedelta */}
+
+トップレベルの`pd.to_timedelta`を使うと、時間差と認識できる形式や値のスカラー、配列、リスト、Seriesを、`Timedelta`型に変換できます。入力がSeriesならSeriesを、スカラーのようなものならスカラーを作り、それ以外の場合は`TimedeltaIndex`を出力します。
+
+1つの文字列をTimedeltaとして解析できます。
+
+```python title="In [16]"
+pd.to_timedelta("1 days 06:05:01.00003")
+```
+
+```text title="Out[16]"
+Timedelta('1 days 06:05:01.000030')
+```
+
+```python title="In [17]"
+pd.to_timedelta("15.5us")
+```
+
+```text title="Out[17]"
+Timedelta('0 days 00:00:00.000015500')
+```
+
+文字列のリストや配列も解析できます。
+
+```python title="In [18]"
+pd.to_timedelta(["1 days 06:05:01.00003", "15.5us", "nan"])
+```
+
+```text title="Out[18]"
+TimedeltaIndex(['1 days 06:05:01.000030000', '0 days 00:00:00.000015500', NaT],
+               dtype='timedelta64[ns]', freq=None)
+```
+
+入力が数値の場合は、`unit`キーワード引数でTimedeltaの単位を指定します。
+
+```python title="In [19]"
+pd.to_timedelta(np.arange(5), unit="s")
+```
+
+```text title="Out[19]"
+TimedeltaIndex(['0 days 00:00:00', '0 days 00:00:01', '0 days 00:00:02',
+                '0 days 00:00:03', '0 days 00:00:04'],
+               dtype='timedelta64[us]', freq=None)
+```
+
+```python title="In [20]"
+pd.to_timedelta(np.arange(5), unit="D")
+```
+
+```text title="Out[20]"
+TimedeltaIndex(['0 days', '1 days', '2 days', '3 days', '4 days'],
+               dtype='timedelta64[us]', freq=None)
+```
+
+:::warning
+
+文字列または文字列の配列を入力として渡した場合、`unit`キーワード引数は無視されます。単位のない文字列を渡した場合は、デフォルトの単位であるナノ秒とみなされます。
+
+:::
+
+### Timedeltaの制限 {/* #timedelta-limitations */}
+
+[`Timedelta`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.html)は64ビット整数で時間を表すので、表せる範囲は、選んだ分解能（`unit`）によって決まります。クラスの属性[`Timedelta.min`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.min.html)、[`Timedelta.max`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.max.html)、[`Timedelta.resolution`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.resolution.html)は、デフォルトでナノ秒の場合の制限を示します。
+
+```python title="In [21]"
+pd.Timedelta.min
+```
+
+```text title="Out[21]"
+Timedelta('-106752 days +00:12:43.145224193')
+```
+
+```python title="In [22]"
+pd.Timedelta.max
+```
+
+```text title="Out[22]"
+Timedelta('106751 days 23:47:16.854775807')
+```
+
+```python title="In [23]"
+pd.Timedelta.resolution
+```
+
+```text title="Out[23]"
+Timedelta('0 days 00:00:00.000000001')
+```
+
+[`Timedelta`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.html)の*インスタンス*では、同じ属性が、そのインスタンスの分解能の限界と刻み幅を示します。
+
+```python title="In [24]"
+td = pd.Timedelta(1, unit="s")
+td.min
+```
+
+```text title="Out[24]"
+Timedelta('-106751992 days +19:59:05.224193')
+```
+
+```python title="In [25]"
+td.max
+```
+
+```text title="Out[25]"
+Timedelta('106751991 days 04:00:54.775807')
+```
+
+```python title="In [26]"
+td.resolution
+```
+
+```text title="Out[26]"
+Timedelta('0 days 00:00:00.000001')
+```
+
+異なる分解能は、[`Timedelta.as_unit()`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.as_unit.html)で互いに変換できます。
+
+## 操作 {/* #operations */}
+
+SeriesやDataFrameを演算でき、`datetime64[ns]`のSeriesや`Timestamp`の引き算で、`timedelta64[ns]`のSeriesを作れます。
+
+```python title="In [27]"
+s = pd.Series(pd.date_range("2012-1-1", periods=3, freq="D"))
+td = pd.Series([pd.Timedelta(days=i) for i in range(3)])
+df = pd.DataFrame({"A": s, "B": td})
+df
+```
+
+```text title="Out[27]"
+           A      B
+0 2012-01-01 0 days
+1 2012-01-02 1 days
+2 2012-01-03 2 days
+```
+
+```python title="In [28]"
+df["C"] = df["A"] + df["B"]
+df
+```
+
+```text title="Out[28]"
+           A      B          C
+0 2012-01-01 0 days 2012-01-01
+1 2012-01-02 1 days 2012-01-03
+2 2012-01-03 2 days 2012-01-05
+```
+
+```python title="In [29]"
+df.dtypes
+```
+
+```text title="Out[29]"
+A     datetime64[us]
+B    timedelta64[us]
+C     datetime64[us]
+dtype: object
+```
+
+```python title="In [30]"
+s - s.max()
+```
+
+```text title="Out[30]"
+0   -2 days
+1   -1 days
+2    0 days
+dtype: timedelta64[us]
+```
+
+```python title="In [31]"
+s - datetime.datetime(2011, 1, 1, 3, 5)
+```
+
+```text title="Out[31]"
+0   364 days 20:55:00
+1   365 days 20:55:00
+2   366 days 20:55:00
+dtype: timedelta64[us]
+```
+
+```python title="In [32]"
+s + datetime.timedelta(minutes=5)
+```
+
+```text title="Out[32]"
+0   2012-01-01 00:05:00
+1   2012-01-02 00:05:00
+2   2012-01-03 00:05:00
+dtype: datetime64[us]
+```
+
+```python title="In [33]"
+s + pd.offsets.Minute(5)
+```
+
+```text title="Out[33]"
+0   2012-01-01 00:05:00
+1   2012-01-02 00:05:00
+2   2012-01-03 00:05:00
+dtype: datetime64[us]
+```
+
+```python title="In [34]"
+s + pd.offsets.Minute(5) + pd.offsets.Milli(5)
+```
+
+```text title="Out[34]"
+0   2012-01-01 00:05:00.005
+1   2012-01-02 00:05:00.005
+2   2012-01-03 00:05:00.005
+dtype: datetime64[us]
+```
+
+`timedelta64[ns]`のSeriesとスカラーの演算は次のとおりです。
+
+```python title="In [35]"
+y = s - s[0]
+y
+```
+
+```text title="Out[35]"
+0   0 days
+1   1 days
+2   2 days
+dtype: timedelta64[us]
+```
+
+`NaT`の値を含む時間差のSeriesにも対応しています。
+
+```python title="In [36]"
+y = s - s.shift()
+y
+```
+
+```text title="Out[36]"
+0      NaT
+1   1 days
+2   1 days
+dtype: timedelta64[us]
+```
+
+日時と同じように、`np.nan`を使って要素を`NaT`に設定できます。
+
+```python title="In [37]"
+y[1] = np.nan
+y
+```
+
+```text title="Out[37]"
+0      NaT
+1      NaT
+2   1 days
+dtype: timedelta64[us]
+```
+
+オペランドの順序は逆でもかまいません（1つのオブジェクトとSeriesの演算）。
+
+```python title="In [38]"
+s.max() - s
+```
+
+```text title="Out[38]"
+0   2 days
+1   1 days
+2   0 days
+dtype: timedelta64[us]
+```
+
+```python title="In [39]"
+datetime.datetime(2011, 1, 1, 3, 5) - s
+```
+
+```text title="Out[39]"
+0   -365 days +03:05:00
+1   -366 days +03:05:00
+2   -367 days +03:05:00
+dtype: timedelta64[us]
+```
+
+```python title="In [40]"
+datetime.timedelta(minutes=5) + s
+```
+
+```text title="Out[40]"
+0   2012-01-01 00:05:00
+1   2012-01-02 00:05:00
+2   2012-01-03 00:05:00
+dtype: datetime64[us]
+```
+
+フレームでは、`min, max`と、対応する`idxmin, idxmax`の操作を使えます。
+
+```python title="In [41]"
+A = s - pd.Timestamp("20120101") - pd.Timedelta("00:05:05")
+B = s - pd.Series(pd.date_range("2012-1-2", periods=3, freq="D"))
+df = pd.DataFrame({"A": A, "B": B})
+df
+```
+
+```text title="Out[41]"
+                  A       B
+0 -1 days +23:54:55 -1 days
+1   0 days 23:54:55 -1 days
+2   1 days 23:54:55 -1 days
+```
+
+```python title="In [42]"
+df.min()
+```
+
+```text title="Out[42]"
+A   -1 days +23:54:55
+B   -1 days +00:00:00
+dtype: timedelta64[us]
+```
+
+```python title="In [43]"
+df.min(axis=1)
+```
+
+```text title="Out[43]"
+0   -1 days
+1   -1 days
+2   -1 days
+dtype: timedelta64[us]
+```
+
+```python title="In [44]"
+df.idxmin()
+```
+
+```text title="Out[44]"
+A    0
+B    0
+dtype: int64
+```
+
+```python title="In [45]"
+df.idxmax()
+```
+
+```text title="Out[45]"
+A    2
+B    0
+dtype: int64
+```
+
+`min, max, idxmin, idxmax`の操作は、Seriesでも使えます。スカラーの結果は`Timedelta`になります。
+
+```python title="In [46]"
+df.min().max()
+```
+
+```text title="Out[46]"
+Timedelta('-1 days +23:54:55')
+```
+
+```python title="In [47]"
+df.min(axis=1).min()
+```
+
+```text title="Out[47]"
+Timedelta('-1 days +00:00:00')
+```
+
+```python title="In [48]"
+df.min().idxmax()
+```
+
+```text title="Out[48]"
+'A'
+```
+
+```python title="In [49]"
+df.min(axis=1).idxmin()
+```
+
+```text title="Out[49]"
+0
+```
+
+時間差にはfillnaを使えます。時間差を渡すと、特定の値で埋められます。
+
+```python title="In [50]"
+y.fillna(pd.Timedelta(0))
+```
+
+```text title="Out[50]"
+0   0 days
+1   0 days
+2   1 days
+dtype: timedelta64[us]
+```
+
+```python title="In [51]"
+y.fillna(pd.Timedelta(10, unit="s"))
+```
+
+```text title="Out[51]"
+0   0 days 00:00:10
+1   0 days 00:00:10
+2   1 days 00:00:00
+dtype: timedelta64[us]
+```
+
+```python title="In [52]"
+y.fillna(pd.Timedelta("-1 days, 00:00:05"))
+```
+
+```text title="Out[52]"
+0   -1 days +00:00:05
+1   -1 days +00:00:05
+2     1 days 00:00:00
+dtype: timedelta64[us]
+```
+
+`Timedelta`では、符号の反転、掛け算、`abs`もできます。
+
+```python title="In [53]"
+td1 = pd.Timedelta("-1 days 2 hours 3 seconds")
+td1
+```
+
+```text title="Out[53]"
+Timedelta('-2 days +21:59:57')
+```
+
+```python title="In [54]"
+-1 * td1
+```
+
+```text title="Out[54]"
+Timedelta('1 days 02:00:03')
+```
+
+```python title="In [55]"
+-td1
+```
+
+```text title="Out[55]"
+Timedelta('1 days 02:00:03')
+```
+
+```python title="In [56]"
+abs(td1)
+```
+
+```text title="Out[56]"
+Timedelta('1 days 02:00:03')
+```
+
+## 集約 {/* #reductions */}
+
+`timedelta64[ns]`の数値の集約は、`Timedelta`オブジェクトを返します。いつものように、`NaT`は評価の際に飛ばされます。
+
+```python title="In [57]"
+y2 = pd.Series(
+    pd.to_timedelta(["-1 days +00:00:05", "nat", "-1 days +00:00:05", "1 days"])
+)
+y2
+```
+
+```text title="Out[57]"
+0   -1 days +00:00:05
+1                 NaT
+2   -1 days +00:00:05
+3     1 days 00:00:00
+dtype: timedelta64[us]
+```
+
+```python title="In [58]"
+y2.mean()
+```
+
+```text title="Out[58]"
+Timedelta('-1 days +16:00:03.333334')
+```
+
+```python title="In [59]"
+y2.median()
+```
+
+```text title="Out[59]"
+Timedelta('-1 days +00:00:05')
+```
+
+```python title="In [60]"
+y2.quantile(0.1)
+```
+
+```text title="Out[60]"
+Timedelta('-1 days +00:00:05')
+```
+
+```python title="In [61]"
+y2.sum()
+```
+
+```text title="Out[61]"
+Timedelta('-1 days +00:00:10')
+```
+
+## 頻度の変換 {/* #frequency-conversion */}
+
+TimedeltaのSeries、`TimedeltaIndex`、`Timedelta`は、astypeで特定の時間差のdtypeに変換すると、ほかの頻度に変換できます。
+
+```python title="In [62]"
+december = pd.Series(pd.date_range("20121201", periods=4))
+january = pd.Series(pd.date_range("20130101", periods=4))
+td = january - december
+td[2] += datetime.timedelta(minutes=5, seconds=3)
+td[3] = np.nan
+td
+```
+
+```text title="Out[62]"
+0   31 days 00:00:00
+1   31 days 00:00:00
+2   31 days 00:05:03
+3                NaT
+dtype: timedelta64[us]
+```
+
+```python title="In [63]"
+# to seconds
+td.astype("timedelta64[s]")
+```
+
+```text title="Out[63]"
+0   31 days 00:00:00
+1   31 days 00:00:00
+2   31 days 00:05:03
+3                NaT
+dtype: timedelta64[s]
+```
+
+対応している「s」、「ms」、「us」、「ns」以外のtimedelta64の分解能では、代わりに別の時間差オブジェクトで割る方法があります。NumPyのスカラーによる割り算は真の除算ですが、astypeは切り捨て除算と同じであることに注意してください。
+
+```python title="In [64]"
+# to days
+td / np.timedelta64(1, "D")
+```
+
+```text title="Out[64]"
+0    31.000000
+1    31.000000
+2    31.003507
+3          NaN
+dtype: float64
+```
+
+`timedelta64[ns]`のSeriesを、整数や整数のSeriesで割ったり掛けたりすると、dtypeが`timedelta64[ns]`の別のSeriesになります。
+
+```python title="In [65]"
+td * -1
+```
+
+```text title="Out[65]"
+0   -31 days +00:00:00
+1   -31 days +00:00:00
+2   -32 days +23:54:57
+3                  NaT
+dtype: timedelta64[us]
+```
+
+```python title="In [66]"
+td * pd.Series([1, 2, 3, 4])
+```
+
+```text title="Out[66]"
+0   31 days 00:00:00
+1   62 days 00:00:00
+2   93 days 00:15:09
+3                NaT
+dtype: timedelta64[us]
+```
+
+<Anchor id="timedeltas-unit-preserving-arithmetic" />
+
+数値を掛けたり、数値で割ったりしても、オペランドの時間差の分解能（`unit`）は保たれます。結果がその単位の整数倍でない場合、端数は0に向かって切り捨てられます。そのため、粗い分解能では、気づかないうちに精度が失われることがあります。
+
+```python title="In [67]"
+td_s = pd.Timedelta(1, unit="s").as_unit("s")
+td_s.unit
+```
+
+```text title="Out[67]"
+'s'
+```
+
+```python title="In [68]"
+td_s / 2
+```
+
+```text title="Out[68]"
+Timedelta('0 days 00:00:00')
+```
+
+```python title="In [69]"
+td_s * 1.99
+```
+
+```text title="Out[69]"
+Timedelta('0 days 00:00:01')
+```
+
+```python title="In [70]"
+ser_s = pd.Series([1, 2, 3], dtype="timedelta64[s]")
+ser_s / 2
+```
+
+```text title="Out[70]"
+0   0 days 00:00:00
+1   0 days 00:00:01
+2   0 days 00:00:01
+dtype: timedelta64[s]
+```
+
+端数が重要な場合は、演算の前に[`Timedelta.as_unit()`](https://pandas.pydata.org/docs/reference/api/pandas.Timedelta.as_unit.html)か[`Series.dt.as_unit()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.dt.as_unit.html)でより細かい分解能に変換するか、切り捨て除算（`//`）を使って丸めを明示してください。
+
+```python title="In [71]"
+td_s.as_unit("ms") / 2
+```
+
+```text title="Out[71]"
+Timedelta('0 days 00:00:00.500000')
+```
+
+```python title="In [72]"
+ser_s.dt.as_unit("ms") / 2
+```
+
+```text title="Out[72]"
+0   0 days 00:00:00.500000
+1   0 days 00:00:01.000000
+2   0 days 00:00:01.500000
+dtype: timedelta64[ms]
+```
+
+分解能の異なる、時間差のようなオペランドや日時のようなオペランドの足し算と引き算は、2つの分解能のうち細かいほうを返します。そのため、これらの演算では精度は失われません。
+
+```python title="In [73]"
+td_ms = pd.Timedelta(500, unit="ms").as_unit("ms")
+td_s + td_ms
+```
+
+```text title="Out[73]"
+Timedelta('0 days 00:00:01.500000')
+```
+
+```python title="In [74]"
+(td_s + td_ms).unit
+```
+
+```text title="Out[74]"
+'ms'
+```
+
+`timedelta64[ns]`のSeriesをスカラーの`Timedelta`で丸めて割る（切り捨て除算をする）と、整数のSeriesになります。
+
+```python title="In [75]"
+td // pd.Timedelta(days=3, hours=4)
+```
+
+```text title="Out[75]"
+0    9.0
+1    9.0
+2    9.0
+3    NaN
+dtype: float64
+```
+
+```python title="In [76]"
+pd.Timedelta(days=3, hours=4) // td
+```
+
+```text title="Out[76]"
+0    0.0
+1    0.0
+2    0.0
+3    NaN
+dtype: float64
+```
+
+別の時間差のようなものや数値の引数との演算では、`Timedelta`のmod（%）とdivmodの操作が定義されています。
+
+```python title="In [77]"
+pd.Timedelta(hours=37) % datetime.timedelta(hours=2)
+```
+
+```text title="Out[77]"
+Timedelta('0 days 01:00:00')
+```
+
+```python title="In [78]"
+# divmod against a timedelta-like returns a pair (int, Timedelta)
+divmod(datetime.timedelta(hours=2), pd.Timedelta(minutes=11))
+```
+
+```text title="Out[78]"
+(10, Timedelta('0 days 00:10:00'))
+```
+
+```python title="In [79]"
+# divmod against a numeric returns a pair (Timedelta, Timedelta)
+divmod(pd.Timedelta(hours=25), 86400000000000)
+```
+
+```text title="Out[79]"
+(Timedelta('0 days 00:00:00'), Timedelta('1 days 01:00:00'))
+```
+
+## 属性 {/* #attributes */}
+
+`days,seconds,microseconds,nanoseconds`属性を使って、`Timedelta`や`TimedeltaIndex`のさまざまな要素に直接アクセスできます。これらは`datetime.timedelta`が返す値と同じです。たとえば、`.seconds`属性は0以上1日未満の秒数を表します。値の符号は、`Timedelta`の符号に従います。
+
+これらの操作には、`Series`の`.dt`プロパティからも直接アクセスできます。
+
+:::note
+
+これらの属性は、`Timedelta`の表示される値では**ない**ことに注意してください。表示される値を取り出すには、`.components`を使います。
+
+:::
+
+`Series`の場合は次のとおりです。
+
+```python title="In [80]"
+td.dt.days
+```
+
+```text title="Out[80]"
+0    31.0
+1    31.0
+2    31.0
+3     NaN
+dtype: float64
+```
+
+```python title="In [81]"
+td.dt.seconds
+```
+
+```text title="Out[81]"
+0      0.0
+1      0.0
+2    303.0
+3      NaN
+dtype: float64
+```
+
+スカラーの`Timedelta`では、項目の値に直接アクセスできます。
+
+```python title="In [82]"
+tds = pd.Timedelta("31 days 5 min 3 sec")
+tds.days
+```
+
+```text title="Out[82]"
+31
+```
+
+```python title="In [83]"
+tds.seconds
+```
+
+```text title="Out[83]"
+303
+```
+
+```python title="In [84]"
+(-tds).seconds
+```
+
+```text title="Out[84]"
+86097
+```
+
+`.components`プロパティを使うと、時間差を要素に分けた形にアクセスできます。`Series`と同じようなインデックスを持つ`DataFrame`が返ります。これらは、`Timedelta`の*表示される*値です。
+
+```python title="In [85]"
+td.dt.components
+```
+
+```text title="Out[85]"
+   days  hours  minutes  seconds  milliseconds  microseconds  nanoseconds
+0  31.0    0.0      0.0      0.0           0.0           0.0          0.0
+1  31.0    0.0      0.0      0.0           0.0           0.0          0.0
+2  31.0    0.0      5.0      3.0           0.0           0.0          0.0
+3   NaN    NaN      NaN      NaN           NaN           NaN          NaN
+```
+
+```python title="In [86]"
+td.dt.components.seconds
+```
+
+```text title="Out[86]"
+0    0.0
+1    0.0
+2    3.0
+3    NaN
+Name: seconds, dtype: float64
+```
+
+`.isoformat`メソッドを使うと、`Timedelta`を[ISO 8601の期間](https://ja.wikipedia.org/wiki/ISO_8601#継続時間)の文字列に変換できます。
+
+```python title="In [87]"
+pd.Timedelta(
+    days=6, minutes=50, seconds=3, milliseconds=10, microseconds=10, nanoseconds=12
+).isoformat()
+```
+
+```text title="Out[87]"
+'P6DT0H50M3.010010012S'
+```
+
+## TimedeltaIndex {/* #timedeltaindex */}
+
+時間差のインデックスを作るには、[`TimedeltaIndex`](https://pandas.pydata.org/docs/reference/api/pandas.TimedeltaIndex.html)か[`timedelta_range()`](https://pandas.pydata.org/docs/reference/api/pandas.timedelta_range.html)コンストラクターを使います。
+
+`TimedeltaIndex`には、文字列のようなもの、`Timedelta`、`timedelta`、`np.timedelta64`オブジェクトを渡せます。`np.nan/pd.NaT/nat`を渡すと、欠損値になります。
+
+```python title="In [88]"
+pd.TimedeltaIndex(
+    [
+        "1 days",
+        "1 days, 00:00:05",
+        np.timedelta64(2, "D"),
+        datetime.timedelta(days=2, seconds=2),
+    ]
+)
+```
+
+```text title="Out[88]"
+TimedeltaIndex(['1 days 00:00:00', '1 days 00:00:05', '2 days 00:00:00',
+                '2 days 00:00:02'],
+               dtype='timedelta64[us]', freq=None)
+```
+
+文字列「infer」を渡すと、作成時に推測された頻度を、インデックスの頻度に設定できます。
+
+```python title="In [89]"
+pd.TimedeltaIndex(["0 days", "10 days", "20 days"], freq="infer")
+```
+
+```text title="Out[89]"
+TimedeltaIndex(['0 days', '10 days', '20 days'], dtype='timedelta64[us]',
+               freq='10D')
+```
+
+### 時間差の範囲の生成 {/* #generating-ranges-of-time-deltas */}
+
+[`date_range()`](https://pandas.pydata.org/docs/reference/api/pandas.date_range.html)と同じように、[`timedelta_range()`](https://pandas.pydata.org/docs/reference/api/pandas.timedelta_range.html)を使って、規則的な範囲の`TimedeltaIndex`を作れます。`timedelta_range`のデフォルトの頻度は暦日です。
+
+```python title="In [90]"
+pd.timedelta_range(start="1 days", periods=5)
+```
+
+```text title="Out[90]"
+TimedeltaIndex(['1 days', '2 days', '3 days', '4 days', '5 days'],
+               dtype='timedelta64[us]', freq='D')
+```
+
+`timedelta_range`では、`start`、`end`、`periods`のさまざまな組み合わせを使えます。
+
+```python title="In [91]"
+pd.timedelta_range(start="1 days", end="5 days")
+```
+
+```text title="Out[91]"
+TimedeltaIndex(['1 days', '2 days', '3 days', '4 days', '5 days'],
+               dtype='timedelta64[us]', freq='D')
+```
+
+```python title="In [92]"
+pd.timedelta_range(end="10 days", periods=4)
+```
+
+```text title="Out[92]"
+TimedeltaIndex(['7 days', '8 days', '9 days', '10 days'],
+               dtype='timedelta64[us]', freq='D')
+```
+
+`freq`引数には、さまざまな[頻度の別名](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-offset-aliases)を渡せます。
+
+```python title="In [93]"
+pd.timedelta_range(start="1 days", end="2 days", freq="30min")
+```
+
+```text title="Out[93]"
+TimedeltaIndex(['1 days 00:00:00', '1 days 00:30:00', '1 days 01:00:00',
+                '1 days 01:30:00', '1 days 02:00:00', '1 days 02:30:00',
+                '1 days 03:00:00', '1 days 03:30:00', '1 days 04:00:00',
+                '1 days 04:30:00', '1 days 05:00:00', '1 days 05:30:00',
+                '1 days 06:00:00', '1 days 06:30:00', '1 days 07:00:00',
+                '1 days 07:30:00', '1 days 08:00:00', '1 days 08:30:00',
+                '1 days 09:00:00', '1 days 09:30:00', '1 days 10:00:00',
+                '1 days 10:30:00', '1 days 11:00:00', '1 days 11:30:00',
+                '1 days 12:00:00', '1 days 12:30:00', '1 days 13:00:00',
+                '1 days 13:30:00', '1 days 14:00:00', '1 days 14:30:00',
+                '1 days 15:00:00', '1 days 15:30:00', '1 days 16:00:00',
+                '1 days 16:30:00', '1 days 17:00:00', '1 days 17:30:00',
+                '1 days 18:00:00', '1 days 18:30:00', '1 days 19:00:00',
+                '1 days 19:30:00', '1 days 20:00:00', '1 days 20:30:00',
+                '1 days 21:00:00', '1 days 21:30:00', '1 days 22:00:00',
+                '1 days 22:30:00', '1 days 23:00:00', '1 days 23:30:00',
+                '2 days 00:00:00'],
+               dtype='timedelta64[us]', freq='30min')
+```
+
+```python title="In [94]"
+pd.timedelta_range(start="1 days", periods=5, freq="2D5h")
+```
+
+```text title="Out[94]"
+TimedeltaIndex(['1 days 00:00:00', '3 days 05:00:00', '5 days 10:00:00',
+                '7 days 15:00:00', '9 days 20:00:00'],
+               dtype='timedelta64[us]', freq='53h')
+```
+
+`start`、`end`、`periods`を指定すると、`start`から`end`まで（両端を含む）の等間隔の時間差の範囲が作られます。結果の`TimedeltaIndex`の要素数は`periods`になります。
+
+```python title="In [95]"
+pd.timedelta_range("0 days", "4 days", periods=5)
+```
+
+```text title="Out[95]"
+TimedeltaIndex(['0 days', '1 days', '2 days', '3 days', '4 days'],
+               dtype='timedelta64[us]', freq=None)
+```
+
+```python title="In [96]"
+pd.timedelta_range("0 days", "4 days", periods=10)
+```
+
+```text title="Out[96]"
+TimedeltaIndex(['0 days 00:00:00', '0 days 10:40:00', '0 days 21:20:00',
+                '1 days 08:00:00', '1 days 18:40:00', '2 days 05:20:00',
+                '2 days 16:00:00', '3 days 02:40:00', '3 days 13:20:00',
+                '4 days 00:00:00'],
+               dtype='timedelta64[us]', freq=None)
+```
+
+### TimedeltaIndexの使用 {/* #using-the-timedeltaindex */}
+
+ほかの日時のようなインデックスである`DatetimeIndex`や`PeriodIndex`と同じように、`TimedeltaIndex`をpandasのオブジェクトのインデックスとして使えます。
+
+```python title="In [97]"
+s = pd.Series(
+    np.arange(100),
+    index=pd.timedelta_range("1 days", periods=100, freq="h"),
+)
+s
+```
+
+```text title="Out[97]"
+1 days 00:00:00     0
+1 days 01:00:00     1
+1 days 02:00:00     2
+1 days 03:00:00     3
+1 days 04:00:00     4
+                   ..
+4 days 23:00:00    95
+5 days 00:00:00    96
+5 days 01:00:00    97
+5 days 02:00:00    98
+5 days 03:00:00    99
+Freq: h, Length: 100, dtype: int64
+```
+
+選択も同じように働き、文字列のようなものやスライスは変換されます。
+
+```python title="In [98]"
+s["1 day":"2 day"]
+```
+
+```text title="Out[98]"
+1 days 00:00:00     0
+1 days 01:00:00     1
+1 days 02:00:00     2
+1 days 03:00:00     3
+1 days 04:00:00     4
+                   ..
+2 days 19:00:00    43
+2 days 20:00:00    44
+2 days 21:00:00    45
+2 days 22:00:00    46
+2 days 23:00:00    47
+Freq: h, Length: 48, dtype: int64
+```
+
+```python title="In [99]"
+s["1 day 01:00:00"]
+```
+
+```text title="Out[99]"
+np.int64(1)
+```
+
+```python title="In [100]"
+s[pd.Timedelta("1 day 1h")]
+```
+
+```text title="Out[100]"
+np.int64(1)
+```
+
+さらに、文字列の一部で選択すると、範囲が推測されます。
+
+```python title="In [101]"
+s["1 day":"1 day 5 hours"]
+```
+
+```text title="Out[101]"
+1 days 00:00:00    0
+1 days 01:00:00    1
+1 days 02:00:00    2
+1 days 03:00:00    3
+1 days 04:00:00    4
+1 days 05:00:00    5
+Freq: h, dtype: int64
+```
+
+### 操作 {/* #timedeltaindex-operations */}
+
+最後に、`TimedeltaIndex`と`DatetimeIndex`の間では、NaTを保つ特定の組み合わせの操作ができます。
+
+```python title="In [102]"
+tdi = pd.TimedeltaIndex(["1 days", pd.NaT, "2 days"])
+tdi.to_list()
+```
+
+```text title="Out[102]"
+[Timedelta('1 days 00:00:00'), NaT, Timedelta('2 days 00:00:00')]
+```
+
+```python title="In [103]"
+dti = pd.date_range("20130101", periods=3)
+dti.to_list()
+```
+
+```text title="Out[103]"
+[Timestamp('2013-01-01 00:00:00'), Timestamp('2013-01-02 00:00:00'), Timestamp('2013-01-03 00:00:00')]
+```
+
+```python title="In [104]"
+(dti + tdi).to_list()
+```
+
+```text title="Out[104]"
+[Timestamp('2013-01-02 00:00:00'), NaT, Timestamp('2013-01-05 00:00:00')]
+```
+
+```python title="In [105]"
+(dti - tdi).to_list()
+```
+
+```text title="Out[105]"
+[Timestamp('2012-12-31 00:00:00'), NaT, Timestamp('2013-01-01 00:00:00')]
+```
+
+### 変換 {/* #conversions */}
+
+上の`Series`での頻度の変換と同じように、これらのインデックスを変換して別のIndexにできます。
+
+```python title="In [106]"
+tdi / np.timedelta64(1, "s")
+```
+
+```text title="Out[106]"
+Index([86400.0, nan, 172800.0], dtype='float64')
+```
+
+```python title="In [107]"
+tdi.astype("timedelta64[s]")
+```
+
+```text title="Out[107]"
+TimedeltaIndex(['1 days', NaT, '2 days'], dtype='timedelta64[s]', freq=None)
+```
+
+スカラー型の演算も使えます。*異なる*種類のインデックスが返ることがあります。
+
+```python title="In [108]"
+# adding or timedelta and date -> datelike
+tdi + pd.Timestamp("20130101")
+```
+
+```text title="Out[108]"
+DatetimeIndex(['2013-01-02', 'NaT', '2013-01-03'], dtype='datetime64[us]',
+              freq=None)
+```
+
+```python title="In [109]"
+# subtraction of a date and a timedelta -> datelike
+# note that trying to subtract a date from a Timedelta will raise an exception
+(pd.Timestamp("20130101") - tdi).to_list()
+```
+
+```text title="Out[109]"
+[Timestamp('2012-12-31 00:00:00'), NaT, Timestamp('2012-12-30 00:00:00')]
+```
+
+```python title="In [110]"
+# timedelta + timedelta -> timedelta
+tdi + pd.Timedelta("10 days")
+```
+
+```text title="Out[110]"
+TimedeltaIndex(['11 days', NaT, '12 days'], dtype='timedelta64[us]', freq=None)
+```
+
+```python title="In [111]"
+# division can result in a Timedelta if the divisor is an integer
+tdi / 2
+```
+
+```text title="Out[111]"
+TimedeltaIndex(['0 days 12:00:00', NaT, '1 days 00:00:00'],
+               dtype='timedelta64[us]', freq=None)
+```
+
+```python title="In [112]"
+# or a float64 Index if the divisor is a Timedelta
+tdi / tdi[0]
+```
+
+```text title="Out[112]"
+Index([1.0, nan, 2.0], dtype='float64')
+```
+
+## リサンプリング {/* #resampling */}
+
+[時系列のリサンプリング](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-resampling)と同じように、`TimedeltaIndex`でリサンプリングできます。
+
+```python title="In [113]"
+s.resample("D").mean()
+```
+
+```text title="Out[113]"
+1 days    11.5
+2 days    35.5
+3 days    59.5
+4 days    83.5
+5 days    97.5
+Freq: D, dtype: float64
+```
