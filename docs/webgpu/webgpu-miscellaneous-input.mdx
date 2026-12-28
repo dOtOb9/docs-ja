@@ -1,0 +1,174 @@
+---
+title: "WebGPU その他のシェーダー入力"
+sidebar_label: "その他のシェーダー入力"
+description: "シェーダーにデータを渡す、そのほかの方法"
+---
+
+<SourceLinks source="https://webgpufundamentals.org/webgpu/lessons/webgpu-miscellaneous-input.html" />
+
+:::note
+
+この章には公式の日本語訳がないため、このサイトでAI（Claude）が英語から翻訳しました。不自然な箇所は[原文（英語）](https://webgpufundamentals.org/webgpu/lessons/webgpu-miscellaneous-input.html)で確認してください。
+
+:::
+
+この記事は、シェーダーにデータを渡すさまざまな方法を説明するシリーズの1つです。各記事は前の記事の内容を前提にしているので、順番に読むと理解しやすいでしょう。
+
+これまでの記事では、シェーダーとデータをやり取りする標準的な方法として、ステージ間変数、ユニフォームバッファ、ストレージバッファ、頂点バッファ、テクスチャを説明しました。
+
+このほかに、あまり一般的ではないものの、とても役に立つことがある方法がいくつかあります。
+
+その1つが、`draw`や`drawIndexed`コマンドを呼び出すときに渡せる`firstInstance`の値です。
+
+```js
+pass.draw(numVertices,
+          numInstances = 1,
+          firstVertex = 0,
+          firstInstance = 0); // <== here
+pass.drawIndexed(indexCount,
+                 instanceCount = 1,
+                 firstIndex = 0,
+                 baseVertex = 0,
+                 firstInstance = 0); // <== here
+```
+
+この値は、シェーダーでは`@builtin(instance_index)`に反映されます。そのため、以前の記事のように本来のインスタンス化に使っていなければ、何かを選ぶために使えます。
+
+例として、[最初の記事](./webgpu-fundamentals.mdx)の単純な三角形のサンプルを変更してみましょう。
+
+```wgsl
+// highlight-next-line
+struct VertexOut {
+// highlight-next-line
+  @builtin(position) pos: vec4f,
+// highlight-next-line
+  @location(0) @interpolate(flat, either) colorNdx: u32,
+// highlight-next-line
+};
+
+@vertex fn vs(
+// highlight-next-line
+  @builtin(vertex_index) vertexIndex : u32,
+// highlight-next-line
+  @builtin(instance_index) instanceIndex: u32,
+) -> VertexOut {
+  let pos = array(
+    vec2f( 0.0,  0.5),  // top center
+    vec2f(-0.5, -0.5),  // bottom left
+    vec2f( 0.5, -0.5)   // bottom right
+  );
+// highlight-next-line
+  let offsets = array(
+// highlight-next-line
+    vec2f( 0.0,  0.5),  // top middle
+// highlight-next-line
+    vec2f(-0.5, -0.5),  // left bottom
+// highlight-next-line
+    vec2f( 0.5, -0.5),  // right bottom
+// highlight-next-line
+  );
+
+// removed-next-line
+  return vec4f(pos[vertexIndex], 0.0, 1.0);
+// highlight-next-line
+  return VertexOut(
+// highlight-next-line
+    vec4f(pos[vertexIndex] + offsets[instanceIndex], 0.0, 1.0),
+// highlight-next-line
+    instanceIndex,
+// highlight-next-line
+  );
+}
+
+// removed-next-line
+@fragment fn fs() -> @location(0) vec4f {
+// removed-next-line
+  return vec4f(1, 0, 0, 1);
+// removed-next-line
+}
+// highlight-next-line
+@fragment fn fs(in: VertexOut) -> @location(0) vec4f {
+// highlight-next-line
+  let colors = array(
+// highlight-next-line
+    vec4f(1, 1, 0, 1),  // yellow
+// highlight-next-line
+    vec4f(0, 1, 1, 1),  // cyan
+// highlight-next-line
+    vec4f(1, 0, 1, 1),  // magenta
+// highlight-next-line
+  );
+// highlight-next-line
+  return colors[in.colorNdx];
+// highlight-next-line
+}
+```
+
+上のコードは、`instanceIndex`を使ってオフセットを選びます。さらに、`@interpolate(flat, either)`を付けたステージ間変数として、フラグメントシェーダーに渡します。`flat`は「補間しない」という意味です。`either`は、描画する各三角形の最初の頂点と最後の頂点のどちらかの値を使うという意味です。すべての頂点に同じ値を渡しているので、最初でも最後でも結果は変わりませんが、`either`は互換モードでも動くので、こちらを選ぶほうがよいでしょう。
+
+最後に、`draw`の呼び出しを、3回描画するように変更します。
+
+```js
+    function render() {
+      // Get the current texture from the canvas context and
+      // set it as the texture to render to.
+      renderPassDescriptor.colorAttachments[0].view =
+        context.getCurrentTexture().createView();
+
+      const encoder = device.createCommandEncoder({ label: 'our encoder' });
+      const pass = encoder.beginRenderPass(renderPassDescriptor);
+      pass.setPipeline(pipeline);
+      pass.draw(3);  // call our vertex shader 3 times
+// highlight-next-line
+      pass.draw(3, 1, 0, 1); // pass 1 for instance_index
+// highlight-next-line
+      pass.draw(3, 1, 0, 2); // pass 2 for instance_index
+      pass.end();
+
+      const commandBuffer = encoder.finish();
+      device.queue.submit([commandBuffer]);
+    }
+```
+
+結果は次のようになります。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-misc-instance-index.html" href="https://webgpufundamentals.org/webgpu/webgpu-misc-instance-index.html" />
+
+ここではシェーダーに配列を直接書き込みましたが、同じ方法で、ストレージバッファの配列からデータを選ぶことも簡単にできます。
+
+```wgsl
+struct VertexOut {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat, either) instanceIndex: u32,
+};
+
+struct PerInstanceInfo {
+  matrix: mat4x4f,
+  color: vec4f,
+};
+
+@group(0) @binding(0) var<storage, read> perInst: array<PerInstanceInfo>;
+
+@vertex fn vs(
+  @location(0) position: vec4f,
+  @builtin(instance_index) instanceIndex: u32,
+) -> VertexOut {
+  let info = perInst[instanceIndex];
+
+  return VertexOut(
+    info.matrix * position,
+    instanceIndex,
+  );
+}
+
+@fragment fn fs(in: VertexOut) -> @location(0) vec4f {
+  let info = perInst[in.instanceIndex];
+  return info.color;
+}
+```
+
+この方法をいつ使うかはあなた次第です。描画ごとの小さな変更には、[Immediates](./webgpu-immediates.mdx)も使えます。`firstInstance`の利点は、WebGPUの呼び出しが少なく済むことと、数値を1つ渡すためだけに`ArrayBufferView`を用意しなくてよいことです。
+
+この方法は、[ミップマップの生成コードを互換モードに対応させる](./webgpu-compatibility-mode.mdx#a-generating-mipmaps)ときにも使います。ユニフォームバッファを用意しなくても、2D配列やキューブマップのスライスを簡単に選べるからです。
+
+`vertex_index`も同じように制御できます。これも`draw`の引数で指定します。ただし、`vertex_index`は普通、頂点を選ぶために必要なので、データを渡すために使える場面はあまりありません。

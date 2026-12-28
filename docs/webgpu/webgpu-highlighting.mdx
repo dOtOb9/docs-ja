@@ -1,0 +1,595 @@
+---
+title: "WebGPU 選択したオブジェクトの強調表示"
+sidebar_label: "強調表示"
+description: "選択したオブジェクトを輪郭線で強調表示する方法"
+---
+
+<SourceLinks source="https://webgpufundamentals.org/webgpu/lessons/webgpu-highlighting.html" />
+
+:::note
+
+この章には公式の日本語訳がないため、このサイトでAI（Claude）が英語から翻訳しました。不自然な箇所は[原文（英語）](https://webgpufundamentals.org/webgpu/lessons/webgpu-highlighting.html)で確認してください。
+
+:::
+
+この記事は、3Dエディタの部品を作る短いシリーズの1つ目です。各記事は前の記事の内容を前提にしているので、順番に読むと理解しやすいでしょう。また、[シーングラフの記事](./webgpu-scene-graphs.mdx)と[ポストプロセッシングの記事](./webgpu-post-processing.mdx)を読んでいることを前提にしています。
+
+Blender、Maya、Unity、Unrealのような、簡単な3Dエディタを作りたいとします。3D空間のオブジェクトを選んで操作できるものです。[シーングラフの記事](./webgpu-scene-graphs.mdx)は、その出発点のようなものでした。シーングラフにはノードがあり、UIのボタンでノードを選んで、平行移動、回転、スケールを編集できました。どれが選ばれているかを目で確認できれば便利です。やってみましょう。
+
+[ノードを選ぶ機能を最初に追加した例](./webgpu-scene-graphs.mdx#a-gui)をもとにします。元のシーンは次のとおりです。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-highlighting.html" />
+
+選択したものを強調表示するには、選択したものだけを別のテクスチャに描画します。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-highlighting.html" />
+
+アルファ値は、選択したオブジェクトのシルエットになります。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-highlighting.html" />
+
+このアルファマスクを、ポストプロセッシングのようなパスの入力として使います。マスクのアルファが0で、近くに0でない値があれば、強調表示の色を描きます。これで輪郭線が得られます。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-highlighting.html" />
+
+アルファマスクを受け取って輪郭線を描く、ポストプロセッシング風のシェーダーは次のとおりです。
+
+```wgsl
+struct VSOutput {
+  @builtin(position) position: vec4f,
+  @location(0) texcoord: vec2f,
+};
+
+@vertex fn vs(
+  @builtin(vertex_index) vertexIndex : u32,
+) -> VSOutput {
+  var pos = array(
+    vec2f(-1.0, -1.0),
+    vec2f(-1.0,  3.0),
+    vec2f( 3.0, -1.0),
+  );
+
+  var vsOutput: VSOutput;
+  let xy = pos[vertexIndex];
+  vsOutput.position = vec4f(xy, 0.0, 1.0);
+  vsOutput.texcoord = xy * vec2f(0.5, -0.5) + vec2f(0.5);
+  return vsOutput;
+}
+
+@group(0) @binding(0) var mask: texture_2d<f32>;
+
+fn isOnEdge(pos: vec2i) -> bool {
+  // Note: we need to make sure we don't use out of bounds
+  // texel coordinates with textureLoad as that returns
+  // different results on different GPUs
+  let size = vec2i(textureDimensions(mask, 0));
+  let start = max(pos - 2, vec2i(0));
+  let end = min(pos + 2, size);
+
+  for (var y = start.y; y <= end.y; y++) {
+    for (var x = start.x; x <= end.x; x++) {
+      let s = textureLoad(mask, vec2i(x, y), 0).a;
+      if (s > 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+@fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+  let pos = vec2i(fsInput.position.xy);
+
+  // Get the current texel.
+  // If it's not 0 we're inside the selected objects
+  let s = textureLoad(mask, pos, 0).a;
+  if (s > 0) {
+    discard;
+  }
+
+  let hit = isOnEdge(pos);
+  if (!hit) {
+    discard;
+  }
+  return vec4f(1, 0.5, 0, 1); // orange
+}
+```
+
+このシェーダーは、まずマスクのピクセルが0より大きいかどうかを調べます。大きければ、選択したオブジェクトを表すマスクの内側なので、何も描かないように`discard`します。
+
+そうでなければ、`isOnEdge`を呼び出して隣接するピクセルを調べます。0より大きいピクセルが1つもなければ、縁ではないので、`discard`して何も描きません。
+
+残ったのは縁のピクセルなので、オレンジ色を描きます。
+
+シェーダーができたので、次は、[ポストプロセッシングの記事](./webgpu-post-processing.mdx)にある、ポストプロセッシングの準備をするコードが必要です。
+
+```js
+  const postProcessModule = device.createShaderModule({
+    code: /* wgsl */ `
+      struct VSOutput {
+        @builtin(position) position: vec4f,
+        @location(0) texcoord: vec2f,
+      };
+
+      @vertex fn vs(
+        @builtin(vertex_index) vertexIndex : u32,
+      ) -> VSOutput {
+        var pos = array(
+          vec2f(-1.0, -1.0),
+          vec2f(-1.0,  3.0),
+          vec2f( 3.0, -1.0),
+        );
+
+        var vsOutput: VSOutput;
+        let xy = pos[vertexIndex];
+        vsOutput.position = vec4f(xy, 0.0, 1.0);
+        vsOutput.texcoord = xy * vec2f(0.5, -0.5) + vec2f(0.5);
+        return vsOutput;
+      }
+
+      @group(0) @binding(0) var mask: texture_2d<f32>;
+
+      fn isOnEdge(pos: vec2i) -> bool {
+        // Note: we need to make sure we don't use out of bounds
+        // texel coordinates with textureLoad as that returns
+        // different results on different GPUs
+        let size = vec2i(textureDimensions(mask, 0));
+        let start = max(pos - 2, vec2i(0));
+        let end = min(pos + 2, size);
+
+        for (var y = start.y; y <= end.y; y++) {
+          for (var x = start.x; x <= end.x; x++) {
+            let s = textureLoad(mask, vec2i(x, y), 0).a;
+            if (s > 0) {
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+
+      @fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+        let pos = vec2i(fsInput.position.xy);
+
+        // get the current. If it's not 0 we're inside the selected objects
+        let s = textureLoad(mask, pos, 0).a;
+        if (s > 0) {
+          discard;
+        }
+
+        let hit = isOnEdge(pos);
+        if (!hit) {
+          discard;
+        }
+        return vec4f(1, 0.5, 0, 1);
+      }
+    `,
+  });
+
+  const postProcessPipeline = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module: postProcessModule },
+    fragment: {
+      module: postProcessModule,
+      targets: [ { format: presentationFormat }],
+    },
+  });
+
+// removed-next-line
+  const postProcessSampler = device.createSampler({
+// removed-next-line
+    minFilter: 'linear',
+// removed-next-line
+    magFilter: 'linear',
+// removed-next-line
+  });
+
+  const postProcessRenderPassDescriptor = {
+    label: 'post process render pass',
+    colorAttachments: [
+// removed-next-line
+      { loadOp: 'clear', storeOp: 'store' },
+// highlight-next-line
+      { loadOp: 'load', storeOp: 'store' },
+    ],
+  };
+
+// removed-next-line
+  let renderTarget;
+  let postProcessBindGroup;
+// highlight-next-line
+  let lastPostProcessTexture;
+
+  function setupPostProcess(texture) {
+// removed-next-line
+    if (renderTarget?.width === canvasTexture.width &&
+// removed-next-line
+        renderTarget?.height === canvasTexture.height) {
+// removed-next-line
+      return;
+// removed-next-line
+    }
+// removed-next-line
+
+// removed-next-line
+    renderTarget?.destroy();
+// removed-next-line
+    renderTarget = device.createTexture({
+// removed-next-line
+      size: canvasTexture,
+// removed-next-line
+      format: 'rgba8unorm',
+// removed-next-line
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+// removed-next-line
+    });
+// removed-next-line
+    const renderTargetView = renderTarget.createView();
+// removed-next-line
+    renderPassDescriptor.colorAttachments[0].view = renderTargetView;
+
+// highlight-next-line
+    if (!postProcessBindGroup || texture !== lastPostProcessTexture) {
+// highlight-next-line
+      lastPostProcessTexture = texture;
+// highlight-next-line
+      postProcessBindGroup = device.createBindGroup({
+// highlight-next-line
+        layout: postProcessPipeline.getBindGroupLayout(0),
+// highlight-next-line
+        entries: [
+// removed-next-line
+          { binding: 0, resource: renderTargetView },
+// removed-next-line
+          { binding: 1, resource: postProcessSampler },
+// removed-next-line
+          { binding: 2, resource: postProcessUniformBuffer },
+// highlight-next-line
+          { binding: 0, resource: texture },
+// highlight-next-line
+        ],
+// highlight-next-line
+      });
+// highlight-next-line
+    }
+  }
+
+  function postProcess(encoder, srcTexture, dstTexture) {
+// removed-next-line
+    device.queue.writeBuffer(
+// removed-next-line
+      postProcessUniformBuffer,
+// removed-next-line
+      0,
+// removed-next-line
+      new Float32Array([
+// removed-next-line
+        settings.affectAmount,
+// removed-next-line
+        settings.bandMult,
+// removed-next-line
+        settings.cellMult,
+// removed-next-line
+        settings.cellBright,
+// removed-next-line
+      ]),
+// removed-next-line
+    );
+
+    postProcessRenderPassDescriptor.colorAttachments[0].view = dstTexture.createView();
+    const pass = encoder.beginRenderPass(postProcessRenderPassDescriptor);
+    pass.setPipeline(postProcessPipeline);
+    pass.setBindGroup(0, postProcessBindGroup);
+    pass.draw(3);
+    pass.end();
+  }
+```
+
+描画時に、ポストプロセッシング用のオブジェクトを使う処理も必要です。
+
+```js
+// highlight-next-line
+  let selectedMeshes = [];
+
+  function render() {
+
+    ...
+
+// removed-next-line
+    const encoder = device.createCommandEncoder();
+// removed-next-line
+    const pass = encoder.beginRenderPass(renderPassDescriptor);
+// removed-next-line
+    pass.setPipeline(pipeline);
+
+    const aspect = canvas.clientWidth / canvas.clientHeight;
+    const projection = mat4.perspective(
+        degToRad(60), // fieldOfView,
+        aspect,
+        1,      // zNear
+        2000,   // zFar
+    );
+
+    // Get the camera's position from the matrix we computed
+    const cameraMatrix = mat4.identity();
+    mat4.translate(cameraMatrix, [120, 100, 0], cameraMatrix);
+    mat4.rotateY(cameraMatrix, settings.cameraRotation, cameraMatrix);
+    mat4.translate(cameraMatrix, [60, 0, 300], cameraMatrix);
+
+    // Compute a view matrix
+    const viewMatrix = mat4.inverse(cameraMatrix);
+
+    // combine the view and projection matrixes
+    const viewProjectionMatrix = mat4.multiply(projection, viewMatrix);
+
+// highlight-next-line
+    const encoder = device.createCommandEncoder();
+// highlight-next-line
+    {
+// highlight-next-line
+      const pass = encoder.beginRenderPass(renderPassDescriptor);
+// highlight-next-line
+      pass.setPipeline(pipeline);
+
+// highlight-next-line
+      const ctx = { pass, viewProjectionMatrix };
+// highlight-next-line
+      root.updateWorldMatrix();
+// highlight-next-line
+      for (const mesh of meshes) {
+// highlight-next-line
+        drawMesh(ctx, mesh);
+// highlight-next-line
+      }
+// highlight-next-line
+
+// highlight-next-line
+      pass.end();
+// highlight-next-line
+    }
+
+// highlight-next-line
+    // draw selected objects to postTexture
+// highlight-next-line
+    {
+// highlight-next-line
+       if (!postTexture ||
+// highlight-next-line
+            postTexture.width !== canvasTexture.width)
+// highlight-next-line
+            postTexture.height !== canvasTexture.height) {
+// highlight-next-line
+         postTexture?.destroy();
+// highlight-next-line
+         postTexture = device.createTexture({
+// highlight-next-line
+          format: canvasTexture.format,
+// highlight-next-line
+          canvasTexture, // for size,
+// highlight-next-line
+          usage: GPUTextureUsage.RENDER_ATTACHMENT |
+// highlight-next-line
+                 GPUTextureUsage.TEXTURE_BINDING,
+// highlight-next-line
+         });
+// highlight-next-line
+       }
+// highlight-next-line
+      setupPostProcess(postTexture);
+// highlight-next-line
+
+// highlight-next-line
+      renderPassDescriptor.colorAttachments[0].view = postTexture.createView();
+// highlight-next-line
+      const pass = encoder.beginRenderPass(renderPassDescriptor);
+// highlight-next-line
+      pass.setPipeline(pipeline);
+// highlight-next-line
+
+// highlight-next-line
+      const ctx = { pass, viewProjectionMatrix };
+// highlight-next-line
+      for (const mesh of selectedMeshes) {
+// highlight-next-line
+        drawMesh(ctx, mesh);
+// highlight-next-line
+      }
+// highlight-next-line
+
+// highlight-next-line
+      pass.end();
+// highlight-next-line
+
+// highlight-next-line
+      // Draw outline based on alpha of postTexture
+// highlight-next-line
+      // on to the canvasTexture
+// highlight-next-line
+      postProcess(encoder, undefined, canvasTexture);
+// highlight-next-line
+    }
+
+    const commandBuffer = encoder.finish();
+    device.queue.submit([commandBuffer]);
+  }
+```
+
+上のコードは、まず元のシーンを描画します。次に、`selectedMeshes`を`postTexture`に描画します。その`postTexture`をポストプロセッシングのコードに渡し、`canvasTexture`に輪郭線を描きます。
+
+ほかのテクスチャのサイズが変わったときにテクスチャを作り直すコードが2か所あるので、ヘルパーを追加して少し簡単にしましょう。
+
+```js
+// highlight-next-line
+  function makeNewTextureIfSizeDifferent(texture, size, format, usage) {
+// highlight-next-line
+    if (!texture ||
+// highlight-next-line
+        texture.width !== size.width ||
+// highlight-next-line
+        texture.height !== size.height) {
+// highlight-next-line
+      texture?.destroy();
+// highlight-next-line
+      texture = device.createTexture({
+// highlight-next-line
+        format,
+// highlight-next-line
+        size,
+// highlight-next-line
+        usage,
+// highlight-next-line
+      });
+// highlight-next-line
+    }
+// highlight-next-line
+    return texture;
+// highlight-next-line
+  }
+
+...
+
+  function render() {
+    ...
+
+    // If we don't have a depth texture OR if its size is different
+    // from the canvasTexture when make a new depth texture
+// removed-next-line
+    if (!depthTexture ||
+// removed-next-line
+        depthTexture.width !== canvasTexture.width ||
+// removed-next-line
+        depthTexture.height !== canvasTexture.height) {
+// removed-next-line
+      if (depthTexture) {
+// removed-next-line
+        depthTexture.destroy();
+// removed-next-line
+      }
+// removed-next-line
+      depthTexture = device.createTexture({
+// removed-next-line
+        size: [canvasTexture.width, canvasTexture.height],
+// removed-next-line
+        format: 'depth24plus',
+// removed-next-line
+        usage: GPUTextureUsage.RENDER_ATTACHMENT,
+// removed-next-line
+      });
+// removed-next-line
+    }
+// highlight-next-line
+    depthTexture = makeNewTextureIfSizeDifferent(
+// highlight-next-line
+      depthTexture,
+// highlight-next-line
+      canvasTexture, // for size
+// highlight-next-line
+      'depth24plus',
+// highlight-next-line
+      GPUTextureUsage.RENDER_ATTACHMENT,
+// highlight-next-line
+    );
+
+...
+
+    // draw selected objects to postTexture
+    {
+// removed-next-line
+      if (!postTexture ||
+// removed-next-line
+           postTexture.width !== canvasTexture.width)
+// removed-next-line
+           postTexture.height !== canvasTexture.height) {
+// removed-next-line
+        postTexture?.destroy();
+// removed-next-line
+        postTexture = device.createTexture({
+// removed-next-line
+         format: canvasTexture.format,
+// removed-next-line
+         canvasTexture, // for size,
+// removed-next-line
+         usage: GPUTextureUsage.RENDER_ATTACHMENT |
+// removed-next-line
+                GPUTextureUsage.TEXTURE_BINDING,
+// removed-next-line
+        });
+// removed-next-line
+      }
+// highlight-next-line
+      postTexture = makeNewTextureIfSizeDifferent(
+// highlight-next-line
+        postTexture,
+// highlight-next-line
+        canvasTexture, // for size
+// highlight-next-line
+        canvasTexture.format,
+// highlight-next-line
+        GPUTextureUsage.RENDER_ATTACHMENT |
+// highlight-next-line
+        GPUTextureUsage.TEXTURE_BINDING,
+// highlight-next-line
+      );
+      setupPostProcess(postTexture);
+```
+
+あとは、`selectedMeshes`を設定する方法が必要です。すべてを立方体で作り、一部のノードを既定で非表示にしているので、少しだけ複雑になります。`selectedMeshes`を設定するときは、ノードのすべての子を調べてメッシュを探すことで、非表示のノードにも対応します。
+
+```js
+// highlight-next-line
+  function meshUsesNode(mesh, node) {
+// highlight-next-line
+    if (!node) {
+// highlight-next-line
+      return false;
+// highlight-next-line
+    }
+// highlight-next-line
+    if (mesh.node === node) {
+// highlight-next-line
+      return true;
+// highlight-next-line
+    }
+// highlight-next-line
+    for (const child of node.children) {
+// highlight-next-line
+      if (meshUsesNode(mesh, child)) {
+// highlight-next-line
+        return true;
+// highlight-next-line
+      }
+// highlight-next-line
+    }
+// highlight-next-line
+    return false;
+// highlight-next-line
+  }
+
+  const kUnelected = '\u3000'; // full-width space
+  const kSelected = '➡️';
+  const prefixRE = new RegExp(`^(?:${kUnelected}|${kSelected})`);
+
+  function setCurrentSceneGraphNode(node) {
+    trsUIHelper.setTRS(node.source);
+    trsFolder.name(`orientation: ${node.name}`);
+    trsFolder.updateDisplay();
+
+    // Mark which node is selected.
+    for (const b of nodeButtons) {
+      const name = b.button.getName().replace(prefixRE, '');
+      b.button.name(`${b.node === node ? kSelected : kUnelected}${name}`);
+    }
+
+// highlight-next-line
+    selectedMeshes = meshes.filter(mesh => meshUsesNode(mesh, node));
+
+// highlight-next-line
+    render();
+  }
+```
+
+これで、選択したオブジェクトが強調表示されます。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-highlighting.html" href="https://webgpufundamentals.org/webgpu/webgpu-highlighting.html" />
+
+選択したものを強調表示できるようになりました。次は、UIのボタンを使わずに、[ドラッグしてカメラを動かせる](./webgpu-camera-controls.mdx)ようにしましょう。

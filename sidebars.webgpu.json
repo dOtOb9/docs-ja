@@ -25,17 +25,9 @@
               "webgpu/webgpu-multisampling"
             ]
           },
-          {
-            "type": "link",
-            "label": "Immediates（英語）",
-            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-immediates.html"
-          },
+          "webgpu/webgpu-immediates",
           "webgpu/webgpu-constants",
-          {
-            "type": "link",
-            "label": "Miscellaneous Shader Input（英語）",
-            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-miscellaneous-input.html"
-          }
+          "webgpu/webgpu-miscellaneous-input"
         ]
       },
       "webgpu/webgpu-memory-layout",
@@ -97,42 +89,18 @@
         "label": "ポストプロセッシング",
         "items": [
           "webgpu/webgpu-post-processing",
-          {
-            "type": "link",
-            "label": "Image Adjustments（英語）",
-            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-image-adjustments.html"
-          },
-          {
-            "type": "link",
-            "label": "1D Lookup Table (LUT)（英語）",
-            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-1dlut.html"
-          },
-          {
-            "type": "link",
-            "label": "3D Lookup Table (LUT)（英語）",
-            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-3dlut.html"
-          }
+          "webgpu/webgpu-image-adjustments",
+          "webgpu/webgpu-1dlut",
+          "webgpu/webgpu-3dlut"
         ]
       },
       {
         "type": "category",
         "label": "エディタの部品",
         "items": [
-          {
-            "type": "link",
-            "label": "Highlighting（英語）",
-            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-highlighting.html"
-          },
-          {
-            "type": "link",
-            "label": "Camera Controls（英語）",
-            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-camera-controls.html"
-          },
-          {
-            "type": "link",
-            "label": "Picking（英語）",
-            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-picking.html"
-          }
+          "webgpu/webgpu-highlighting",
+          "webgpu/webgpu-camera-controls",
+          "webgpu/webgpu-picking"
         ]
       }
     ]
@@ -150,11 +118,7 @@
     "type": "category",
     "label": "その他のトピック",
     "items": [
-      {
-        "type": "link",
-        "label": "Resizing the Canvas（英語）",
-        "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-resizing-the-canvas.html"
-      },
+      "webgpu/webgpu-resizing-the-canvas",
       "webgpu/webgpu-multiple-canvases",
       "webgpu/webgpu-points",
       "webgpu/webgpu-from-webgl",

@@ -1,0 +1,716 @@
+---
+title: "WebGPU ポストプロセッシング - 3Dルックアップテーブル（3D LUT）"
+sidebar_label: "3Dルックアップテーブル（LUT）"
+description: "3Dルックアップテーブルを使って、さまざまな色調補正を一度に適用する方法"
+---
+
+<SourceLinks source="https://webgpufundamentals.org/webgpu/lessons/webgpu-3dlut.html" />
+
+:::note
+
+この章には公式の日本語訳がないため、このサイトでAI（Claude）が英語から翻訳しました。不自然な箇所は[原文（英語）](https://webgpufundamentals.org/webgpu/lessons/webgpu-3dlut.html)で確認してください。
+
+:::
+
+この記事は、画像の調整に関する短いシリーズの3つ目です。各記事は前の記事の内容を前提にしているので、順番に読むと理解しやすいでしょう。
+
+前回の記事では、[グラデーションマップ](./webgpu-1dlut.mdx)を説明しました。これは1Dルックアップテーブル、略して1D LUTとも呼べます。前回の1D LUTは、幅がnピクセル、高さが1ピクセルでした。3D LUTは、同じ考え方を3次元にしたものです。
+
+仕組みとしては、まず色の立方体を作り、元の画像の色を使ってその立方体を参照します。元の画像の各ピクセルについて、赤、緑、青の値をもとに立方体の中の位置を調べます。3D LUTのその位置から取り出した値が、新しい色になります。
+
+JavaScriptなら次のように書けるでしょう。色が0から255の整数で表され、256x256x256の大きな3次元配列があるとします。ルックアップテーブルを使って色を変換するには、次のようにします。
+
+```js
+    const newColor = lut[origColor.red][origColor.green][origColor.bue];
+```
+
+もちろん、256x256x256の配列はかなり大きくなります。しかし、[テクスチャの記事](./webgpu-textures.mdx)で説明したように、テクスチャは大きさに関係なく、0.0から1.0の値で参照します。
+
+8x8x8の立方体を考えてみましょう。
+
+![](./img/3dlut-rgb.svg)
+
+まず、角を埋めます。0,0,0の角は黒、反対側の1,1,1の角は白です。1,0,0は<span style={{color: 'red'}}>赤</span>、0,1,0は<span style={{color: 'green'}}>緑</span>、0,0,1は<span style={{color: 'blue'}}>青</span>です。
+
+![](./img/3dlut-axis.svg)
+
+次に、各軸に沿って色を加えます。
+
+![](./img/3dlut-edges.svg)
+
+続いて、2つ以上のチャンネルを使う辺に色を加えます。
+
+![](./img/3dlut-standard.svg)
+
+最後に、間の色をすべて埋めます。これが「恒等」（identity）3D LUTです。出力は入力とまったく同じになります。どの色を参照しても、同じ色が返ります。
+
+![](./img/3dlut-standard-lookup.svg)
+
+一方、立方体を琥珀色の濃淡に変えると、3Dルックアップテーブルの同じ位置を参照しても、違う色が出力されます。
+
+![](./img/3dlut-amber-lookup.svg)
+
+この方法を使うと、ルックアップテーブルを差し替えるだけで、さまざまなエフェクトを適用できます。基本的に、入力の色1つだけから計算できるエフェクトなら何でもかまいません。これまでの記事で作ったものもすべて含まれます。色相、コントラスト、彩度、色かぶり、色合い、明るさ、露出、レベル補正、トーンカーブ、ポスタリゼーション、シャドウ、ハイライトなど、多くの調整ができます。さらに、これらすべてを1つのルックアップテーブルにまとめられます。
+
+必要なWGSLは次のとおりです。`apply1DLUT`関数とよく似ています。
+
+```wgsl
+fn apply1DLUT(
+    color: vec3f,
+    lut: texture_2d<f32>,
+    smp: sampler) -> vec3f {
+  let l = luminance(color);
+  let width = f32(textureDimensions(lut, 0).x);
+  let range = (width - 1) / width;
+  let u = 0.5 / width + l * range;
+  return textureSample(lut, smp, vec2f(u, 0.5)).rgb;
+}
+
+// highlight-next-line
+fn apply3DLUT(
+// highlight-next-line
+    color: vec3f,
+// highlight-next-line
+    lut: texture_3d<f32>,
+// highlight-next-line
+    smp: sampler) -> vec3f {
+// highlight-next-line
+  let size = vec3f(textureDimensions(lut, 0));
+// highlight-next-line
+  let range = (size - 1) / size;
+// highlight-next-line
+  let uvw = 0.5 / size + color * range;
+// highlight-next-line
+  return textureSample(lut, smp, uvw).rgb;
+// highlight-next-line
+}
+```
+
+これをシェーダーに適用しましょう。ついでに、ほかの調整はすべて取り除きます。
+
+```wgsl
+struct Uniforms {
+// removed-next-line
+  brightness: f32,
+// removed-next-line
+  contrast: f32,
+  lutAmount: f32,
+};
+
+@group(0) @binding(0) var postTexture2d: texture_2d<f32>;
+@group(0) @binding(1) var postSampler: sampler;
+@group(0) @binding(2) var<uniform> uni: Uniforms;
+// removed-next-line
+@group(1) @binding(0) var lut: texture_2d<f32>;
+// highlight-next-line
+@group(1) @binding(0) var lut: texture_3d<f32>;
+@group(1) @binding(1) var lutSampler: sampler;
+
+@fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+  let color = textureSample(postTexture2d, postSampler, fsInput.texcoord);
+  var rgb = color.rgb;
+// removed-next-line
+  rgb = adjustBrightness(rgb, uni.brightness);
+// removed-next-line
+  rgb = adjustContrast(rgb, uni.contrast);
+// removed-next-line
+  rgb = mix(rgb, apply1DLUT(rgb, lut, lutSampler), uni.lutAmount);
+// highlight-next-line
+  rgb = mix(rgb, apply3DLUT(rgb, lut, lutSampler), uni.lutAmount);
+  return vec4f(rgb, color.a);
+}
+```
+
+これを使うには、3Dテクスチャが必要です。最も単純な3D LUTは、2x2x2の恒等LUTです。*恒等*とは、何も起きないという意味です。1を掛けるのと同じで、LUTで色を参照しても、入力した色がそのまま出力されます。
+
+![](./img/3dlut-standard-2x2.svg)
+
+恒等LUTに必要な色を入れた、2ˣ2ˣ2の3Dテクスチャを作るコードは次のとおりです。
+
+```js
+function makeIdentityLutTexture(device) {
+  const texture = device.createTexture({
+    size: [2, 2, 2],
+    dimension: '3d',
+    format: 'rgba8unorm',
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  });
+
+  const identityLUT = new Uint8Array([
+      0,   0,   0, 255,  // black
+    255,   0,   0, 255,  // red
+      0, 255,   0, 255,  // green
+    255, 255,   0, 255,  // yellow
+      0,   0, 255, 255,  // blue
+    255,   0, 255, 255,  // magenta
+      0, 255, 255, 255,  // cyan
+    255, 255, 255, 255,  // white
+  ]);
+
+  device.queue.writeTexture(
+    { texture },
+    identityLUT,
+    { bytesPerRow: 8, rowsPerImage: 2 },
+    [2, 2, 2],
+  );
+
+  return texture;
+}
+```
+
+これを使うコードも必要です。線形フィルタリングありとなしの、2通りで使ってみましょう。
+
+```js
+  const lutNearestSampler = device.createSampler();
+  const lutLinearSampler = device.createSampler({
+    magFilter: 'linear',
+    minFilter: 'linear',
+  });
+
+  function makeLutBindGroup(texture, sampler) {
+    return device.createBindGroup({
+      layout: postProcessPipeline.getBindGroupLayout(1),
+      entries: [
+        { binding: 0, resource: texture },
+        { binding: 1, resource: sampler },
+      ],
+    });
+  }
+
+  const identityLutTexture = makeIdentityLutTexture(device);
+  const lutBindGroups = [
+    {
+      name: 'identity',
+      bindGroup: makeLutBindGroup(identityLutTexture, lutLinearSampler),
+    },
+    {
+      name: 'identity (nearest)',
+      bindGroup: makeLutBindGroup(identityLutTexture, lutNearestSampler),
+    },
+  ];
+
+  ...
+
+  function postProcess(encoder, srcTexture, dstTexture) {
+    device.queue.writeBuffer(
+      postProcessUniformBuffer,
+      0,
+      new Float32Array([
+// removed-next-line
+        settings.brightness,
+// removed-next-line
+        settings.contrast,
+        settings.lutAmount,
+      ]),
+    );
+
+    postProcessRenderPassDescriptor.colorAttachments[0].view = dstTexture.createView();
+    const pass = encoder.beginRenderPass(postProcessRenderPassDescriptor);
+    pass.setPipeline(postProcessPipeline);
+    pass.setBindGroup(0, postProcessBindGroup);
+// removed-next-line
+    pass.setBindGroup(1, lutBindGroups[settings.lut]);
+// highlight-next-line
+    pass.setBindGroup(1, lutBindGroups[settings.lut].bindGroup);
+    pass.draw(3);
+    pass.end();
+  }
+
+  const settings = {
+// removed-next-line
+    brightness: 0,
+// removed-next-line
+    contrast: 0,
+    lutAmount: 1,
+    lut: 0,
+  };
+
+  const gui = new GUI();
+  gui.onChange(render);
+// removed-next-line
+  gui.add(settings, 'brightness', -1, 1);
+// removed-next-line
+  gui.add(settings, 'contrast', -1, 10);
+  gui.add(settings, 'lutAmount', 0, 1);
+// highlight-next-line
+  const keyValues = Object.fromEntries(lutBindGroups.map(({name}, i) => [name, i]));
+// highlight-next-line
+  gui.add(settings, 'lut', { keyValues });
+
+// removed-next-line
+  const uiElem = document.querySelector('#ui');
+// removed-next-line
+  gradients.forEach((stops, i) => {
+// removed-next-line
+    const div = document.createElement('div');
+// removed-next-line
+    div.className = 'gradient';
+// removed-next-line
+    div.style.background = `linear-gradient(to right,
+// removed-next-line
+      ${stops.map(([r, g, b, stop]) => `rgb(${r}, ${g}, ${b}) ${stop * 100}%`).join(',')}
+// removed-next-line
+    )`;
+// removed-next-line
+    div.addEventListener('click', () => {
+// removed-next-line
+      settings.lut = i;
+// removed-next-line
+      render();
+// removed-next-line
+    });
+// removed-next-line
+    uiElem.append(div);
+// removed-next-line
+  });
+```
+
+これで恒等LUTを使えるようになりました。効果はまったくありませんが😂、フィルタリングなしを試すと、大きな変化が見られます。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-3d-lut.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-3d-lut.html" />
+
+次は、独自のLUTを作ってみましょう。まず、使いたいLUTの解像度を決め、簡単なスクリプトでルックアップ用の立方体のスライスを生成します。
+
+```js
+const ctx = document.querySelector('canvas').getContext('2d');
+
+function drawColorCubeImage(ctx, size) {
+  const canvas = ctx.canvas;
+  canvas.width = size * size;
+  canvas.height = size;
+
+  for (let zz = 0; zz < size; ++zz) {
+    for (let yy = 0; yy < size; ++yy) {
+      for (let xx = 0; xx < size; ++xx) {
+        const r = Math.floor(xx / (size - 1) * 255);
+        const g = Math.floor(yy / (size - 1) * 255);
+        const b = Math.floor(zz / (size - 1) * 255);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(zz * size + xx, yy, 1, 1);
+      }
+    }
+  }
+}
+
+drawColorCubeImage(ctx, 8);
+```
+
+HTMLも必要です。
+
+```html
+<h1>Color Cube Image Maker</h1>
+<div>size:<input id="size" type="number" value="8" min="2" max="64"/></div>
+<p><button type="button">Save...</button></p>
+<div id="cube"><canvas></canvas></div>
+<div>( note: actual image size is
+<span id="width"></span>x<span id="height"></span> )</div>
+</p>
+```
+
+そして、UIを作るJavaScriptです。
+
+```js
+function update(size) {
+  drawColorCubeImage(ctx, size);
+  document.querySelector('#width').textContent = ctx.canvas.width;
+  document.querySelector('#height').textContent = ctx.canvas.height;
+}
+update(8);
+
+function handleSizeChange(event) {
+  const elem = event.target;
+  elem.style.background = '';
+  try {
+    const size = parseInt(elem.value);
+    if (size >= 2 && size <= 64) {
+      update(size);
+    }
+  } catch (e) {
+    elem.style.background = 'red';
+  }
+}
+
+const sizeElem = document.querySelector('#size');
+sizeElem.addEventListener('change', handleSizeChange, true);
+
+const saveData = (function() {
+  const a = document.createElement('a');
+  document.body.appendChild(a);
+  a.style.display = 'none';
+  return function saveData(blob, fileName) {
+    const url = window.URL.createObjectURL(blob);
+    a.href = url;
+    a.download = fileName;
+    a.click();
+  };
+}());
+
+document.querySelector('button').addEventListener('click', () => {
+  ctx.canvas.toBlob((blob) => {
+    saveData(blob, `identity-lut-s${ctx.canvas.height}.png`);
+  });
+});
+```
+
+これで、どんなサイズの恒等3Dルックアップテーブルでも生成できます。[^size]
+
+[^size]: Adobeの.cubeファイルは、一般に33ˣ33ˣ33です。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/3dlut-base-cube-maker.html" href="https://webgpufundamentals.org/webgpu/3dlut-base-cube-maker.html" />
+
+解像度が高いほど細かい調整ができますが、データは立方体なので、必要なサイズが急速に大きくなります。サイズ8の立方体は2KBで済みますが、サイズ64では1MBになります。目的の効果を再現できる範囲で、最も小さいものを使いましょう。
+
+サイズを16にして保存ボタンをクリックすると、次のファイルが得られます。
+
+<img src={require('./img/identity-lut-s16.png').default} alt="サイズ16の恒等LUT" style={{imageRendering: 'pixelated', width: 256}} />
+
+次に、画像編集ソフト（ここではPhotoshop）でサンプル画像を開き、左上の角に3D LUTを貼り付けます。
+
+> 注：最初は、立方体のファイルをPhotoshopの画像の上にドラッグ＆ドロップしてみましたが、うまくいきませんでした。Photoshopが画像を2倍の大きさにしてしまったからです。おそらく、DPIなどを合わせようとしたのでしょう。立方体のファイルを別に開いてから、画像の上にコピー＆ペーストするとうまくいきました。
+
+![](./img/3d-lut-photoshop-before.png)
+
+次に、画像全体の色を変える調整機能を使って、画像を調整します。Photoshopでは、使える調整機能のほとんどが「色調補正」パネルにあります。
+
+![](./img/3d-lut-photoshop-after.png)
+
+画像を好みに合わせて調整すると、左上の角に置いた立方体のスライスにも、同じ調整が適用されていることがわかります。
+
+では、これをどう使えばよいのでしょうか。
+
+まず、`3d-lut-orange-to-green-s16.png`という名前のPNGファイルとして保存しました。メモリを節約するために、LUTがある左上の256ˣ16の部分だけを切り抜いてもよかったのですが、せっかくなので読み込んだ後に切り抜くことにします。この方法のよいところは、.pngファイルを見るだけで、LUTの効果がだいたいわかることです。悪いところは、もちろん通信量が無駄になることです。
+
+読み込むコードは次のとおりです。画像を読み込み、3D LUTの部分だけをキャンバスにコピーし、キャンバスからデータを取得して、1スライスずつテクスチャにアップロードします。
+
+```js
+/**
+ * create a LUT texture from an image URL. You must pass in the size of the LUT
+ * It's assumed to be in the top left corner of the image.
+ *
+ * +---------+---------+---------+---------+---------+---------+---→
+ * |         |         |         |         |         |         |
+ * | layer 0 | layer 1 | layer 2 | layer 3 |   ...   | layer n |
+ * |         |         |         |         |         |         |
+ * +---------+---------+---------+---------+---------+---------+
+ * |
+ * ↓
+ */
+const createLUTTextureFromImage = (function() {
+  const ctx = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+
+  return async function createLUTTextureFromImage(device, url, lutSize) {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    ctx.canvas.width = lutSize * lutSize;
+    ctx.canvas.height = lutSize;
+    ctx.drawImage(img, 0, 0);
+    const imgData = ctx.getImageData(0, 0, lutSize * lutSize, lutSize);
+
+    const texture = device.createTexture({
+      size: [lutSize, lutSize, lutSize],
+      dimension: '3d',
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+
+    for (let z = 0; z < lutSize; ++z) {
+      device.queue.writeTexture(
+        { texture, origin: [0, 0, z] },
+        imgData.data,
+        { offset: z * lutSize * 4, bytesPerRow: imgData.width * 4 },
+        [lutSize, lutSize],
+      );
+    }
+    return texture;
+  };
+})();
+```
+
+独自のLUTを、既存のLUTの一覧に加えましょう。
+
+```js
+// highlight-next-line
+  const lutTextures = [
+// highlight-next-line
+    { name: 'custom',          url: 'resources/images/lut/3d-lut-orange-to-green-s16.png'},
+// highlight-next-line
+  ];
+// highlight-next-line
+  lutBindGroups.push(...await Promise.all(lutTextures.map(async({name, url}) => {
+// highlight-next-line
+    // assumes filename ends in '-s<num>[n]'
+// highlight-next-line
+    // where <num> is the size of the 3DLUT cube
+// highlight-next-line
+    // and [n] means 'no filtering' or 'nearest'
+// highlight-next-line
+    //
+// highlight-next-line
+    // examples:
+// highlight-next-line
+    //    'foo-s16.png' = size:16, filter: true
+// highlight-next-line
+    //    'bar-s8n.png' = size:8, filter: false
+// highlight-next-line
+    const m = /-s(\d+)(n*)\.[^.]+$/.exec(url);
+// highlight-next-line
+    const size = parseInt(m[1]);
+// highlight-next-line
+    const filter = m[2] === '';
+// highlight-next-line
+
+// highlight-next-line
+    const texture = await createLUTTextureFromImage(device, url, size);
+// highlight-next-line
+    const sampler = filter
+// highlight-next-line
+      ? lutLinearSampler
+// highlight-next-line
+      : lutNearestSampler;
+// highlight-next-line
+    return {name, bindGroup: makeLutBindGroup(texture, sampler)};
+// highlight-next-line
+  })));
+```
+
+上のコードからわかるように、LUTのサイズをファイル名の末尾に入れてあります。こうすると、LUTをPNGファイルとして受け渡ししやすくなります。
+
+ついでに、画像形式の3D LUTをもっと読み込んでみましょう。
+
+```js
+  const lutTextures = [
+    { name: 'custom',          url: 'resources/images/lut/3d-lut-orange-to-green-s16.png'},
+// highlight-next-line
+    { name: 'monochrome',      url: 'resources/images/lut/monochrome-s8.png' },
+// highlight-next-line
+    { name: 'sepia',           url: 'resources/images/lut/sepia-s8.png' },
+// highlight-next-line
+    { name: 'saturated',       url: 'resources/images/lut/saturated-s8.png', },
+// highlight-next-line
+    { name: 'posterize',       url: 'resources/images/lut/posterize-s8n.png', },
+// highlight-next-line
+    { name: 'posterize-3-rgb', url: 'resources/images/lut/posterize-3-rgb-s8n.png', },
+// highlight-next-line
+    { name: 'posterize-3-lab', url: 'resources/images/lut/posterize-3-lab-s8n.png', },
+// highlight-next-line
+    { name: 'posterize-4-lab', url: 'resources/images/lut/posterize-4-lab-s8n.png', },
+// highlight-next-line
+    { name: 'posterize-more',  url: 'resources/images/lut/posterize-more-s8n.png', },
+// highlight-next-line
+    { name: 'inverse',         url: 'resources/images/lut/inverse-s8.png', },
+// highlight-next-line
+    { name: 'color negative',  url: 'resources/images/lut/color-negative-s8.png', },
+// highlight-next-line
+    { name: 'funky contrast',  url: 'resources/images/lut/funky-contrast-s8.png', },
+// highlight-next-line
+    { name: 'nightvision',     url: 'resources/images/lut/nightvision-s8.png', },
+// highlight-next-line
+    { name: 'thermal',         url: 'resources/images/lut/thermal-s8.png', },
+// highlight-next-line
+    { name: 'b/w',             url: 'resources/images/lut/black-white-s8n.png', },
+// highlight-next-line
+    { name: 'hue +60',         url: 'resources/images/lut/hue-plus-60-s8.png', },
+// highlight-next-line
+    { name: 'hue +180',        url: 'resources/images/lut/hue-plus-180-s8.png', },
+// highlight-next-line
+    { name: 'hue -60',         url: 'resources/images/lut/hue-minus-60-s8.png', },
+// highlight-next-line
+    { name: 'red to cyan',     url: 'resources/images/lut/red-to-cyan-s8.png' },
+// highlight-next-line
+    { name: 'blues',           url: 'resources/images/lut/blues-s8.png' },
+// highlight-next-line
+    { name: 'infrared',        url: 'resources/images/lut/infrared-s8.png' },
+// highlight-next-line
+    { name: 'radioactive',     url: 'resources/images/lut/radioactive-s8.png' },
+// highlight-next-line
+    { name: 'goolgey',         url: 'resources/images/lut/googley-s8.png' },
+// highlight-next-line
+    { name: 'bgy',             url: 'resources/images/lut/bgy-s8.png' },
+  ];
+```
+
+たくさんのLUTを試せます。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-3d-luts.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-3d-luts.html" />
+
+すべてのLUTを画像に適用すると、次のようになります。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-3dlut.html" />
+
+最後にもう1つ、おまけです。実は、Adobeが定義した標準的なLUT形式があります。[ウェブで検索すると、このLUTファイルがたくさん見つかります](https://www.google.com/search?q=lut+files)。たとえば[このサイト](https://freshluts.com/)には多くのLUTがあります。
+
+簡単な読み込み処理を書きました。残念ながら、この形式には4つの種類があるのに、1種類の例しか見つからなかったので、すべての種類で動くかどうかは確認できていません。
+
+LUTファイルをドラッグ＆ドロップすると適用されるようにしましょう。
+
+まず、ライブラリが必要です。
+
+```js
+import * as lutParser from './resources/lut-reader.js';
+```
+
+次のように使います。
+
+```js
+// removed-next-line
+  dragAndDrop.setup({msg: 'Drop Image File here'});
+// removed-next-line
+  dragAndDrop.onDropFile(readImageFile);
+// highlight-next-line
+  dragAndDrop.setup({msg: 'Drop LUT or Img File here'});
+// highlight-next-line
+  dragAndDrop.onDropFile(readLUTOrImgFile);
+
+// highlight-next-line
+  function ext(s) {
+// highlight-next-line
+    return s.substr(s.lastIndexOf('.') + 1);
+// highlight-next-line
+  }
+// highlight-next-line
+
+// highlight-next-line
+  function readLUTOrImgFile(file) {
+// highlight-next-line
+    const type = ext(file.name);
+// highlight-next-line
+    switch (type.toLowerCase()) {
+// highlight-next-line
+      case 'jpg':
+// highlight-next-line
+      case 'jpeg':
+// highlight-next-line
+      case 'png':
+// highlight-next-line
+      case 'webp':
+// highlight-next-line
+        readImageFile(file);
+// highlight-next-line
+        break;
+// highlight-next-line
+      default:
+// highlight-next-line
+        readLUTFile(file);
+// highlight-next-line
+        break;
+// highlight-next-line
+    }
+// highlight-next-line
+  }
+
+  async function readImageFile(file) {
+    const newImageTexture = await createTextureFromImage(device, URL.createObjectURL(file));
+    imageTexture.destroy();
+    imageTexture = newImageTexture;
+    updateBindGroup();
+    render();
+  }
+
+// highlight-next-line
+  function readLUTFile(file) {
+// highlight-next-line
+    const reader = new FileReader();
+// highlight-next-line
+    reader.onload = (e) => {
+// highlight-next-line
+      const type = ext(file.name);
+// highlight-next-line
+      const name = file.name.substring(file.name.lastIndexOf('/'));
+// highlight-next-line
+      const {size, data} = lutParser.lutTo2D3Drgba8(lutParser.parse(e.target.result, type));
+// highlight-next-line
+      const texture = device.createTexture({
+// highlight-next-line
+        size: [size, size, size],
+// highlight-next-line
+        dimension: '3d',
+// highlight-next-line
+        format: 'rgba8unorm',
+// highlight-next-line
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+// highlight-next-line
+      });
+// highlight-next-line
+      device.queue.writeTexture(
+// highlight-next-line
+        { texture },
+// highlight-next-line
+        data,
+// highlight-next-line
+        { bytesPerRow: size * 4, rowsPerImage: size },
+// highlight-next-line
+        [size, size, size],
+// highlight-next-line
+      );
+// highlight-next-line
+      lutBindGroups.push({
+// highlight-next-line
+        name: (name && name.toLowerCase().trim() !== 'untitled')
+// highlight-next-line
+          ? name
+// highlight-next-line
+          : file.name,
+// highlight-next-line
+        bindGroup: makeLutBindGroup(texture, lutLinearSampler),
+// highlight-next-line
+      });
+// highlight-next-line
+      settings.lut = lutBindGroups.length - 1;
+// highlight-next-line
+      updateGUI();
+// highlight-next-line
+      render();
+// highlight-next-line
+    };
+// highlight-next-line
+
+// highlight-next-line
+    reader.readAsText(file);
+// highlight-next-line
+  }
+```
+
+新しいファイルを選べるように、GUIも更新する必要があります。
+
+```js
+  const gui = new GUI();
+  gui.name('Choose LUT or Drag&Drop LUT File(s)');
+  gui.onChange(render);
+  gui.add(settings, 'amount', 0, 1);
+// removed-next-line
+  const keyValues = Object.fromEntries(lutBindGroups.map(({name}, i) => [name, i]));
+// removed-next-line
+  gui.add(settings, 'lut', { keyValues });
+
+// highlight-next-line
+  let lutGUI;
+// highlight-next-line
+  function updateGUI() {
+// highlight-next-line
+    if (lutGUI) {
+// highlight-next-line
+      gui.remove(lutGUI);
+// highlight-next-line
+    }
+// highlight-next-line
+    const keyValues = Object.fromEntries(lutBindGroups.map(({name}, i) => [name, i]));
+// highlight-next-line
+    lutGUI = gui.add(settings, 'lut', { keyValues });
+// highlight-next-line
+  }
+// highlight-next-line
+  updateGUI();
+```
+
+これで、[AdobeのLUTをダウンロード](https://www.google.com/search?q=lut+files)して、下のサンプルにドラッグ＆ドロップできるはずです。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-3d-luts-w-loader.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-3d-luts-w-loader.html" />
+
+ウェブで見つけたLUTをいくつか画像に適用してみました。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-3dlut.html" />
+
+AdobeのLUTは、ウェブで使うことを想定していません。ファイルが大きいからです（約1MB）。下のサンプルにドラッグ＆ドロップして「Save...」をクリックすると、もっと小さいファイルに変換し、このページで使っているPNG形式で保存できます。PNGファイルはたいてい20分の1ほどの、50KB前後になります。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/adobe-lut-to-png-converter.html" href="https://webgpufundamentals.org/webgpu/adobe-lut-to-png-converter.html" />

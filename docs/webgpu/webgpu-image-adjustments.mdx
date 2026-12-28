@@ -1,0 +1,862 @@
+---
+title: "WebGPU ポストプロセッシング - 画像の調整"
+sidebar_label: "画像の調整"
+description: "明るさ、コントラスト、色相・彩度・輝度を調整するポストプロセッシング"
+---
+
+<SourceLinks source="https://webgpufundamentals.org/webgpu/lessons/webgpu-image-adjustments.html" />
+
+:::note
+
+この章には公式の日本語訳がないため、このサイトでAI（Claude）が英語から翻訳しました。不自然な箇所は[原文（英語）](https://webgpufundamentals.org/webgpu/lessons/webgpu-image-adjustments.html)で確認してください。
+
+:::
+
+この記事は、画像の調整に関する短いシリーズの1つ目です。各記事は前の記事の内容を前提にしているので、順番に読むと理解しやすいでしょう。
+
+[以前の記事](./webgpu-post-processing.mdx)では、ポストプロセッシングの方法を説明しました。よく行われる処理の中には、Photoshop、GIMP、Affinity Photoなどの画像編集ソフトにある「画像の調整」（色調補正）と呼ばれるものがあります。
+
+準備として、画像を読み込んでポストプロセッシングをかけるサンプルを作りましょう。内容は、[以前の記事](./webgpu-post-processing.mdx)の最初の部分と、[テクスチャへの画像の読み込みに関する記事](./webgpu-importing-textures.mdx)の画像を読み込むサンプルを組み合わせたものです。
+
+以前のポストプロセッシングの記事では、まずテクスチャに何かを描画し、次にポストプロセッシングのパスを適用して、そのテクスチャをキャンバスに描画しました。ここでも同じような構成にしますが、最初の部分では、動き回るたくさんの円ではなく画像を描くだけにします。[^one-pass]
+
+[^one-pass]: 厳密に言えば、画像の調整に、画像をテクスチャに描画してから調整を適用するという2つの手順は必要ありません。画像を描くときに調整を適用することもできます。別の処理に分ける利点は、どんな状況でも使えることです。たとえばゲームでは、ポストプロセッシングによる画像の調整を、雰囲気作り、フェードインやフェードアウト、そのほかさまざまなエフェクトに使えます。
+
+シェーダーは次のとおりです。
+
+```wgsl
+struct VSOutput {
+  @builtin(position) position: vec4f,
+  @location(0) texcoord: vec2f,
+};
+
+struct Uniforms {
+  matrix: mat4x4f,
+};
+
+@group(0) @binding(0) var<uniform> uni: Uniforms;
+@group(0) @binding(1) var tex: texture_2d<f32>;
+@group(0) @binding(2) var smp: sampler;
+
+@vertex fn vs(@builtin(vertex_index) vNdx: u32) -> VSOutput {
+  let positions = array(
+    vec2f( 0,  0),
+    vec2f( 1,  0),
+    vec2f( 0,  1),
+    vec2f( 0,  1),
+    vec2f( 1,  0),
+    vec2f( 1,  1),
+  );
+  let pos = positions[vNdx];
+  return VSOutput(
+    uni.matrix * vec4f(pos, 0, 1),
+    pos,
+  );
+}
+
+@fragment fn fs(fsInput: VSOutput) -> @location(0) vec4f {
+  return textureSample(tex, smp, fsInput.texcoord);
+}
+```
+
+このシェーダーには、右上の角に単位四角形（1x1の四角形）を描く処理が直接書き込まれています。これは、[画像をテクスチャに読み込む記事](./webgpu-importing-textures.mdx)の最初の例と実質的に同じものです。今回の違いは、ユニフォームバッファで渡した行列を、四角形の位置に掛けることです。これで、四角形の向き、位置、大きさを変えられます。
+
+これを使うコードは次のとおりです。
+
+```js
+import {mat4} from '../3rdparty/wgpu-matrix.module.js';
+
+async function main() {
+  const adapter = await navigator.gpu?.requestAdapter();
+  const device = await adapter?.requestDevice();
+  if (!device) {
+    fail('need a browser that supports WebGPU');
+    return;
+  }
+
+  // Get a WebGPU context from the canvas and configure it
+  const canvas = document.querySelector('canvas');
+  const context = canvas.getContext('webgpu');
+  const presentationFormat = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({
+    device,
+    format: presentationFormat,
+  });
+
+  const module = device.createShaderModule({
+    code: `
+      struct VSOutput {
+        @builtin(position) position: vec4f,
+        @location(0) texcoord: vec2f,
+      };
+
+      struct Uniforms {
+        matrix: mat4x4f,
+      };
+
+      @group(0) @binding(0) var<uniform> uni: Uniforms;
+      @group(0) @binding(1) var tex: texture_2d<f32>;
+      @group(0) @binding(2) var smp: sampler;
+
+      @vertex fn vs(@builtin(vertex_index) vNdx: u32) -> VSOutput {
+        let positions = array(
+          vec2f( 0,  0),
+          vec2f( 1,  0),
+          vec2f( 0,  1),
+          vec2f( 0,  1),
+          vec2f( 1,  0),
+          vec2f( 1,  1),
+        );
+        let pos = positions[vNdx];
+        return VSOutput(
+          uni.matrix * vec4f(pos, 0, 1),
+          pos,
+        );
+      }
+
+      @fragment fn fs(fsInput: VSOutput) -> @location(0) vec4f {
+        return textureSample(tex, smp, fsInput.texcoord);
+      }
+    `,
+  });
+
+  const pipeline = device.createRenderPipeline({
+    label: 'textured unit quad',
+    layout: 'auto',
+    vertex: {
+      module,
+    },
+    fragment: {
+      module,
+      targets: [{ format: 'rgba8unorm' }],
+    },
+  });
+
+  const renderPassDescriptor = {
+    label: 'our basic canvas renderPass',
+    colorAttachments: [
+      {
+        // view: <- to be filled out when we render
+        clearValue: [0.3, 0.3, 0.3, 1],
+        loadOp: 'clear',
+        storeOp: 'store',
+      },
+    ],
+  };
+
+  const imageUniformBuffer = device.createBuffer({
+    size: 4 * 16,  // mat4x4
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+
+  const imageTexture = await createTextureFromImage(
+    device,
+    'resources/images/david-clode-clown-fish.jpg',
+  );
+
+  const imageSampler = device.createSampler({
+    minFilter: 'linear',
+    magFilter: 'linear',
+  });
+
+  const imageBindGroup = device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: imageUniformBuffer  },
+      { binding: 1, resource: imageTexture },
+      { binding: 2, resource: imageSampler },
+    ],
+  });
+
+```
+
+読み込んでいる画像は、[David Clode](https://unsplash.com/@davidclode)による[こちらの写真](https://unsplash.com/photos/orange-and-white-clown-fish-x9yfTxHpj5w)です。
+
+ポストプロセッシングのコードは、以前の記事の最初の例とほとんど同じです。まだ何の処理もしませんが、余分なユニフォームの構造体は残してあります。ユニフォームバッファを設定するコードをいったん消して、次の手順でまた追加する手間を省くためです。
+
+```js
+  const postProcessModule = device.createShaderModule({
+    code: `
+      struct VSOutput {
+        @builtin(position) position: vec4f,
+        @location(0) texcoord: vec2f,
+      };
+
+      @vertex fn vs(
+        @builtin(vertex_index) vertexIndex : u32,
+      ) -> VSOutput {
+        var pos = array(
+          vec2f(-1.0, -1.0),
+          vec2f(-1.0,  3.0),
+          vec2f( 3.0, -1.0),
+        );
+
+        var vsOutput: VSOutput;
+        let xy = pos[vertexIndex];
+        vsOutput.position = vec4f(xy, 0.0, 1.0);
+        vsOutput.texcoord = xy * vec2f(0.5) + vec2f(0.5);
+        return vsOutput;
+      }
+
+      struct Uniforms {
+// highlight-next-line
+        unused: f32,
+      };
+
+      @group(0) @binding(0) var postTexture2d: texture_2d<f32>;
+      @group(0) @binding(1) var postSampler: sampler;
+      @group(0) @binding(2) var<uniform> uni: Uniforms;
+
+      @fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+// highlight-next-line
+        _ = uni; // so it's included in the bind group
+        let color = textureSample(postTexture2d, postSampler, fsInput.texcoord);
+        var rgb = color.rgb;
+        return vec4f(rgb, color.a);
+      }
+    `,
+  });
+
+  const postProcessPipeline = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module: postProcessModule },
+    fragment: {
+      module: postProcessModule,
+      targets: [ { format: presentationFormat }],
+    },
+  });
+
+  const postProcessSampler = device.createSampler({
+    minFilter: 'linear',
+    magFilter: 'linear',
+  });
+
+  const postProcessRenderPassDescriptor = {
+    label: 'post process render pass',
+    colorAttachments: [
+      { loadOp: 'clear', storeOp: 'store' },
+    ],
+  };
+
+  const postProcessUniformBuffer = device.createBuffer({
+    size: 16,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+
+  let renderTarget;
+  let postProcessBindGroup;
+
+  function setupPostProcess(canvasTexture) {
+    if (renderTarget?.width === canvasTexture.width &&
+        renderTarget?.height === canvasTexture.height) {
+      return;
+    }
+
+    renderTarget?.destroy();
+    renderTarget = device.createTexture({
+      size: canvasTexture,
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    const renderTargetView = renderTarget.createView();
+    renderPassDescriptor.colorAttachments[0].view = renderTargetView;
+
+    postProcessBindGroup = device.createBindGroup({
+      layout: postProcessPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: renderTargetView },
+        { binding: 1, resource: postProcessSampler },
+        { binding: 2, resource: postProcessUniformBuffer  },
+      ],
+    });
+  }
+
+  function postProcess(encoder, srcTexture, dstTexture) {
+    postProcessRenderPassDescriptor.colorAttachments[0].view = dstTexture.createView();
+    const pass = encoder.beginRenderPass(postProcessRenderPassDescriptor);
+    pass.setPipeline(postProcessPipeline);
+    pass.setBindGroup(0, postProcessBindGroup);
+    pass.draw(3);
+    pass.end();
+  }
+```
+
+描画は、`requestAnimationFrame`のループから、必要なときだけ描画する方式に変えます。
+
+```js
+    const canvasTexture = context.getCurrentTexture();
+    setupPostProcess(canvasTexture);
+
+// highlight-next-line
+    // css 'cover'
+// highlight-next-line
+    const canvasAspect = canvas.clientWidth / canvas.clientHeight;
+// highlight-next-line
+    const imageAspect = imageTexture.width / imageTexture.height;
+// highlight-next-line
+    const aspect = canvasAspect / imageAspect;
+// highlight-next-line
+    const aspectScale = aspect > 1 ? [1, aspect, 1] : [1 / aspect, 1, 1];
+// highlight-next-line
+
+// highlight-next-line
+    const matrix = mat4.identity();
+// highlight-next-line
+    mat4.scale(matrix, [2, 2, 1], matrix);
+// highlight-next-line
+    mat4.scale(matrix, aspectScale, matrix);
+// highlight-next-line
+    mat4.translate(matrix, [-0.5, -0.5, 1], matrix);
+// highlight-next-line
+
+// highlight-next-line
+    // Copy our the uniform values to the GPU
+// highlight-next-line
+    device.queue.writeBuffer(imageUniformBuffer, 0, matrix);
+
+    // Draw the image to a texture.
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginRenderPass(renderPassDescriptor);
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, imageBindGroup);
+    pass.draw(6);
+    pass.end();
+
+    postProcess(encoder, renderTarget, canvasTexture);
+
+    const commandBuffer = encoder.finish();
+    device.queue.submit([commandBuffer]);
+  }
+
+  const observer = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const canvas = entry.target;
+      const width = entry.contentBoxSize[0].inlineSize;
+      const height = entry.contentBoxSize[0].blockSize;
+      canvas.width = Math.max(1, Math.min(width, device.limits.maxTextureDimension2D));
+      canvas.height = Math.max(1, Math.min(height, device.limits.maxTextureDimension2D));
+    }
+    render();
+  });
+  observer.observe(canvas);
+```
+
+上のコードは、画像をCSSの`cover`と同じように表示する行列を計算しています。つまり、キャンバス全体が覆われるように画像を拡大縮小します。
+
+細かい機能をいくつか追加しましょう。
+
+まず、画像をドラッグ＆ドロップできるようにします。ヘルパーライブラリを使います。
+
+```js
+// highlight-next-line
+import * as dragAndDrop from './resources/js/drag-and-drop.js';
+
+...
+
+// removed-next-line
+  const imageTexture = await createTextureFromImage(
+// highlight-next-line
+  let imageTexture = await createTextureFromImage(
+    device,
+    'resources/images/david-clode-clown-fish.jpg',
+  );
+
+  const imageSampler = device.createSampler({
+    minFilter: 'linear',
+    magFilter: 'linear',
+  });
+
+// removed-next-line
+  const imageBindGroup = device.createBindGroup({
+// highlight-next-line
+  let imageBindGroup;
+// highlight-next-line
+  function updateBindGroup() {
+// highlight-next-line
+    imageBindGroup = device.createBindGroup({
+// highlight-next-line
+      layout: pipeline.getBindGroupLayout(0),
+// highlight-next-line
+      entries: [
+// highlight-next-line
+        { binding: 0, resource: imageUniformBuffer  },
+// highlight-next-line
+        { binding: 1, resource: imageTexture },
+// highlight-next-line
+        { binding: 2, resource: imageSampler },
+// highlight-next-line
+      ],
+// highlight-next-line
+    });
+// highlight-next-line
+  }
+// highlight-next-line
+  updateBindGroup();
+
+...
+
+// highlight-next-line
+  const gui = new GUI();
+// highlight-next-line
+  gui.name('Drag-n-Drop Image');
+// highlight-next-line
+  gui.onChange(render);
+
+...
+
+// highlight-next-line
+  async function readImageFile(file) {
+// highlight-next-line
+    const newImageTexture = await createTextureFromImage(device, URL.createObjectURL(file));
+// highlight-next-line
+    imageTexture.destroy();
+// highlight-next-line
+    imageTexture = newImageTexture;
+// highlight-next-line
+    updateBindGroup();
+// highlight-next-line
+    render();
+// highlight-next-line
+  }
+// highlight-next-line
+
+// highlight-next-line
+  dragAndDrop.setup({msg: 'Drop Image File here'});
+// highlight-next-line
+  dragAndDrop.onDropFile(readImageFile);
+
+```
+
+`GUI`の部分は必須ではありませんが、画像をドラッグ＆ドロップできることをユーザーに伝えられます。
+
+次に、ほとんどのスマートフォンはドラッグ＆ドロップに対応していないので、画像を貼り付けられるようにしましょう。これにもヘルパーを使います。
+
+```js
+// highlight-next-line
+import onPasteImage from './resources/js/on-paste-image.js';
+
+...
+
+  dragAndDrop.setup({msg: 'Drop Image File here'});
+  dragAndDrop.onDropFile(readImageFile);
+
+// highlight-next-line
+  onPasteImage(readImageFile);
+```
+
+これで、スマートフォンで画像を選んで、サンプルに貼り付けられるはずです。ただし、これが動くのは、サンプルにフォーカスがあるときか、サンプルを単独のページで開いているときだけです。
+
+こうした細かい機能は重要ではないかもしれませんが、わずかな手間で、自分の画像を試せるようになります。
+
+実行すると、次のようになります。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-noop.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-noop.html" />
+
+## 明るさ {/* #a-brightness */}
+
+おそらく最も簡単な画像の調整は「明るさ」です。別の画像を使います。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-image-adjustments.html" />
+
+[写真](https://unsplash.com/photos/a-happy-corgi-dog-rests-outdoors-with-tongue-out-RQFMEBJcolY)：[Alvan Nee](https://unsplash.com/@alvannee)
+
+明るさを調整すると、次のようになります。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-image-adjustments.html" />
+
+明るさの調整値は-1から1までで、意味は次のとおりです。
+
+- 0 = 調整しない
+- -1 = 明るさを100%取り除く
+- +1 = できるだけ明るくする[^hdr]
+
+[^hdr]: HDRでは1より大きくできます。
+
+必要なのは、ポストプロセッシングのフラグメントシェーダーで、明るさの設定値を色に足すことだけです。
+
+シェーダーの変更点は次のとおりです。
+
+```wgsl
+struct VSOutput {
+  @builtin(position) position: vec4f,
+  @location(0) texcoord: vec2f,
+};
+
+// highlight-next-line
+fn adjustBrightness(color: vec3f, brightness: f32) -> vec3f {
+// highlight-next-line
+  return color + brightness;
+// highlight-next-line
+}
+
+@vertex fn vs(
+  @builtin(vertex_index) vertexIndex : u32,
+) -> VSOutput {
+  var pos = array(
+    vec2f(-1.0, -1.0),
+    vec2f(-1.0,  3.0),
+    vec2f( 3.0, -1.0),
+  );
+
+  var vsOutput: VSOutput;
+  let xy = pos[vertexIndex];
+  vsOutput.position = vec4f(xy, 0.0, 1.0);
+  vsOutput.texcoord = xy * vec2f(0.5) + vec2f(0.5);
+  return vsOutput;
+}
+
+struct Uniforms {
+// removed-next-line
+  unused: f32,
+// highlight-next-line
+  brightness: f32,
+};
+
+@group(0) @binding(0) var postTexture2d: texture_2d<f32>;
+@group(0) @binding(1) var postSampler: sampler;
+@group(0) @binding(2) var<uniform> uni: Uniforms;
+
+@fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+// removed-next-line
+  _ = uni; // so it's included in the bind group
+  let color = textureSample(postTexture2d, postSampler, fsInput.texcoord);
+  var rgb = color.rgb;
+// highlight-next-line
+  rgb = adjustBrightness(rgb, uni.brightness);
+  return vec4f(rgb, color.a);
+}
+```
+
+次に、明るさを設定する必要があります。
+
+```js
+  function postProcess(encoder, srcTexture, dstTexture) {
+// highlight-next-line
+    device.queue.writeBuffer(
+// highlight-next-line
+      postProcessUniformBuffer,
+// highlight-next-line
+      0,
+// highlight-next-line
+      new Float32Array([
+// highlight-next-line
+        settings.brightness,
+// highlight-next-line
+      ]),
+// highlight-next-line
+    );
+
+    postProcessRenderPassDescriptor.colorAttachments[0].view = dstTexture.createView();
+    const pass = encoder.beginRenderPass(postProcessRenderPassDescriptor);
+    pass.setPipeline(postProcessPipeline);
+    pass.setBindGroup(0, postProcessBindGroup);
+    pass.draw(3);
+    pass.end();
+  }
+
+// highlight-next-line
+  const settings = {
+// highlight-next-line
+    brightness: 0,
+// highlight-next-line
+  };
+
+  const gui = new GUI();
+  gui.name('Drag-n-Drop Image');
+  gui.onChange(render);
+// highlight-next-line
+  gui.add(settings, 'brightness', -1, 1);
+```
+
+これで、明るさを調整できます。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-brightness.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-brightness.html" />
+
+## コントラスト {/* #a-contrast */}
+
+もう1つ、比較的簡単なのが「コントラスト」です。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-image-adjustments.html" />
+
+コントラストには-1から10までの値を使います。各カラーチャンネルについて、値が0.5より小さければ0の方へ、0.5より大きければ1の方へ押しやります。こうすると、色どうしの差が広がります。
+
+シェーダーの変更点は次のとおりです。
+
+```wgsl
+struct VSOutput {
+  @builtin(position) position: vec4f,
+  @location(0) texcoord: vec2f,
+};
+
+fn adjustBrightness(color: vec3f, brightness: f32) -> vec3f {
+  return color + brightness;
+}
+
+// highlight-next-line
+fn adjustContrast(color: vec3f, contrast: f32) -> vec3f {
+// highlight-next-line
+  let c = contrast + 1.0;
+// highlight-next-line
+  return clamp(0.5 + c * (color - 0.5), vec3f(0), vec3f(1));
+// highlight-next-line
+}
+
+@vertex fn vs(
+  @builtin(vertex_index) vertexIndex : u32,
+) -> VSOutput {
+  var pos = array(
+    vec2f(-1.0, -1.0),
+    vec2f(-1.0,  3.0),
+    vec2f( 3.0, -1.0),
+  );
+
+  var vsOutput: VSOutput;
+  let xy = pos[vertexIndex];
+  vsOutput.position = vec4f(xy, 0.0, 1.0);
+  vsOutput.texcoord = xy * vec2f(0.5) + vec2f(0.5);
+  return vsOutput;
+}
+
+struct Uniforms {
+  brightness: f32,
+// highlight-next-line
+  contrast: f32,
+};
+
+@group(0) @binding(0) var postTexture2d: texture_2d<f32>;
+@group(0) @binding(1) var postSampler: sampler;
+@group(0) @binding(2) var<uniform> uni: Uniforms;
+
+@fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+  let color = textureSample(postTexture2d, postSampler, fsInput.texcoord);
+  var rgb = color.rgb;
+  rgb = adjustBrightness(rgb, uni.brightness);
+// highlight-next-line
+  rgb = adjustContrast(rgb, uni.contrast);
+  return vec4f(rgb, color.a);
+}
+```
+
+上のコードでは、色から0.5を引いています。すると、0.5より小さかった色は負に、0.5より大きかった色は正になります。次に、コントラストの設定値に1を足したものを掛けます。設定値が0なら1を掛けることになり、色は変わりません。最後に0.5を足して戻します。設定値が0より小さいと、色は0.5に近づき、-1ではすべて0.5（グレー）になります[^contrast-note]。設定値が0より大きいと、色は0.5から遠ざかります。
+
+[^contrast-note]: 訳注：原文では「0.5より小さいと」となっていますが、計算式に合わせて「0より小さいと」としました。
+
+ここでも、新しい調整値を設定できるようにする必要があります。
+
+```js
+  function postProcess(encoder, srcTexture, dstTexture) {
+    device.queue.writeBuffer(
+      postProcessUniformBuffer,
+      0,
+      new Float32Array([
+        settings.brightness,
+// highlight-next-line
+        settings.contrast,
+      ]),
+    );
+
+    postProcessRenderPassDescriptor.colorAttachments[0].view = dstTexture.createView();
+    const pass = encoder.beginRenderPass(postProcessRenderPassDescriptor);
+    pass.setPipeline(postProcessPipeline);
+    pass.setBindGroup(0, postProcessBindGroup);
+    pass.draw(3);
+    pass.end();
+  }
+
+  const settings = {
+    brightness: 0,
+// highlight-next-line
+    contrast: 0,
+  };
+
+  const gui = new GUI();
+  gui.name('Drag-n-Drop Image');
+  gui.onChange(render);
+  gui.add(settings, 'brightness', -1, 1);
+// highlight-next-line
+  gui.add(settings, 'contrast', -1, 10);
+```
+
+最大値の10は、適当に決めたものです。0.5との差にコントラストの値を掛けて遠ざけるので、色が0.51でコントラストが10なら、新しい色は0.60（0.5 + 10 \* 0.01）くらいです。1にはまったく届きません。ただし、下のサンプルで試すとわかるように、実際には6を超えるとあまり変化しません。これより大きな値が必要になるのは、コントラストがとても低い画像くらいでしょう。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-contrast.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-contrast.html" />
+
+これらの処理は、順番によって結果が変わることに注意してください。ここでは、明るさを適用してからコントラストを適用しています。コントラストは色を0.5から遠ざけ、明るさは色全体に値を足します。そのため、現在の順番では、明るさの設定によって、コントラストを適用する前の画像のどこを0.5とするかを選んでいることになります。
+
+## 色相・彩度・輝度（HSL） {/* #a-hue-saturation-lightness */}
+
+色相（hue）、彩度（saturation）、輝度（lightness）の調整もよく使われます。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-image-adjustments.html" />
+
+この3つは普通、まとめて扱われます。その理由は、仕組みを見ていくとわかります。
+
+色は、赤、緑、青のチャンネルで表され、それぞれ0から1の値をとることを思い出してください。これは、赤を1つ目、緑を2つ目、青を3つ目の次元とする立方体として表せます。
+
+HSLは、これらの色すべてを円柱に対応付けます。Hは円柱の周りの角度です。Sは中心からの距離で、0が中心（彩度なし）、1が端（彩度が最大）です。Lは円柱の長さ方向の位置で、0が最も暗く（黒）、1が最も明るくなります（白）。
+
+RGB空間のどの色にも、対応するHSLの値があります。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-image-adjustments.html" />
+
+一方の空間から他方への変換は、それほど難しくありません。むしろ、変換を説明するほうが難しいくらいです。ともかく、RGBからHSLに変換するシェーダー関数は次のとおりです。
+
+```wgsl
+struct HSL {
+  h: f32,
+  s: f32,
+  l: f32,
+};
+
+fn rgbToHsl(rgb: vec3f) -> HSL {
+  let cMin = min(min(rgb.r, rgb.b), rgb.g);
+  let cMax = max(max(rgb.r, rgb.b), rgb.g);
+  let delta = cMax - cMin;
+
+  let l = (cMax + cMin) / 2.0;
+  if (delta == 0.0) {
+    return HSL(0, 0, l);
+  }
+
+  var h = 0.0;
+  if (rgb.r == cMax) {
+    h = (rgb.g - rgb.b) / delta;
+  } else if (rgb.g == cMax) {
+    h = 2.0 + (rgb.b - rgb.r) / delta;
+  } else {
+    h = 4.0 + (rgb.r - rgb.g) / delta;
+  }
+  h = h / 6.0;
+  let s = delta / (1.0 - abs(2.0 * l - 1.0));
+  return HSL(h, s, l);
+}
+```
+
+この関数は、0から1の範囲の値を3つ返します。結果を`vec3f`で返すこともできますが、`HSL`構造体を宣言すれば、メンバーを`x`、`y`、`z`ではなく`h`、`s`、`l`という名前で参照できるので、そのほうがよいと考えました。
+
+反対に、HSLからRGBに変換する関数は次のとおりです。
+
+```wgsl
+fn hslToRgb(hsl: HSL) -> vec3f {
+  let c = vec3f(fract(hsl.h), clamp(vec2f(hsl.s, hsl.l), vec2f(0), vec2f(1)));
+  let rgb = clamp(abs((c.x * 6.0 + vec3f(0.0, 4.0, 2.0)) % 6.0 - 3.0) - 1.0, vec3f(0), vec3f(1));
+  return c.z + c.y * (rgb - 0.5) * (1.0 - abs(2.0 * c.z - 1.0));
+}
+```
+
+この関数は、彩度と輝度を0から1の範囲に制限します。また、`fract(hsl.h)`を使っているので、精度の問題を除けば、色相にはどんな値を渡しても安全です。たとえば、彩度を50にしても1に制限されるだけです。色相を75.3にすると、0.3と同じになります。
+
+この2つの関数を使って、シェーダーにHSLの調整を追加します。
+
+```wgsl
+...
+
+// highlight-next-line
+fn adjustHSL(color: vec3f, adjust: HSL) -> vec3f {
+// highlight-next-line
+  let hsl = rgbToHsl(color);
+// highlight-next-line
+  let newHSL = HSL(hsl.h + adjust.h, hsl.s + adjust.s, hsl.l + adjust.l);
+// highlight-next-line
+  return hslToRgb(newHSL);
+// highlight-next-line
+}
+
+...
+
+struct Uniforms {
+  brightness: f32,
+  contrast: f32,
+// highlight-next-line
+  @align(16) hsl: HSL,
+};
+
+@group(0) @binding(0) var postTexture2d: texture_2d<f32>;
+@group(0) @binding(1) var postSampler: sampler;
+@group(0) @binding(2) var<uniform> uni: Uniforms;
+
+@fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+  let color = textureSample(postTexture2d, postSampler, fsInput.texcoord);
+  var rgb = color.rgb;
+// highlight-next-line
+  rgb = adjustHSL(rgb, uni.hsl);
+  rgb = adjustBrightness(rgb, uni.brightness);
+  rgb = adjustContrast(rgb, uni.contrast);
+  return vec4f(rgb, color.a);
+}
+```
+
+ここで目を引くのは、`Uniforms`構造体に`HSL`を追加するときに必要だった`@align(16)`かもしれません。これが必要なのは、[ユニフォームで使う構造体は、既定では16バイト境界にそろえなければならない](./webgpu-memory-layout.mdx#a-struct-array-size-alignment)からです。また、これによって、同じ構造体をユニフォームバッファとストレージバッファの両方で使えるようになります。`@align(16)`を取り除くと、ストレージバッファでしか使えません。WGSLがこのアラインメントを自動で追加しないのは、将来この条件をなくせるようにするためと、構造体のレイアウトを1種類で済ませるためです。もし今`@align(16)`を必須にせず、自動でそろえるようにしていたら、後で制限がなくなったときに多くのコードが壊れてしまいます。[^alignment]
+
+[^alignment]: この制限をなくす作業は、少なくとも新しいデバイスについては[すでに進んでいます](https://github.com/gpuweb/gpuweb/issues/4973)。
+
+これを使うには、新しいユニフォームの値を設定するようにJavaScriptも変更する必要があります。
+
+```js
+  const postProcessUniformBuffer = device.createBuffer({
+// removed-next-line
+    size: 16,
+// highlight-next-line
+    size: 32,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+
+...
+
+  function postProcess(encoder, srcTexture, dstTexture) {
+    device.queue.writeBuffer(
+      postProcessUniformBuffer,
+      0,
+      new Float32Array([
+        settings.brightness,
+        settings.contrast,
+// highlight-next-line
+        0,
+// highlight-next-line
+        0,
+// highlight-next-line
+        settings.hue,
+// highlight-next-line
+        settings.saturation,
+// highlight-next-line
+        settings.lightness,
+      ]),
+    );
+
+    postProcessRenderPassDescriptor.colorAttachments[0].view = dstTexture.createView();
+    const pass = encoder.beginRenderPass(postProcessRenderPassDescriptor);
+    pass.setPipeline(postProcessPipeline);
+    pass.setBindGroup(0, postProcessBindGroup);
+    pass.draw(3);
+    pass.end();
+  }
+
+  const settings = {
+    brightness: 0,
+    contrast: 0,
+// highlight-next-line
+    hue: 0,
+// highlight-next-line
+    saturation: 0,
+// highlight-next-line
+    lightness: 0,
+  };
+
+  const gui = new GUI();
+  gui.name('Drag-n-Drop Image');
+  gui.onChange(render);
+  gui.add(settings, 'brightness', -1, 1);
+  gui.add(settings, 'contrast', -1, 10);
+// highlight-next-line
+  gui.add(settings, 'hue', -0.5, 0.5);
+// highlight-next-line
+  gui.add(settings, 'saturation', -1, 1);
+// highlight-next-line
+  gui.add(settings, 'lightness', -1, 1);
+```
+
+これで、色相、彩度、輝度を調整できるはずです。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-hsl.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-hsl.html" />
+
+画像の調整とポストプロセッシングについて、アイデアがつかめたでしょうか。[次の記事](./webgpu-1dlut.mdx)では、1次元のテクスチャを使って、より柔軟な調整をします。

@@ -641,7 +641,7 @@ WebGPUのプログラミングを特別なものにしているのは、頂点�
 
 ### 簡単なcanvasリサイズ {/* #簡単なcanvasリサイズ */}
 
-別の話題に移る前に、三角形を描くサンプルを利用して「canvasをリサイズする仕組み」を紹介しておきます。canvasサイズの変更については「[canvasのリサイズ](https://webgpufundamentals.org/webgpu/lessons/webgpu-resizing-the-canvas.html)」で記事一本丸ごと使って詳しく説明しています。 ここで紹介するのは簡易版です。
+別の話題に移る前に、三角形を描くサンプルを利用して「canvasをリサイズする仕組み」を紹介しておきます。canvasサイズの変更については「[canvasのリサイズ](./webgpu-resizing-the-canvas.mdx)」で記事一本丸ごと使って詳しく説明しています。 ここで紹介するのは簡易版です。
 
 最初に、CSSを追加してcanvasがページ全体を覆うようにします。
 
@@ -698,7 +698,7 @@ canvas {
     observer.observe(canvas);
 ```
 
-上のコードでは`entries`の全ての要素をforで走査していますが、実際に操作対象となるのは`observe`で指定したcanvas一つだけです。canvasのサイズには、デバイスによる上限の制限があるので、それに配慮しています。この上限を超えてしまうと、WebGPUは、大きすぎるテクスチャを生成しようとしてエラーを出力することになります。また、サイズが0の場合も同様にエラーとなります。 これについては、「[canvasのリサイズ](https://webgpufundamentals.org/webgpu/lessons/webgpu-resizing-the-canvas.html)」の記事で説明します。
+上のコードでは`entries`の全ての要素をforで走査していますが、実際に操作対象となるのは`observe`で指定したcanvas一つだけです。canvasのサイズには、デバイスによる上限の制限があるので、それに配慮しています。この上限を超えてしまうと、WebGPUは、大きすぎるテクスチャを生成しようとしてエラーを出力することになります。また、サイズが0の場合も同様にエラーとなります。 これについては、「[canvasのリサイズ](./webgpu-resizing-the-canvas.mdx)」の記事で説明します。
 
 canvasの解像度が適切に更新できたところで`render`を呼んで再描画しています。元のコードでは無条件で`render`を呼んでいましたが、その部分は不要なのでコードから削除しています。`ResizeObserver`は、observeを開始した時点でのcanvas要素のサイズを報告するため、コールバックを必ず１回は実行するためです。
 

@@ -1,0 +1,1611 @@
+---
+title: "WebGPU カメラの操作"
+sidebar_label: "カメラの操作"
+description: "ドラッグ、ホイール、ピンチで動かせるオービットカメラの作り方"
+---
+
+<SourceLinks source="https://webgpufundamentals.org/webgpu/lessons/webgpu-camera-controls.html" />
+
+:::note
+
+この章には公式の日本語訳がないため、このサイトでAI（Claude）が英語から翻訳しました。不自然な箇所は[原文（英語）](https://webgpufundamentals.org/webgpu/lessons/webgpu-camera-controls.html)で確認してください。
+
+:::
+
+この記事は、3Dエディタの部品を作る短いシリーズの2つ目です。各記事は前の記事の内容を前提にしているので、順番に読むと理解しやすいでしょう。
+
+## オービットカメラ {/* #orbit-camera */}
+
+オービットカメラは、Blender、Unity、Maya、3ds Max、Unrealなど、ほとんどの3Dソフトのエディタで使われているカメラです。アイコンを押したりキーを押したりしながらポインターをドラッグすると、ワールド内のある点を中心にカメラが回ります。
+
+カメラの動きを表す言葉がいくつかあります。私の知る限り、映画に由来するものと航空に由来するものがあります。
+
+- 「パン」（pan）は、カメラをその場で左右に回すこと
+
+  スマートフォンでパノラマ写真を撮るときは、カメラを「パン」しています。
+
+- 「チルト」（tilt）は、カメラを上下に傾けること
+
+  立っているときに、花を撮るためにカメラを下に傾けたり、飛行機を撮るために上に傾けたりする動きです。
+
+- 「ロール」（roll）は、首を左右にかしげるような動き
+
+  水平線が傾いて見えるようになります。
+
+- 「ドリー」（dolly）は、カメラを近づけたり遠ざけたりすること
+
+  「ズーム」と呼ばれることもよくありますが、カメラのレンズのズームは視野を変えることです。一方、「ドリー」では、カメラ自体を対象に近づけたり遠ざけたりします。
+
+- 「トラック」（track）は、カメラを、向いている方向に対して垂直に動かすこと
+
+  推測ですが、[映画のカメラを実際に「レール」（track）の上で動かすこと](https://en.wikipedia.org/wiki/Tracking_shot)に由来するのでしょう。
+
+このような問題の多くは、「リグ」（rig）を作ることで解決できます。3Dの「リグ」とは、一般に、シーングラフのノードで作った階層のことです。制約が加えられていることもあります。
+
+たとえば、次のような階層を作れます。
+
+```text
++-camTarget（回転の中心を固定する）
+  +-camPitch（対象の周りで「パン」できるようにする）
+    +-camTilt（対象の上や下へ「チルト」できるようにする）
+      +-camExtend（カメラを対象に近づけたり遠ざけたりする「ドリー」ができるようにする）
+        +-cam（カメラ行列を得る）
+```
+
+これは、部品を組み合わせた実際の機械のようなものだと想像できます。よいたとえかどうかわかりませんが、戦車で考えると、車体が`camTarget`です。その上で回転する砲塔が`camPitch`、砲身を上下に動かす部分が`camTilt`、砲身そのものが`camExtend`です。砲身は、望遠鏡のように伸び縮みすると考えてください。そして、砲身の先に、**戦車の方を向けて**カメラを取り付けます。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-camera-controls.html" />
+
+上の図では、次のように対応しています。
+
+- 青い土台が`camTarget`
+- 緑の頭部が`camPitch`
+- 赤いヒンジが`camTilt`
+- ピンクまたは紫の砲身が`camExtend`
+- 白い枠の錐台が、`cam`の位置から`camTarget`の方を見ているカメラ
+
+図では、見やすいように部品を積み重ねて表示していますが、実際のリグではすべて同じ位置に重なります。「collapse」にチェックを入れると、本来の位置に移動します。
+
+では、このカメラのリグを作りましょう。
+
+まず、UIを少し調整します。最終的にはシーンをドラッグしてカメラを動かせるようにしたいので、操作パネルを3Dエディタのような配置にしましょう。シーンの上に重ねるのではなく、右側に専用の場所を設けます。また、操作パネルを閉じると、空いた場所までシーンが広がるようにします。
+
+まず、HTMLを変更します。
+
+```html
+<!-- highlight-next-line -->
+<div id="split">
+<!-- highlight-next-line -->
+  <canvas></canvas>
+<!-- highlight-next-line -->
+  <div id="ui"></div>
+<!-- highlight-next-line -->
+</div>
+```
+
+対応するCSSは次のとおりです。
+
+```css
+#split {
+  display: flex;
+  height: 100%;
+}
+#ui {
+  border-left: 1px solid #888;
+}
+#ui.hide-ui {
+  right: 0;
+  position: absolute;
+}
+#split > :nth-child(1) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+```
+
+最後に、UIを`#ui`のdivに移し、UIの状態に応じてdivのCSSクラスを変えます。
+
+```js
+// removed-next-line
+  const gui = new GUI();
+// removed-next-line
+  gui.onChange(render);
+// highlight-next-line
+  const uiElem = document.querySelector('#ui');
+// highlight-next-line
+  const gui = new GUI({
+// highlight-next-line
+    parent: uiElem,
+// highlight-next-line
+  });
+// highlight-next-line
+  gui.onChange(() => {
+// highlight-next-line
+    uiElem.classList.toggle('hide-ui', !gui.isOpen());
+// highlight-next-line
+    render();
+// highlight-next-line
+  });
+```
+
+では、シーングラフのノードを使って、オービットカメラを作り始めましょう。
+
+オービットカメラのリグは次のとおりです。
+
+```js
+  class OrbitCamera {
+    #camTarget;
+    #camPan;
+    #camTilt;
+    #camExtend;
+    #cam;
+
+    constructor() {
+      // Create Camera Rig
+      this.#camTarget = addTRSSceneGraphNode('cam-target');
+      this.#camPan = addTRSSceneGraphNode('cam-pan', this.#camTarget);
+      this.#camTilt = addTRSSceneGraphNode('cam-tilt', this.#camPan);
+      this.#camExtend = addTRSSceneGraphNode('cam-extend', this.#camTilt);
+      this.#cam = addTRSSceneGraphNode('cam', this.#camExtend);
+    }
+
+    setParent(parent) {
+      this.#camTarget.setParent(parent);
+    }
+
+    getCameraMatrix() {
+      return this.#cam.worldMatrix;
+    }
+
+    get pan() { return this.#camPan.source.rotation[1]; }
+    set pan(v) { this.#camPan.source.rotation[1] = v; }
+    get tilt() { return this.#camTilt.source.rotation[0]; }
+    set tilt(v) { this.#camTilt.source.rotation[0] = v; }
+    get radius() { return this.#camExtend.source.translation[2]; }
+    set radius(v) { this.#camExtend.source.translation[2] = v; }
+    get target() { return vec3.copy(this.#camTarget.source.translation); }
+    set target(v) { vec3.copy(v, this.#camTarget.source.translation); }
+  }
+```
+
+これまで必要なかった`vec3.copy`を追加する必要があります。
+
+```js
+const vec3 = {
+// highlight-next-line
+  copy(src, dst) {
+// highlight-next-line
+    dst = dst || new Float32Array(3);
+// highlight-next-line
+    dst.set(src);
+// highlight-next-line
+    return dst;
+// highlight-next-line
+  },
+
+   ...
+```
+
+次に、`OrbitCamera`を使うようにします。
+
+```js
+// highlight-next-line
+  const orbitCamera = new OrbitCamera();
+// highlight-next-line
+  orbitCamera.setParent(root);
+// highlight-next-line
+  orbitCamera.target = [120, 80, 0];
+// highlight-next-line
+  orbitCamera.tilt = Math.PI * -0.2;
+// highlight-next-line
+  orbitCamera.radius = 300;
+
+  ...
+
+  const settings = {
+// removed-next-line
+    cameraRotation: degToRad(-45),
+    showMeshNodes: false,
+    showAllTRS: false,
+  };
+
+// removed-next-line
+  const cameraRadToDegOptions = { min: -180, max: 180, step: 1, converters: GUI.converters.radToDeg };
+
+  const uiElem = document.querySelector('#ui');
+  const gui = new GUI({
+    parent: uiElem,
+  });
+  gui.onChange(() => {
+    uiElem.classList.toggle('hide-ui', !gui.isOpen());
+  });
+// removed-next-line
+  gui.add(settings, 'cameraRotation', cameraRadToDegOptions);
+  gui.add(settings, 'showMeshNodes').onChange(showMeshNodes);
+  gui.add(settings, 'showAllTRS').onChange(showTRS);
+
+  ...
+
+  function render() {
+
+   ...
+
+// removed-next-line
+    // Get the camera's position from the matrix we computed
+// removed-next-line
+    const cameraMatrix = mat4.identity();
+// removed-next-line
+    mat4.translate(cameraMatrix, [120, 100, 0], cameraMatrix);
+// removed-next-line
+    mat4.rotateY(cameraMatrix, settings.cameraRotation, cameraMatrix);
+// removed-next-line
+    mat4.translate(cameraMatrix, [60, 0, 300], cameraMatrix);
+// removed-next-line
+
+// removed-next-line
+    // Compute a view matrix
+// removed-next-line
+    const viewMatrix = mat4.inverse(cameraMatrix);
+
+// highlight-next-line
+    root.updateWorldMatrix();
+// highlight-next-line
+
+// highlight-next-line
+    // make a view matrix from the camera's
+// highlight-next-line
+    const viewMatrix = mat4.inverse(orbitCamera.getCameraMatrix());
+
+    // combine the view and projection matrixes
+    const viewProjectionMatrix = mat4.multiply(projection, viewMatrix);
+
+    const encoder = device.createCommandEncoder();
+    {
+      const pass = encoder.beginRenderPass(renderPassDescriptor);
+      pass.setPipeline(pipeline);
+
+      const ctx = { pass, viewProjectionMatrix };
+// removed-next-line
+      root.updateWorldMatrix();
+      for (const mesh of meshes) {
+        drawMesh(ctx, mesh);
+      }
+
+      pass.end();
+    }
+
+```
+
+たくさんの計算がなくなったことに注目してください。`OrbitCamera`のコードには計算がなく、リグのノードがあるだけです。計算はすべてリグ自体に含まれています。
+
+このままでも動きますが、カメラの設定を変えるのは大変です。UIが既定で表示するのは、平行移動のx、y、zだけか、ノードごとの平行移動、回転、スケールの9つの設定すべてかのどちらかだからです。
+
+そこで、カメラのノードには関係のある設定だけを表示するように、UIに手を加えましょう。シーングラフのノードから設定への対応表を追加します。簡単に短く書けるように、表示したいコントロールを番号の配列で指定します。0、1、2は平行移動のx、y、z、3、4、5は回転のx、y、z、6、7、8はスケールです。ノードに設定がなければ、これまでの規則に従います。
+
+```js
+// highlight-next-line
+  const nodeToUISettings = new Map();
+
+  class OrbitCamera {
+    #camTarget;
+    #camPan;
+    #camTilt;
+    #camExtend;
+    #cam;
+
+    constructor() {
+      // Create Camera Rig
+      this.#camTarget = addTRSSceneGraphNode('cam-target');
+      this.#camPan = addTRSSceneGraphNode('cam-pan', this.#camTarget);
+      this.#camTilt = addTRSSceneGraphNode('cam-tilt', this.#camPan);
+      this.#camExtend = addTRSSceneGraphNode('cam-extend', this.#camTilt);
+      this.#cam = addTRSSceneGraphNode('cam', this.#camExtend);
+
+// highlight-next-line
+      nodeToUISettings.set(this.#camTarget, { trs: [0, 1, 2] });
+// highlight-next-line
+      nodeToUISettings.set(this.#camPan, { trs: [4] });
+// highlight-next-line
+      nodeToUISettings.set(this.#camTilt, { trs: [3] });
+// highlight-next-line
+      nodeToUISettings.set(this.#camExtend, { trs: [2] });
+// highlight-next-line
+      nodeToUISettings.set(this.#cam, { trs: [] });
+    }
+
+    ...
+  }
+
+  ...
+
+// highlight-next-line
+  let currentNode;
+  function setCurrentSceneGraphNode(node) {
+// highlight-next-line
+    currentNode = node;
+    trsUIHelper.setTRS(node.source);
+    trsFolder.name(`orientation: ${node.name}`);
+    trsFolder.updateDisplay();
+
+ +   showTRS();
+
+    // Mark which node is selected.
+    for (const b of nodeButtons) {
+      const name = b.button.getName().replace(prefixRE, '');
+      b.button.name(`${b.node === node ? kSelected : kUnelected}${name}`);
+    }
+
+    selectedMeshes = meshes.filter(mesh => meshUsesNode(mesh, node));
+
+    render();
+  }
+
+  ...
+
+  const alwaysShow = new Set([0, 1, 2]);
+// removed-next-line
+  function showTRS(show) {
+// highlight-next-line
+  function showTRS() {
+// highlight-next-line
+    const ui = nodeToUISettings.get(currentNode);
+    trsControls.forEach((trs, i) => {
+// removed-next-line
+      trs.show(show || alwaysShow.has(i));
+// highlight-next-line
+      const showThis = ui
+// highlight-next-line
+        ? ui.trs?.indexOf(i) >= 0
+// highlight-next-line
+        : (settings.showAllTRS || alwaysShow.has(i));
+// highlight-next-line
+      trs.show(showThis);
+    });
+  }
+=  showTRS(false);
+
+```
+
+これらの変更で、古いカメラのコードを新しい`OrbitCamera`に置き換え、多くの計算を取り除きました。また、カメラのリグのノードがUIに表示され、設定を確認、編集できるようになりました。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-camera-controls-scene-graph-step-01.html" href="https://webgpufundamentals.org/webgpu/webgpu-camera-controls-scene-graph-step-01.html" />
+
+基本ができたので、ポインターによる操作を追加しましょう。
+
+## パンとチルト {/* #a-pan-and-tilt */}
+
+ポインターをドラッグしたときに、パンとチルトを調整するようにしましょう。
+
+まず、ドラッグしたときにキャンバスなどが選択されないように、CSSを少し調整します。
+
+```css
+canvas {
+  display: block;  /* make the canvas act like a block   */
+  width: 100%;     /* make the canvas fill its container */
+  height: 100%;
+/* highlight-next-line */
+  touch-action: none;
+}
+```
+
+次に、こうした変更をまとめるコードをカメラに追加しましょう。`getUpdateHelper`という関数を作ります。この関数は、外からは見えないカメラの状態のうち、必要なものを記録します。返されるヘルパーには、UIのコードから渡された変化量でカメラの状態を変更する関数があります。
+
+```js
+  class OrbitCamera {
+
+   ...
+
+// highlight-next-line
+    getUpdateHelper() {
+// highlight-next-line
+      const startTilt = this.tilt;
+// highlight-next-line
+      const startPan = this.pan;
+// highlight-next-line
+
+// highlight-next-line
+      return {
+// highlight-next-line
+        panAndTilt: (deltaPan, deltaTilt) => {
+// highlight-next-line
+          this.tilt = startTilt - deltaTilt;
+// highlight-next-line
+          this.pan = startPan - deltaPan;
+// highlight-next-line
+        },
+// highlight-next-line
+      };
+// highlight-next-line
+    }
+
+   ...
+
+  }
+```
+
+次に、ポインターの入力を受け取ってヘルパーを作り、変化量を渡す関数を追加します。
+
+```js
+  function addOrbitCameraEventListeners(cam, elem) {
+    let startX;
+    let startY;
+    let camHelper;
+
+    const updateStartPosition = (e) => {
+      startX = e.clientX;
+      startY = e.clientY;
+      camHelper = cam.getUpdateHelper();
+    };
+
+    const onMove = (e) => {
+      if (!canvas.hasPointerCapture(e.pointerId)) {
+        return;
+      }
+
+      const deltaX = e.clientX - startX;
+      const deltaY = e.clientY - startY;
+
+      camHelper.panAndTilt(deltaX * 0.01, deltaY * 0.01);
+      render();
+    };
+
+    const onUp = (e) => {
+      canvas.releasePointerCapture(e.pointerId);
+    };
+
+    const onDown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      updateStartPosition(e);
+    };
+
+    elem.addEventListener('pointerup', onUp);
+    elem.addEventListener('pointercancel', onUp);
+    elem.addEventListener('lostpointercapture', onUp);
+    elem.addEventListener('pointerdown', onDown);
+    elem.addEventListener('pointermove', onMove);
+
+    return () => {
+      elem.removeEventListener('pointerup', onUp);
+      elem.removeEventListener('pointercancel', onUp);
+      elem.removeEventListener('lostpointercapture', onUp);
+      elem.removeEventListener('pointerdown', onDown);
+      elem.removeEventListener('pointermove', onMove);
+    };
+  }
+
+  addOrbitCameraEventListeners(orbitCamera, canvas);
+```
+
+コードはとても単純です。`pointerdown`で`cam.getUpdateHelper`を呼び出し、現在の`pan`と`tilt`を記録します。現在のポインターの位置も記録します。`pointermove`では、ポインターの開始位置からの変化量を計算し、それをヘルパーに渡して`pan`と`tilt`を調整します。基本的にはこれだけです。`addOrbitCameraEventListeners`は、必要な場合に備えて、リスナーを削除する関数も返します。
+
+もう1つ小さな変更として、GUIが値の更新を確認するようにしましょう。こうすると、ポインターをドラッグして`pan`や`tilt`を変えたときに、UIの値も自動で更新されます。
+
+```js
+// removed-next-line
+  const trsFolder = gui.addFolder('orientation');
+// highlight-next-line
+  const trsFolder = gui.addFolder('orientation').listen();
+```
+
+キャンバスの上でドラッグしてみてください。`cam-tilt`や`cam-pan`のノードを選ぶと、ドラッグに合わせて値が変わるのがわかります。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-camera-controls-scene-graph-step-02.html" href="https://webgpufundamentals.org/webgpu/webgpu-camera-controls-scene-graph-step-02.html" />
+
+## トラック {/* #a-track */}
+
+シフトなどの修飾キーを押しながらドラッグすると、パンやチルトの代わりにカメラを「トラック」（平行移動）する、という操作もよくあります。
+
+これを追加しましょう。まず、新しい計算用の関数がいくつか必要です。
+
+```js
+const vec3 = {
+// highlight-next-line
+  create() {
+// highlight-next-line
+    return new Float32Array(3);
+// highlight-next-line
+  },
+
+  ...
+
+// highlight-next-line
+  add(a, b, dst) {
+// highlight-next-line
+      dst = dst || new Float32Array(3);
+// highlight-next-line
+
+// highlight-next-line
+      dst[0] = a[0] + b[0];
+// highlight-next-line
+      dst[1] = a[1] + b[1];
+// highlight-next-line
+      dst[2] = a[2] + b[2];
+// highlight-next-line
+
+// highlight-next-line
+      return dst;
+// highlight-next-line
+  },
+// highlight-next-line
+
+// highlight-next-line
+  transformMat3(v, m, dst) {
+// highlight-next-line
+    dst = dst ?? new Float32Array(3);
+// highlight-next-line
+
+// highlight-next-line
+    const x = v[0];
+// highlight-next-line
+    const y = v[1];
+// highlight-next-line
+    const z = v[2];
+// highlight-next-line
+
+// highlight-next-line
+    dst[0] = x * m[0] + y * m[4] + z * m[8];
+// highlight-next-line
+    dst[1] = x * m[1] + y * m[5] + z * m[9];
+// highlight-next-line
+    dst[2] = x * m[2] + y * m[6] + z * m[10];
+// highlight-next-line
+
+// highlight-next-line
+    return dst;
+// highlight-next-line
+  },
+}
+```
+
+`create`は、3つの0が入ったvec3を作るだけです。`add`は2つのvec3を足します。`transformMat3`は、ベクトルに3x3行列を掛けます。これは、[ライティングのための法線を説明したとき](./webgpu-lighting-directional.mdx#法線の紹介)にも出てきました。そこでは、WGSLで法線（vec3f）に法線行列（mat3x3f）を掛けました。ここでは、実質的に同じことをJavaScriptで行います。ただし、向きを変えるのは法線ではなく、ポインターの動きです。
+
+これで、ヘルパーを更新できます。
+
+```js
+  class OrbitCamera {
+
+    ...
+
+    getUpdateHelper() {
+      const startTilt = this.tilt;
+      const startPan = this.pan;
+// highlight-next-line
+      const startCameraMatrix = mat4.copy(this.getCameraMatrix());
+// highlight-next-line
+      const startTarget = vec3.copy(this.target);
+
+      return {
+        panAndTilt: (deltaPan, deltaTilt) => {
+          this.tilt = startTilt - deltaTilt;
+          this.pan = startPan - deltaPan;
+        },
+// highlight-next-line
+        track: (deltaX, deltaY) => {
+// highlight-next-line
+          const direction = vec3.transformMat3([deltaX, deltaY, 0], startCameraMatrix);
+// highlight-next-line
+          this.target = vec3.add(startTarget, direction);
+// highlight-next-line
+        },
+      };
+    }
+```
+
+`track`は、xyの変化量を受け取り、カメラ行列の左上の3x3行列を掛けます。すると、カメラの向きに対して垂直な方向の移動に変わります。あとは、それをターゲットに足すだけです。
+
+次に、ポインターイベントのコードから`track`を呼び出します。
+
+```js
+  function addOrbitCameraEventListeners(cam, elem) {
+    let startX;
+    let startY;
+// highlight-next-line
+    let lastMode;
+    let camHelper;
+
+    const updateStartPosition = (e) => {
+      startX = e.clientX;
+      startY = e.clientY;
+      camHelper = cam.getUpdateHelper();
+    };
+
+    const onMove = (e) => {
+      if (!canvas.hasPointerCapture(e.pointerId)) {
+        return;
+      }
+
+// highlight-next-line
+      const mode = e.shiftKey
+// highlight-next-line
+        ? 'track'
+// highlight-next-line
+        : 'panAndTilt';
+// highlight-next-line
+
+// highlight-next-line
+      if (mode !== lastMode) {
+// highlight-next-line
+        lastMode = mode;
+// highlight-next-line
+        updateStartPosition(e);
+// highlight-next-line
+      }
+
+      const deltaX = e.clientX - startX;
+      const deltaY = e.clientY - startY;
+
+// highlight-next-line
+      switch (mode) {
+// highlight-next-line
+        case 'track': {
+// highlight-next-line
+          const s = cam.radius * 0.001;
+// highlight-next-line
+          camHelper.track(-deltaX * s, deltaY * s);
+// highlight-next-line
+          break;
+// highlight-next-line
+        }
+// highlight-next-line
+        case 'panAndTilt':
+// highlight-next-line
+          camHelper.panAndTilt(deltaX * 0.01, deltaY * 0.01);
+// highlight-next-line
+          break;
+// highlight-next-line
+      }
+
+      render();
+    };
+
+    const onUp = (e) => {
+      canvas.releasePointerCapture(e.pointerId);
+    };
+
+    const onDown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      updateStartPosition(e);
+    };
+
+    elem.addEventListener('pointerup', onUp);
+    elem.addEventListener('pointercancel', onUp);
+    elem.addEventListener('lostpointercapture', onUp);
+    elem.addEventListener('pointerdown', onDown);
+    elem.addEventListener('pointermove', onMove);
+
+    return () => {
+      elem.removeEventListener('pointerup', onUp);
+      elem.removeEventListener('pointercancel', onUp);
+      elem.removeEventListener('lostpointercapture', onUp);
+      elem.removeEventListener('pointerdown', onDown);
+      elem.removeEventListener('pointermove', onMove);
+    };
+  }
+```
+
+上のイベント処理のコードは、シフトキーを押しているかどうかに応じてモードを決めます。モードが切り替わったら、開始時の値を記録し直す必要があります。その後、モードに応じて処理を分けます。
+
+`'track'`モードでは、ポインターの変化量をヘルパーの`track`関数に渡します。変化量には、半径（ターゲットからの距離）を掛けます。こうすると、近くにいるときは少しずつ動くようになります。
+
+マウスの中ボタンを使ったときにも、トラックするようにできます。
+
+```js
+// removed-next-line
+      const mode = e.shiftKey
+// highlight-next-line
+      const mode = e.shiftKey || (e.buttons & 4) !== 0
+        ? 'track'
+        : 'panAndTilt';
+```
+
+これで、マウスのホイールを押したままマウスを動かしても、トラックできます。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-camera-controls-scene-graph-step-03.html" href="https://webgpufundamentals.org/webgpu/webgpu-camera-controls-scene-graph-step-03.html" />
+
+## ホイールでドリー {/* #a-dolly-by-wheel */}
+
+次に、よくある操作として、スクロールホイールによるズーム（「ドリー」）を追加しましょう。
+
+まず、ヘルパーを更新します。
+
+```js
+  class OrbitCamera {
+    ...
+
+    getUpdateHelper() {
+      const startTilt = this.tilt;
+      const startPan = this.pan;
+// highlight-next-line
+      const startRadius = this.radius;
+      const startCameraMatrix = mat4.copy(this.getCameraMatrix());
+      const startTarget = vec3.copy(this.target);
+
+      return {
+        panAndTilt: (deltaPan, deltaTilt) => {
+          this.tilt = startTilt - deltaTilt;
+          this.pan = startPan - deltaPan;
+        },
+        track: (deltaX, deltaY) => {
+          const direction = vec3.transformMat3([deltaX, deltaY, 0], startCameraMatrix);
+          this.target = vec3.add(startTarget, direction);
+        },
+// highlight-next-line
+        dolly: (delta) => {
+// highlight-next-line
+          this.radius = startRadius + delta;
+// highlight-next-line
+        },
+      };
+    }
+
+    ...
+  }
+```
+
+そして、これを使います。
+
+```js
+  function addOrbitCameraEventListeners(cam, elem) {
+
+  ...
+
+
+// highlight-next-line
+    // Dolly when the user uses the wheel
+// highlight-next-line
+    const onWheel = (e) => {
+// highlight-next-line
+      e.preventDefault();
+// highlight-next-line
+      const helper = cam.getUpdateHelper();
+// highlight-next-line
+      helper.dolly(cam.radius * 0.001 * e.deltaY);
+// highlight-next-line
+      render();
+// highlight-next-line
+    };
+
+    elem.addEventListener('pointerup', onUp);
+    elem.addEventListener('pointercancel', onUp);
+    elem.addEventListener('lostpointercapture', onUp);
+    elem.addEventListener('pointerdown', onDown);
+    elem.addEventListener('pointermove', onMove);
+// highlight-next-line
+    elem.addEventListener('wheel', onWheel);
+
+    return () => {
+      elem.removeEventListener('pointerup', onUp);
+      elem.removeEventListener('pointercancel', onUp);
+      elem.removeEventListener('lostpointercapture', onUp);
+      elem.removeEventListener('pointerdown', onDown);
+      elem.removeEventListener('pointermove', onMove);
+// highlight-next-line
+      elem.removeEventListener('wheel', onWheel);
+    };
+  }
+```
+
+この小さな変更で、マウスのホイール（ノートパソコンでは2本指）を使って拡大、縮小（ドリー）できるはずです。
+
+このコードは、半径の1000分の1を単位として調整します。多くのシーンで試したわけではありませんが、近すぎるときに同じ速さで動かしたくはないので、妥当だと思います。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-camera-controls-scene-graph-step-04.html" href="https://webgpufundamentals.org/webgpu/webgpu-camera-controls-scene-graph-step-04.html" />
+
+## ピンチでドリー {/* #a-dolly-by-pinch */}
+
+モバイルでは、ピンチでズームするのが一般的です。これを追加しましょう。
+
+```js
+  function addOrbitCameraEventListeners(cam, elem) {
+    let startX;
+    let startY;
+    let lastMode;
+    let camHelper;
+// highlight-next-line
+    let startPinchDistance;
+// highlight-next-line
+    const pointerToLastPosition = new Map();
+
+// highlight-next-line
+    const computePinchDistance = () => {
+// highlight-next-line
+      const pos = [...pointerToLastPosition.values()];
+// highlight-next-line
+      const dx = pos[0].x - pos[1].x;
+// highlight-next-line
+      const dy = pos[0].y - pos[1].y;
+// highlight-next-line
+      return Math.hypot(dx, dy);
+// highlight-next-line
+    };
+
+    const updateStartPosition = (e) => {
+      startX = e.clientX;
+      startY = e.clientY;
+// highlight-next-line
+      if (pointerToLastPosition.size === 2) {
+// highlight-next-line
+        startPinchDistance = computePinchDistance();
+// highlight-next-line
+      }
+      camHelper = cam.getUpdateHelper();
+    };
+
+    const onMove = (e) => {
+// removed-next-line
+      if (!canvas.hasPointerCapture(e.pointerId)) {
+// highlight-next-line
+      if (!pointerToLastPosition.has(e.pointerId) ||
+// highlight-next-line
+          !canvas.hasPointerCapture(e.pointerId)) {
+        return;
+      }
+// highlight-next-line
+      pointerToLastPosition.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+// removed-next-line
+      const mode = e.shiftKey || (e.buttons & 4) !== 0
+// highlight-next-line
+      const mode = pointerToLastPosition.size === 2
+// highlight-next-line
+        ? 'pinch'
+// highlight-next-line
+        : pointerToLastPosition.size > 2
+// highlight-next-line
+        ? 'undefined'
+// highlight-next-line
+        : e.shiftKey || (e.buttons & 4) !== 0
+        ? 'track'
+        : 'panAndTilt';
+
+      if (mode !== lastMode) {
+        lastMode = mode;
+        updateStartPosition(e);
+      }
+
+      const deltaX = e.clientX - startX;
+      const deltaY = e.clientY - startY;
+
+      switch (mode) {
+// highlight-next-line
+        case 'pinch': {
+// highlight-next-line
+          const pinchDistance = computePinchDistance();
+// highlight-next-line
+          const delta = pinchDistance - startPinchDistance;
+// highlight-next-line
+          camHelper.dolly(cam.radius * 0.002 * -delta);
+// highlight-next-line
+          break;
+// highlight-next-line
+        }
+        case 'track': {
+          const s = cam.radius * 0.001;
+          camHelper.track(-deltaX * s, deltaY * s);
+          break;
+        }
+        case 'panAndTilt':
+          camHelper.panAndTilt(deltaX * 0.01, deltaY * 0.01);
+          break;
+      }
+
+      render();
+    };
+
+    const onUp = (e) => {
+// highlight-next-line
+     pointerToLastPosition.delete(e.pointerId);
+     canvas.releasePointerCapture(e.pointerId);
+    };
+
+    const onDown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+// highlight-next-line
+      pointerToLastPosition.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      updateStartPosition(e);
+    };
+
+    ...
+  }
+```
+
+これで、すべてのポインターの開始位置を追跡するようになりました。ポインターが2つならピンチとして扱い、3つ以上なら何もしません。1つだけなら、これまでと同じ動作です。
+
+`computePinchDistance`は、2つの位置を取得して、その間の距離を計算します。これを使うと、ピンチを始めたときの距離と、その後の距離を記録して、ズームに反映できます。
+
+タッチスクリーン付きのノートパソコン、タブレット、スマートフォンを使っているなら、試してみてください。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-camera-controls-scene-graph-step-05.html" href="https://webgpufundamentals.org/webgpu/webgpu-camera-controls-scene-graph-step-05.html" />
+
+## ダブルタップしてドラッグでドリー {/* #a-dolly-by-double-tab-drag */}
+
+もう1つ追加しましょう。画面をダブルタップしてからそのまま指をドラッグすると、ズームするアプリもよくあります。たとえばGoogleマップがそうです。これを追加しましょう。
+
+```js
+  function addOrbitCameraEventListeners(cam, elem) {
+    let startX;
+    let startY;
+    let lastMode;
+    let camHelper;
+// highlight-next-line
+    let doubleTapMode;
+// highlight-next-line
+    let lastSingleTapTime;
+    let startPinchDistance;
+    const pointerToLastPosition = new Map();
+
+    ...
+
+    const onMove = (e) => {
+      if (!pointerToLastPosition.has(e.pointerId) ||
+          !canvas.hasPointerCapture(e.pointerId)) {
+        return;
+      }
+      pointerToLastPosition.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      const mode = pointerToLastPosition.size === 2
+        ? 'pinch'
+        : pointerToLastPosition.size > 2
+        ? 'undefined'
+// highlight-next-line
+        : doubleTapMode
+// highlight-next-line
+        ? 'doubleTapZoom'
+        : e.shiftKey || (e.buttons & 4) !== 0
+        ? 'track'
+        : 'panAndTilt';
+
+      if (mode !== lastMode) {
+        lastMode = mode;
+        updateStartPosition(e);
+      }
+
+      const deltaX = e.clientX - startX;
+      const deltaY = e.clientY - startY;
+
+      switch (mode) {
+        case 'pinch': {
+          const pinchDistance = computePinchDistance();
+          const delta = pinchDistance - startPinchDistance;
+          camHelper.dolly(cam.radius * 0.002 * -delta);
+          break;
+        }
+        case 'track': {
+          const s = cam.radius * 0.001;
+          camHelper.track(-deltaX * s, deltaY * s);
+          break;
+        }
+        case 'panAndTilt':
+          camHelper.panAndTilt(deltaX * 0.01, deltaY * 0.01);
+          break;
+// highlight-next-line
+        case 'doubleTapZoom':
+// highlight-next-line
+          camHelper.dolly(cam.radius * 0.002 * deltaY);
+// highlight-next-line
+          break;
+      }
+
+      render();
+    };
+
+    const onUp = (e) => {
+      pointerToLastPosition.delete(e.pointerId);
+      canvas.releasePointerCapture(e.pointerId);
+// highlight-next-line
+      if (pointerToLastPosition.size === 0) {
+// highlight-next-line
+        doubleTapMode = false;
+// highlight-next-line
+      }
+    };
+
+// highlight-next-line
+    const kDoubleClickTimeMS = 300;
+    const onDown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointerToLastPosition.set(e.pointerId, { x: e.clientX, y: e.clientY });
+// highlight-next-line
+      if (pointerToLastPosition.size === 1) {
+// highlight-next-line
+        if (!doubleTapMode) {
+// highlight-next-line
+          const now = performance.now();
+// highlight-next-line
+          const deltaTime = now - lastSingleTapTime;
+// highlight-next-line
+          if (deltaTime < kDoubleClickTimeMS) {
+// highlight-next-line
+            doubleTapMode = true;
+// highlight-next-line
+          }
+// highlight-next-line
+          lastSingleTapTime = now;
+// highlight-next-line
+        }
+// highlight-next-line
+      } else {
+// highlight-next-line
+        doubleTapMode = false;
+// highlight-next-line
+      }
+      updateStartPosition(e);
+    };
+
+    ...
+  }
+```
+
+このコードは、ポインター1つの`pointerdown`かどうかを確認し、前回のポインター1つの`pointerdown`からの時間を調べます。`kDoubleClickTime`より短ければ`doubleTapMode`になり、2回目のタップを始めた位置からの距離に応じてズームを調整します。
+
+現在のところ、これはマウスでもタッチスクリーンでも動きます。マウスでも適切な操作でしょうか。試してみてください。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-camera-controls-scene-graph-step-06.html" href="https://webgpufundamentals.org/webgpu/webgpu-camera-controls-scene-graph-step-06.html" />
+
+## カメラがルートにない場合 {/* #a-camera-not-at-root */}
+
+まだ扱っていない問題があります。シーングラフの中にある`OrbitCamera`が、グラフのルートにない場合です。
+
+たとえば、倒れた塔に取り付けられたカメラだとしましょう。塔が倒れているので、カメラは地面に対して水平ではありません。
+
+チルト、パン、ドリーは、どれもカメラ自体を基準にしているので、何も変える必要がありません。しかし、トラックでは追加の処理が必要です。カメラのターゲットは、親ノードを基準にしているからです。
+
+これを直すには、まず、誤解を招く`target`のセッターを取り除いたほうがよいでしょう。代わりに、カメラの親を考慮する`setTarget`関数を作ります。
+
+```js
+  class OrbitCamera {
+
+   ...
+
+    get target() { return vec3.copy(this.#camTarget.source.translation); }
+// removed-next-line
+    set target(v) { vec3.copy(v, this.#camTarget.source.translation); }
+_    setTarget(worldPosition) {
+_      const inv = mat4.inverse(this.#camTarget.parent?.worldMatrix ?? mat4.identity());
+_      vec3.transformMat4(worldPosition, inv, this.#camTarget.source.translation);
+_    }
+  }
+```
+
+`vec3.transformMat4`も追加する必要があります。これは、頂点シェーダーの`uni.matrix * vert.position`と同じ計算を、JavaScriptに書き換えたものです。
+
+```js
+const vec3 = {
+  ...
+  transformMat3(v, m, dst) {
+    dst = dst ?? new Float32Array(3);
+
+    const x = v[0];
+    const y = v[1];
+    const z = v[2];
+
+    dst[0] = x * m[0] + y * m[4] + z * m[8];
+    dst[1] = x * m[1] + y * m[5] + z * m[9];
+    dst[2] = x * m[2] + y * m[6] + z * m[10];
+
+    return dst;
+  },
+
+// highlight-next-line
+  transformMat4(v, m, dst) {
+// highlight-next-line
+    dst = dst ?? new Float32Array(3);
+// highlight-next-line
+
+// highlight-next-line
+    const x = v[0];
+// highlight-next-line
+    const y = v[1];
+// highlight-next-line
+    const z = v[2];
+// highlight-next-line
+    const w = (m[3] * x + m[7] * y + m[11] * z + m[15]) || 1;
+// highlight-next-line
+
+// highlight-next-line
+    dst[0] = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w;
+// highlight-next-line
+    dst[1] = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
+// highlight-next-line
+    dst[2] = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w;
+// highlight-next-line
+
+// highlight-next-line
+    return dst;
+// highlight-next-line
+  },
+};
+```
+
+セッターを取り除いたので、それを使っていたコードを直す必要があります。
+
+```js
+  const orbitCamera = new OrbitCamera();
+  orbitCamera.setParent(root);
+// removed-next-line
+  orbitCamera.target = [120, 80, 0];
+// highlight-next-line
+  orbitCamera.setTarget([120, 80, 0]);
+  orbitCamera.tilt = Math.PI * -0.2;
+  orbitCamera.radius = 300;
+```
+
+ヘルパーの`track`関数も書き換えます。カメラがルートにない場合を考慮し、変化量をカメラの親を基準にしたものに直します。
+
+```js
+  class OrbitCamera {
+
+    ...
+
+    getUpdateHelper() {
+
+      ...
+
+        track: (deltaX, deltaY) => {
+// removed-next-line
+          const direction = vec3.transformMat3([deltaX, deltaY, 0], startCameraMatrix);
+// removed-next-line
+          this.target = vec3.add(startTarget, direction);
+// highlight-next-line
+          const worldDirection = vec3.transformMat3([deltaX, deltaY, 0], startCameraMatrix);
+// highlight-next-line
+          const inv = mat4.inverse(this.#camTarget.parent?.worldMatrix ?? mat4.identity());
+// highlight-next-line
+          const cameraDirection = vec3.transformMat3(worldDirection, inv);
+// removed-next-line
+          this.target = vec3.add(startTarget, cameraDirection);
+// highlight-next-line
+          vec3.add(startTarget, cameraDirection, this.#camTarget.source.translation);
+        },
+
+      ...
+    }
+  }
+```
+
+前のコードで計算していたのは、ワールド空間での方向でした。カメラがルートにあるときは、それで問題ありませんでした。今度は、カメラの親の`worldMatrix`の逆行列を掛けます。すると、変化量が親を基準にしたものに変わります。これが必要な値です。
+
+カメラを、追加のシーングラフノードの上に置いてみましょう。
+
+```js
+  const orbitCamera = new OrbitCamera();
+// removed-next-line
+  orbitCamera.setParent(root);
+// highlight-next-line
+  const extraRot = addTRSSceneGraphNode('extra-rot', root, { rotation: [0, 0, Math.PI * 0.35] });
+// highlight-next-line
+  const extraMov = addTRSSceneGraphNode('extra-mov', extraRot, { translation: [-30, -90, 40] });
+// highlight-next-line
+  orbitCamera.setParent(extraMov);
+```
+
+トラックがこれまでどおり動くことがわかるはずです。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-camera-controls-scene-graph-step-07.html" href="https://webgpufundamentals.org/webgpu/webgpu-camera-controls-scene-graph-step-07.html" />
+
+## 選択したものを画面に収める {/* #a-frame-selected */}
+
+もう1つの重要な機能は、オブジェクトを選んで「Frame Selected」を選択すると、そのオブジェクトが見えるようにカメラが移動することです。これには、各オブジェクトの大きさを知る必要があります。今回は、画面にあるものがすべて単位立方体だとわかっています。データに範囲の情報を持たせるようにしますが、今のところは、すべて立方体を覆う値にしておきます。
+
+```js
+function createCubeVertices() {
+  const positions = [
+    // left
+    0, 0,  0,
+    0, 0, -1,
+    0, 1,  0,
+    0, 1, -1,
+
+    // right
+    1, 0,  0,
+    1, 0, -1,
+    1, 1,  0,
+    1, 1, -1,
+  ];
+
+  ...
+
+  return {
+    vertexData,
+    numVertices,
+// highlight-next-line
+    aabb: {
+// highlight-next-line
+      min: [ 0,  0, -1],
+// highlight-next-line
+      max: [ 1,  1,  0],
+// highlight-next-line
+    },
+  };
+```
+
+`aabb`は、軸平行境界ボックス（Axis Aligned Bounding Box）の略です。値が立方体に合っていることは簡単にわかります。別のデータを使う場合は、データを調べて最小値と最大値を求める必要があります。
+
+このデータを、メッシュの頂点データまで渡す必要があります。
+
+```js
+// removed-next-line
+  function createVertices({vertexData, numVertices}, name) {
+  function createVertices({vertexData, numVertices, aabb}, name) {
+    const vertexBuffer = device.createBuffer({
+      label: `${name}: vertex buffer vertices`,
+      size: vertexData.byteLength,
+      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(vertexBuffer, 0, vertexData);
+    return {
+      vertexBuffer,
+      numVertices,
+// highlight-next-line
+      aabb,
+    };
+```
+
+メッシュはシーングラフによって向きが変わっているので、メッシュを受け取り、ワールド空間でのAABBを計算する関数が必要です。
+
+```js
+  function computeAABBForMesh(mesh) {
+    const mat = mesh.node.worldMatrix;
+    const p0 = mesh.vertices.aabb.min;
+    const p1 = mesh.vertices.aabb.max;
+    let min;
+    let max;
+    for (let i = 0; i < 8; ++i) {
+      const p = [
+        (i & 1) ? p0[0] : p1[0],
+        (i & 2) ? p0[1] : p1[1],
+        (i & 4) ? p0[2] : p1[2],
+      ];
+      vec3.transformMat4(p, mat, p);
+      if (i === 0) {
+        min = p.slice();
+        max = p.slice();
+      } else {
+        vec3.min(min, p, min);
+        vec3.max(max, p, max);
+      }
+    }
+    return { min, max };
+  }
+```
+
+ここで使っている`vec3`の関数を、さらに2つ追加する必要があります。`min`と`max`です。2つのvec3の各成分の最小値または最大値が入った`vec3`を返します。
+
+```js
+const vec3 = {
+  ...
+
+// highlight-next-line
+  min(a, b, dst) {
+// highlight-next-line
+    dst = dst ?? new Float32Array(3);
+// highlight-next-line
+
+// highlight-next-line
+    dst[0] = Math.min(a[0], b[0]);
+// highlight-next-line
+    dst[1] = Math.min(a[1], b[1]);
+// highlight-next-line
+    dst[2] = Math.min(a[2], b[2]);
+// highlight-next-line
+
+// highlight-next-line
+    return dst;
+// highlight-next-line
+  },
+// highlight-next-line
+
+// highlight-next-line
+  max(a, b, dst) {
+// highlight-next-line
+    dst = dst ?? new Float32Array(3);
+// highlight-next-line
+
+// highlight-next-line
+    dst[0] = Math.max(a[0], b[0]);
+// highlight-next-line
+    dst[1] = Math.max(a[1], b[1]);
+// highlight-next-line
+    dst[2] = Math.max(a[2], b[2]);
+// highlight-next-line
+
+// highlight-next-line
+    return dst;
+// highlight-next-line
+  },
+
+  ...
+};
+```
+
+次に、選択したメッシュを順に調べ、全体を囲むAABBを返す関数が必要です。
+
+```js
+  function expandAABBInPlace(aabb, otherAABB) {
+    vec3.min(aabb.min, otherAABB.min, aabb.min);
+    vec3.max(aabb.max, otherAABB.max, aabb.max);
+  }
+
+  function getAABBForSelectedMeshes() {
+    if (selectedMeshes.length === 0) {
+      return undefined;
+    }
+    const aabb = computeAABBForMesh(selectedMeshes[0]);
+    for (let i = 1; i < selectedMeshes.length; ++i) {
+      expandAABBInPlace(aabb, computeAABBForMesh(selectedMeshes[i]));
+    }
+    return aabb;
+  }
+```
+
+これで、選択したメッシュを画面に収める関数を作れます。
+
+```js
+  function frameSelected() {
+    if (selectedMeshes.length === 0) {
+      return;
+    }
+
+    // get aabb bounds for the selected objects.
+    const aabb = getAABBForSelectedMeshes();
+
+    const extent = vec3.subtract(aabb.max, aabb.min);
+    const diameter = vec3.distance(aabb.min, aabb.max);
+
+    // compute how far we need to set the radius for the selected
+    // objects to be framed.
+    const aspect = canvas.clientWidth / canvas.clientHeight;
+    const fieldOfViewH = 2 * Math.atan(Math.tan(settings.fieldOfView) * aspect);
+    const fov = Math.min(fieldOfViewH, settings.fieldOfView);
+    const zoomScale = 1.5; // make it 1.5 times as large for some padding.
+    const halfSize = diameter * zoomScale * 0.5;
+    const distance = halfSize / Math.tan(fov * 0.5);
+
+    orbitCamera.radius = distance;
+
+    // point the camera at the center
+    const center = vec3.addScaled(aabb.min, extent, 0.5);
+    orbitCamera.setTarget(center);
+
+    render();
+  }
+```
+
+上のコードは、選択したメッシュのAABBを取得します。このAABBを囲む球の直径は、向かい合う2つの角の間の距離です。直径がわかったら、現在の`fieldOfView`で、カメラをどのくらい離す必要があるかを計算します。`mat4.perspective`関数の視野の設定は、垂直方向の視野角です。そこで、この値とアスペクト比から水平方向の視野角を計算し、小さい方を使って、球が収まる距離を求めます。`zoomScale`を使って、球をAABBを囲む球の1.5倍の大きさにし、余白を設けます。そして、カメラの半径をその距離に設定します。
+
+最後に、カメラのターゲットをAABBの中心に向けます。
+
+`vec3`の関数を、さらに2つ追加する必要があります。`distance`と`addScaled`です。
+
+```js
+const vec3 = {
+  ...
+// highlight-next-line
+  distance(a, b) {
+// highlight-next-line
+    const dx = a[0] - b[0];
+// highlight-next-line
+    const dy = a[1] - b[1];
+// highlight-next-line
+    const dz = a[2] - b[2];
+// highlight-next-line
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+// highlight-next-line
+  },
+
+...
+
+// highlight-next-line
+  addScaled(a, b, scale, dst) {
+// highlight-next-line
+      dst = dst || new Float32Array(3);
+// highlight-next-line
+
+// highlight-next-line
+      dst[0] = a[0] + b[0] * scale;
+// highlight-next-line
+      dst[1] = a[1] + b[1] * scale;
+// highlight-next-line
+      dst[2] = a[2] + b[2] * scale;
+// highlight-next-line
+
+// highlight-next-line
+      return dst;
+// highlight-next-line
+  },
+
+
+  ...
+};
+```
+
+`distance`は、2つの`vec3`の間の距離を計算します。`addScaled`は、`a + b * scale`を計算します。`b`の一部を`a`に足すときに便利です。
+
+設定に`fieldOfView`を追加する必要があります。
+
+```js
+  const settings = {
+// highlight-next-line
+    fieldOfView: degToRad(60),
+    showMeshNodes: false,
+    showAllTRS: false,
+  };
+
+  function render() {
+    ...
+
+    const aspect = canvas.clientWidth / canvas.clientHeight;
+    const projection = mat4.perspective(
+// removed-next-line
+        degToRad(60), // fieldOfView,
+// highlight-next-line
+        settings.fieldOfView,
+        aspect,
+        1,      // zNear
+        2000,   // zFar
+    );
+```
+
+「frame selected」ボタンも追加します。
+
+```js
+  const uiElem = document.querySelector('#ui');
+  const gui = new GUI({
+    parent: uiElem,
+  });
+  gui.onChange(() => {
+    uiElem.classList.toggle('hide-ui', !gui.isOpen());
+    render();
+  });
+  gui.add(settings, 'showMeshNodes').onChange(showMeshNodes);
+  gui.add(settings, 'showAllTRS').onChange(showTRS);
+// highlight-next-line
+  gui.addButton('frame selected', frameSelected);
+  const trsFolder = gui.addFolder('orientation').listen();
+```
+
+4つのキャビネットすべてを含む親ノードも追加しましょう。これを選べば、全体を画面に収められます。
+
+```js
+// highlight-next-line
+  const cabinets = addTRSSceneGraphNode('cabinets', root);
+  // Add cabinets
+  for (let cabinetNdx = 0; cabinetNdx < kNumCabinets; ++cabinetNdx) {
+// removed-next-line
+    addCabinet(root, cabinetNdx);
+// highlight-next-line
+    addCabinet(cabinets, cabinetNdx);
+  }
+
+  ...
+
+// removed-next-line
+  setCurrentSceneGraphNode(root.children[2]);
+// highlight-next-line
+  setCurrentSceneGraphNode(cabinets.children[1]);
+```
+
+ついでに、追加していた回転と平行移動を取り除きます。
+
+```js
+// removed-next-line
+  const extraRot = addTRSSceneGraphNode('extra-rot', root, { rotation: [0, 0, Math.PI * 0.35] });
+// removed-next-line
+  const extraMov = addTRSSceneGraphNode('extra-mov', extraRot, { translation: [-30, -90, 40] });
+// highlight-next-line
+  const extraRot = addTRSSceneGraphNode('extra-rot', root);
+// highlight-next-line
+  const extraMov = addTRSSceneGraphNode('extra-mov', extraRot);
+```
+
+オブジェクトを選んで、「Frame selected」をクリックしてみてください。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-camera-controls-scene-graph-step-08.html" href="https://webgpufundamentals.org/webgpu/webgpu-camera-controls-scene-graph-step-08.html" />
+
+## UXの判断 {/* #a-ux */}
+
+オービットカメラには、決めなければならないUX上の事柄がとてもたくさんあります。いくつか挙げます。
+
+- ロールできるようにするか
+
+  ロールは、首を左右にかしげるような動きです。
+
+  ロールを追加するには、現在のリグの`#camExtend`と`#cam`の間に、z軸で回転するノードをもう1つ追加するだけです。
+
+- 今のようにドラッグするだけでよいか、カメラを調整するために別の操作を必要とするか
+
+  Unityでは、キーを押し続けるか、アイコンをクリックしてカメラ操作モードに切り替える必要があります。Blenderでは、特定のアイコンをドラッグするか、マウスの中ボタンと修飾キーを使います。「track camera」アイコンをドラッグするとカメラがトラックし、「orbit camera」アイコンをドラッグするとカメラが周回します。ズームのアイコンをドラッグすると、カメラがズーム（ドリー）します。
+
+  ビューアなら、キーやアイコンを使わず、ドラッグするだけで操作できるのが便利です。3Dコンテンツの編集が中心になるエディタでは、アイコンを使う、モードを追加する、キーを押してもらうといった方法のほうがよいでしょう。
+
+- モバイルではどうするか
+
+  モバイルでカメラをトラックする方法は用意しませんでした。現在の方法では、シフトキーを押す必要があります。ドラッグするためのアイコンを使う方法が考えられます。2本指でトラックするビューアもあると思います。
+
+- 90度を超えてチルトできるようにするか
+
+  ここでは90度を超えられるようにしたので、カメラが上下逆さまになることがあります。これを防いでいるアプリもあります。
+
+- 画面に収めるときに、向きを保つか
+
+  ほとんどの3Dエディタでは、オブジェクトを選んで「Frame」を選択すると、そのオブジェクトがカメラの中心に来て、カメラがそのオブジェクトの周りを回るようになります。問題は、カメラの向きをどうするかです。たとえば、オブジェクトを正面から見る向きに戻すこともできます。常にZ軸の正の方向を見るように切り替えることもできます。あるいは、「Frame」を選ぶ前の向きを保つこともできます。たとえば、オブジェクトAを見下ろしているときにBを選んだら、そのまま見下ろした状態にするべきでしょうか。
+
+- ポインターに対して、カメラをどちらに動かすか
+
+  つまり、ポインターを左から右へドラッグしたとき、カメラを時計回りに回すか、反時計回りに回すかということです。反時計回りなら、カメラを周回させているように見えます。時計回りなら、カメラの下で世界を回しているように見えます。これは、トラックパッドを2本指でドラッグしてスクロールするのと似ています。下にドラッグしたとき、コンテンツの上で表示範囲を動かしていると考えて、コンテンツを上に動かすべきでしょうか。それとも、コンテンツそのものをドラッグしていると考えて、下に動かすべきでしょうか。
+
+  タッチスクリーンでは、普通、コンテンツをドラッグしているように見せたいものです。しかし、スクロールバーはタッチスクリーンより前からありました。スクロールバーのつまみをドラッグすると、コンテンツではなく表示範囲が動きます。スクロールホイールは、そのつまみを動かすものでした。トラックパッドの2本指の操作は、そのスクロールホイールの代わりだったのです。
+
+## シーングラフを使わずにオービットカメラを実装する {/* #a-no-scene-graph */}
+
+[シーングラフの記事](./webgpu-scene-graphs.mdx)でシーングラフの仕組みを理解していれば、難しくないはずです。必要なのは次のようなコードです。
+
+```js
+   class OrbitCamera {
+    #target = vec3.create();
+    #pan = 0;
+    #tilt = 0;
+    #radius = 0;
+
+    constructor() {}
+
+    getCameraMatrix(parentMatrix) {
+      const mat = mat4.copy(parentMatrix ?? mat4.identity());
+      mat4.translate(mat, this.#target, mat);
+      mat4.rotateY(mat, this.#pan, mat);
+      mat4.rotateX(mat, this.#tilt, mat);
+      mat4.translate(mat, [0, 0, this.#radius], mat);
+      return mat;
+    }
+
+    getUpdateHelper(parentMatrix) {
+      const startTilt = this.tilt;
+      const startPan = this.pan;
+      const startRadius = this.radius;
+      const startCameraMatrix = mat4.copy(this.getCameraMatrix());
+      const startTarget = vec3.copy(this.target);
+
+      return {
+        panAndTilt: (deltaPan, deltaTilt) => {
+          this.tilt = startTilt - deltaTilt;
+          this.pan = startPan - deltaPan;
+        },
+        track: (deltaX, deltaY) => {
+          const worldDirection = vec3.transformMat3([deltaX, deltaY, 0], startCameraMatrix);
+          const inv = mat4.inverse(parentMatrix ?? mat4.identity());
+          const cameraDirection = vec3.transformMat3(worldDirection, inv);
+          this.target = vec3.add(startTarget, cameraDirection);
+        },
+        dolly: (delta) => {
+          this.radius = startRadius + delta;
+        },
+      };
+    }
+
+    get pan() { return this.#pan; }
+    set pan(v) { this.#pan = v; }
+    get tilt() { return this.#tilt; }
+    set tilt(v) { this.#tilt = v; }
+    get radius() { return this.#radius; }
+    set radius(v) { this.#radius = v; }
+    get target() { return vec3.copy(this.#target); }
+    set target(v) { vec3.copy(v, this.#target); }
+  }
+```
+
+これをサンプルに組み込むには、もう1つ小さな変更が必要です。カメラはシーングラフの中にないので、シーングラフに追加しないようにします。
+
+```js
+  const orbitCamera = new OrbitCamera();
+// removed-next-line
+  orbitCamera.setParent(root);
+  orbitCamera.target = [120, 80, 0];
+  orbitCamera.tilt = Math.PI * -0.2;
+  orbitCamera.radius = 300;
+```
+
+これで動きます。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-camera-controls-raw.html" href="https://webgpufundamentals.org/webgpu/webgpu-camera-controls-raw.html" />
+
+カメラができたので、次は[オブジェクトを直接クリックして選べる](./webgpu-picking.mdx)ようにしましょう。

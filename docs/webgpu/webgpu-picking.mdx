@@ -1,0 +1,1497 @@
+---
+title: "WebGPU ピッキング"
+sidebar_label: "ピッキング"
+description: "画面をクリックして3Dオブジェクトを選ぶ方法。CPUを使う方法とGPUを使う方法"
+---
+
+<SourceLinks source="https://webgpufundamentals.org/webgpu/lessons/webgpu-picking.html" />
+
+:::note
+
+この章には公式の日本語訳がないため、このサイトでAI（Claude）が英語から翻訳しました。不自然な箇所は[原文（英語）](https://webgpufundamentals.org/webgpu/lessons/webgpu-picking.html)で確認してください。
+
+:::
+
+この記事は、3Dエディタの部品を作る短いシリーズの3つ目です。各記事は前の記事の内容を前提にしているので、順番に読むと理解しやすいでしょう。
+
+ピッキングとは、画面がクリックされたときに、どのオブジェクトがクリックされたかを調べて選択することです。
+
+## CPUによるピッキング {/* #cpu-based-picking */}
+
+3Dの数学のシリーズでは、行列を使って、3Dの頂点の位置をクリップ空間の位置に投影する方法を学びました。ピッキングでは、その逆を行います。ユーザーが画面をクリックした場所をクリップ空間の位置に変換します。そして、頂点の位置をクリップ空間に変換した行列の逆行列を使って、クリップ空間の位置を頂点の空間に変換します。
+
+同じ空間に変換できれば、現在の視錐台の手前から奥へ向かうレイが、どのオブジェクトと交差するかは比較的簡単に調べられます。
+
+順番に作っていきましょう。まず、いつピッキングするかを決める必要があります。ポインターはカメラの移動にも使うので、ユーザーがポインターを動かさなかった場合に、`pointerup`でピッキングすることにします。
+
+```js
+  function addOrbitCameraEventListeners(cam, elem) {
+    let startX;
+    let startY;
+// highlight-next-line
+    let moved;
+    let lastMode;
+    let camHelper;
+    let doubleTapMode;
+    let lastSingleTapTime;
+    let startPinchDistance;
+    const pointerToLastPosition = new Map();
+
+    ...
+
+    const onMove = (e) => {
+      if (!pointerToLastPosition.has(e.pointerId) ||
+          !canvas.hasPointerCapture(e.pointerId)) {
+        return;
+      }
+      pointerToLastPosition.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      const mode = pointerToLastPosition.size === 2
+        ? 'pinch'
+        : pointerToLastPosition.size > 2
+        ? 'undefined'
+        : doubleTapMode
+        ? 'doubleTapZoom'
+        : e.shiftKey || (e.buttons & 4) !== 0
+        ? 'track'
+        : 'panAndTilt';
+
+      if (mode !== lastMode) {
+        lastMode = mode;
+        updateStartPosition(e);
+      }
+
+      const deltaX = e.clientX - startX;
+      const deltaY = e.clientY - startY;
+
+// highlight-next-line
+      if (pointerToLastPosition.size === 1 &&
+// highlight-next-line
+          Math.hypot(deltaX, deltaY) > 1) {
+// highlight-next-line
+        moved = true;
+// highlight-next-line
+      }
+
+      switch (mode) {
+        case 'pinch': {
+          const pinchDistance = computePinchDistance();
+          const delta = pinchDistance - startPinchDistance;
+          camHelper.dolly(cam.radius * 0.002 * -delta);
+          break;
+        }
+        case 'track': {
+          const s = cam.radius * 0.001;
+          camHelper.track(-deltaX * s, deltaY * s);
+          break;
+        }
+        case 'panAndTilt':
+          camHelper.panAndTilt(deltaX * 0.01, deltaY * 0.01);
+          break;
+        case 'doubleTapZoom':
+          camHelper.dolly(cam.radius * 0.002 * deltaY);
+          break;
+      }
+
+      render();
+    };
+
+    const onUp = (e) => {
+// highlight-next-line
+      const numPointers = pointerToLastPosition.size;
+      pointerToLastPosition.delete(e.pointerId);
+      canvas.releasePointerCapture(e.pointerId);
+// removed-next-line
+      if (pointerToLastPosition.size === 0) {
+// highlight-next-line
+      if (numPointers === 1 && pointerToLastPosition.size === 0) {
+        doubleTapMode = false;
+// highlight-next-line
+        if (!moved) {
+// highlight-next-line
+          pickMeshes(e, cam, moved);
+// highlight-next-line
+        }
+      }
+    };
+
+    const kDoubleClickTimeMS = 300;
+    const onDown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointerToLastPosition.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointerToLastPosition.size === 1) {
+// highlight-next-line
+        moved = false;
+        if (!doubleTapMode) {
+          const now = performance.now();
+          const deltaTime = now - lastSingleTapTime;
+          if (deltaTime < kDoubleClickTimeMS) {
+            doubleTapMode = true;
+          }
+          lastSingleTapTime = now;
+        }
+      } else {
+        doubleTapMode = false;
+      }
+      updateStartPosition(e);
+    };
+
+    ...
+  }
+```
+
+これで、ユーザーがポインターを動かしていなければ、`pickMeshes`が呼び出されます。この関数を作る必要がありますが、その前に、ビュープロジェクション行列が必要になるので、現在のコードからその部分を取り出しましょう。
+
+```js
+// highlight-next-line
+  function getViewProjectionMatrix(cam, canvas) {
+// highlight-next-line
+    const aspect = canvas.clientWidth / canvas.clientHeight;
+// highlight-next-line
+    const projection = mat4.perspective(
+// highlight-next-line
+        settings.fieldOfView,
+// highlight-next-line
+        aspect,
+// highlight-next-line
+        1,      // zNear
+// highlight-next-line
+        2000,   // zFar
+// highlight-next-line
+    );
+// highlight-next-line
+
+// highlight-next-line
+    const viewMatrix = mat4.inverse(cam.getCameraMatrix());
+// highlight-next-line
+
+// highlight-next-line
+    // combine the view and projection matrixes
+// highlight-next-line
+    return mat4.multiply(projection, viewMatrix);
+// highlight-next-line
+  }
+
+   ...
+
+  function render() {
+    ...
+
+
+// removed-next-line
+    const aspect = canvas.clientWidth / canvas.clientHeight;
+// removed-next-line
+    const projection = mat4.perspective(
+// removed-next-line
+        settings.fieldOfView,
+// removed-next-line
+        aspect,
+// removed-next-line
+        1,      // zNear
+// removed-next-line
+        2000,   // zFar
+// removed-next-line
+    );
+// removed-next-line
+
+    root.updateWorldMatrix();
+// removed-next-line
+
+// removed-next-line
+    // make a view matrix from the camera's
+// removed-next-line
+    const viewMatrix = mat4.inverse(orbitCamera.getCameraMatrix());
+// removed-next-line
+
+// removed-next-line
+    // combine the view and projection matrixes
+// removed-next-line
+    const viewProjectionMatrix = mat4.multiply(projection, viewMatrix);
+// highlight-next-line
+    const viewProjectionMatrix = getViewProjectionMatrix(orbitCamera, canvas);
+```
+
+これを使って、`pickMeshes`を作り始めます。
+
+```js
+// highlight-next-line
+  function pickMeshes(e, cam) {
+// highlight-next-line
+    const rect = e.target.getBoundingClientRect();
+// highlight-next-line
+    const clipX = (e.clientX - rect.left) / e.target.clientWidth  *  2 - 1;
+// highlight-next-line
+    const clipY = (e.clientY - rect.top ) / e.target.clientHeight * -2 + 1;
+// highlight-next-line
+
+// highlight-next-line
+    const viewProjectionValue = getViewProjectionMatrix(cam, canvas);
+// highlight-next-line
+    const intersectingMeshes = getIntersectingMeshes(clipX, clipY, viewProjectionValue);
+// highlight-next-line
+    ???
+// highlight-next-line
+  }
+```
+
+`pickMeshes`は、クリップ空間のXとY、およびビュープロジェクション行列を計算します。それらを`getIntersectingMeshes`に渡し、メッシュの配列を受け取ります。
+
+`getIntersectingMeshes`を作りましょう。
+
+```js
+  function getIntersectingMeshes(clipX, clipY, viewProjection) {
+    const clipNear = [clipX, clipY, 0];
+    const clipFar = [clipX, clipY, 1];
+
+    // make some temp math variables
+    const worldViewProjection = mat4.identity();
+    const mat = mat4.identity();
+    const near = vec3.create();
+    const far = vec3.create();
+
+    const verts = [
+      vec3.create(),
+      vec3.create(),
+      vec3.create(),
+    ];
+
+    const intersectingMeshes = [];
+    for (const mesh of meshes) {
+      // put mat in model space (the space of the vertex data)
+      mat4.multiply(viewProjection, mesh.node.worldMatrix, worldViewProjection);
+
+      // invert it so putting in clip space coords will transform them
+      // to model space.
+      mat4.inverse(worldViewProjection, mat);
+
+      // now transform the clip space coords to model space
+      // so we can compare them to the model vertices and AABB
+      vec3.transformMat4(clipNear, mat, near);
+      vec3.transformMat4(clipFar, mat, far);
+
+      const { vertexData, numVertices } = mesh.vertices;
+
+      const numTriangles = numVertices / 3;
+      let closest;
+      for (let t = 0; t < numTriangles; ++t) {
+        // get the 3 positions for the triangle
+        verts.forEach((v, i) => {
+          const offset = (t * 3 + i) * 4;
+          v[0] = vertexData[offset + 0];
+          v[1] = vertexData[offset + 1];
+          v[2] = vertexData[offset + 2];
+        });
+
+        const result = intersectLineSegmentAndTriangle(near, far, ...verts);
+        if (result) {
+          // Convert back to clip space so we can check Z to keep
+          // the closest hit.
+          vec3.transformMat4(result, worldViewProjection, result);
+          if (closest = == undefined || result[2] < closest[2]) {
+            closest = result;
+          }
+        }
+      }
+
+      if (closest !== undefined) {
+        intersectingMeshes.push({
+          position: closest,
+          mesh,
+        });
+      }
+    }
+
+    return intersectingMeshes;
+  }
+```
+
+比較的わかりやすいコードだと思います。まず、`clipNear`と`clipFar`を作ります。これは簡単で、渡された`clipX`と`clipY`を使い、zを`clipNear`では0、`clipFar`では1にするだけです。
+
+次に、各メッシュの`worldMatrix`を取得し、カメラのビュープロジェクション行列と掛け合わせて、その逆行列を求めます。これで、`clipNear`と`clipFar`を、頂点データと同じ空間の位置に変換できます。その結果が`near`と`far`です。
+
+そして、頂点データの三角形を順に調べ、それぞれについて`intersectLineSegmentAndTriangle`を呼び出します。`near`と`far`を結ぶ線分が三角形と交差しなければundefinedが、交差すればその位置が返ります。
+
+交差した位置はクリップ空間に戻し、見る人を基準にした位置にします。これで、カメラに最も近い点を残せます。
+
+三角形のうち1つでも交差していれば、そのメッシュを結果に追加します。
+
+これで、`pickMeshes`を完成させられます。
+
+```js
+  function pickMeshes(e, cam) {
+    const rect = e.target.getBoundingClientRect();
+    const clipX = (e.clientX - rect.left) / e.target.clientWidth  *  2 - 1;
+    const clipY = (e.clientY - rect.top ) / e.target.clientHeight * -2 + 1;
+
+    const viewProjectionValue = getViewProjectionMatrix(cam, canvas);
+    const intersectingMeshes = getIntersectingMeshes(clipX, clipY, viewProjectionValue);
+
+    // sort the results by their z
+    intersectingMeshes.sort((a, b) => a.position[2] - b.position[2]);
+
+    // pick the first one
+    if (intersectingMeshes.length > 0) {
+      let node = intersectingMeshes[0].mesh.node;
+      if (!settings.showMeshNodes) {
+        while (node.name.includes('mesh')) {
+          node = node.parent;
+        }
+      }
+      setCurrentSceneGraphNode(node);
+    }
+  }
+```
+
+まだ必要なものがいくつかあります。1つは`intersectLineSegmentAndTriangle`です。これは、[レイと三角形の交差を調べるMöller–Trumboreのアルゴリズム](https://en.wikipedia.org/wiki/M%C3%B6ller%E2%80%93Trumbore_intersection_algorithm)と呼ばれるものです。
+
+```js
+  // https://en.wikipedia.org/wiki/M%C3%B6ller%E2%80%93Trumbore_intersection_algorithm
+  function intersectLineSegmentAndTriangle(p0, p1, v0, v1, v2) {
+    const edge1 = vec3.subtract(v1, v0);
+    const edge2 = vec3.subtract(v2, v0);
+    const dir = vec3.subtract(p1, p0); // Line segment direction
+
+    const h = vec3.cross(dir, edge2);
+    const a = vec3.dot(edge1, h);
+
+    // If 'a' is near zero, the line is parallel
+    // to the triangle's plane
+    if (Math.abs(a) < 0.00001) {
+      return undefined;
+    }
+
+    const f = 1 / a;
+    const s = vec3.subtract(p0, v0);
+    const u = f * vec3.dot(s, h);
+
+    // Check if the intersection point is outside
+    // the triangle's U parameter range [0, 1]
+    if (u < 0.0 || u > 1.0) {
+      return undefined;
+    }
+
+    const q = vec3.cross(s, edge1);
+    const v = f * vec3.dot(dir, q);
+
+    // Check if the intersection point is outside
+    // the triangle's V parameter range [0, 1] or S+T range [0, 1]
+    if (v < 0.0 || u + v > 1.0) {
+      return undefined;
+    }
+
+    // At this stage, the intersection point lies on
+    // the infinite line and within the triangle
+    const t = f * vec3.dot(edge2, q);
+
+    // Check if the intersection point lies within
+    // the line segment's T parameter range [0, 1]
+    if (t < 0.0 || t > 1.0) {
+      return undefined;
+    }
+
+    // Return the intersection point
+    return vec3.addScaled(p0, dir, t);
+  }
+```
+
+この関数は`vec3.dot`を呼び出すので、それも用意します。
+
+```js
+const vec3 = {
+  ...
+
+// highlight-next-line
+  dot(a, b) {
+// highlight-next-line
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// highlight-next-line
+  },
+
+}
+```
+
+`dot`は、[ライティングの記事](./webgpu-lighting-directional.mdx)などでも使いました。2つのvec3の対応する成分どうしを掛けて、その結果を足し合わせます。
+
+頂点データも残しておく必要があります。
+
+```js
+  function createVertices({vertexData, numVertices, aabb}, name) {
+    const vertexBuffer = device.createBuffer({
+      label: `${name}: vertex buffer vertices`,
+      size: vertexData.byteLength,
+      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(vertexBuffer, 0, vertexData);
+    return {
+      vertexBuffer,
+      numVertices,
+      aabb,
+// highlight-next-line
+      vertexData,
+    };
+  }
+```
+
+これで、ピッキングできるようになりました。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-picking-cpu-step-01.html" href="https://webgpufundamentals.org/webgpu/webgpu-picking-cpu-step-01.html" />
+
+何もない場所をクリックしたときに、現在の選択を解除できると便利です。そうしてみましょう。
+
+```js
+  function pickMeshes(e, cam) {
+    const rect = e.target.getBoundingClientRect();
+    const clipX = (e.clientX - rect.left) / e.target.clientWidth  *  2 - 1;
+    const clipY = (e.clientY - rect.top ) / e.target.clientHeight * -2 + 1;
+
+    const viewProjectionValue = getViewProjectionMatrix(cam, canvas);
+    const intersectingMeshes = getIntersectingMeshes(clipX, clipY, viewProjectionValue);
+
+    // sort the results by their z
+    intersectingMeshes.sort((a, b) => a.position[2] - b.position[2]);
+
+    // pick the first one
+    if (intersectingMeshes.length > 0) {
+      let node = intersectingMeshes[0].mesh.node;
+      if (!settings.showMeshNodes) {
+        while (node.name.includes('mesh')) {
+          node = node.parent;
+        }
+      }
+      setCurrentSceneGraphNode(node);
+// removed-next-line
+    }
+// highlight-next-line
+    } else {
+// highlight-next-line
+      setCurrentSceneGraphNode(undefined);
+// highlight-next-line
+    }
+  }
+
+  ...
+
+  // Presents a TRS to the UI. Letting set which TRS
+  // is being edited.
+  class TRSUIHelper {
+    #trs = new TRS();
+
+    constructor() {}
+
+    setTRS(trs) {
+// removed-next-line
+      this.#trs = trs;
+// highlight-next-line
+      this.#trs = trs ?? new TRS();
+    }
+
+    ...
+  }
+
+  ...
+
+  let currentNode;
+  function setCurrentSceneGraphNode(node) {
+    currentNode = node;
+// removed-next-line
+    trsUIHelper.setTRS(node.source);
+// removed-next-line
+    trsFolder.name(`orientation: ${node.name}`);
+// highlight-next-line
+    trsUIHelper.setTRS(node?.source);
+// highlight-next-line
+    trsFolder.name(`orientation: ${node?.name ?? '--none--'}`);
+    trsFolder.updateDisplay();
+
+    showTRS();
+
+    // Mark which node is selected.
+    for (const b of nodeButtons) {
+      const name = b.button.getName().replace(prefixRE, '');
+      b.button.name(`${b.node === node ? kSelected : kUnelected}${name}`);
+    }
+
+    selectedMeshes = meshes.filter(mesh => meshUsesNode(mesh, node));
+
+    render();
+  }
+
+...
+
+// removed-next-line
+  setCurrentSceneGraphNode(cabinets.children[1]);
+// highlight-next-line
+  setCurrentSceneGraphNode(undefined);
+```
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-picking-cpu-step-02.html" href="https://webgpufundamentals.org/webgpu/webgpu-picking-cpu-step-02.html" />
+
+現在の問題は、最も近いオブジェクトしか選べないことです。このコードのよいところは、ポインターの下にあるすべてのオブジェクトの一覧が得られることです。エディタでは、1回目のクリックで最も近いオブジェクトを選び、ポインターを動かさずにもう一度クリックすると次のオブジェクトを選ぶ、という動作がよくあります。これを繰り返すと、ポインターの下にあるすべてのオブジェクトを一巡します。やってみましょう。
+
+```js
+// highlight-next-line
+  let lastPickX;
+// highlight-next-line
+  let lastPickY;
+// highlight-next-line
+  let lastPickNdx;
+// highlight-next-line
+  let lastIntersectingMeshes;
+  function pickMeshes(e, cam) {
+// highlight-next-line
+    if (!lastIntersectingMeshes ||
+// highlight-next-line
+        lastPickX !== e.clientX ||
+// highlight-next-line
+        lastPickY !== e.clientY) {
+// highlight-next-line
+      lastPickNdx = 0;
+// highlight-next-line
+      lastPickX = e.clientX;
+// highlight-next-line
+      lastPickY = e.clientY;
+       const rect = e.target.getBoundingClientRect();
+       const clipX = (e.clientX - rect.left) / e.target.clientWidth  *  2 - 1;
+       const clipY = (e.clientY - rect.top ) / e.target.clientHeight * -2 + 1;
+
+       const viewProjectionValue = getViewProjectionMatrix(cam, canvas);
+// removed-next-line
+      const intersectingMeshes = getIntersectingMeshes(clipX, clipY, viewProjectionValue);
+// removed-next-line
+
+// removed-next-line
+    // sort the results by their z
+// removed-next-line
+    intersectingMeshes.sort((a, b) => a.position[2] - b.position[2]);
+// removed-next-line
+
+// removed-next-line
+    // pick the first one
+// removed-next-line
+    if (intersectingMeshes.length > 0) {
+// removed-next-line
+      let node = intersectingMeshes[0].mesh.node;
+// highlight-next-line
+      lastIntersectingMeshes = getIntersectingMeshes(clipX, clipY, viewProjectionValue);
+// highlight-next-line
+      lastIntersectingMeshes.sort((a, b) => a.position[2] - b.position[2]);
+// highlight-next-line
+    }
+// highlight-next-line
+
+// highlight-next-line
+    // Cycle through the results
+// highlight-next-line
+    if (lastIntersectingMeshes.length > 0) {
+// highlight-next-line
+      let node = lastIntersectingMeshes[lastPickNdx].mesh.node;
+// highlight-next-line
+      lastPickNdx = ++lastPickNdx % lastIntersectingMeshes.length;
+      if (!settings.showMeshNodes) {
+        while (node.name.includes('mesh')) {
+          node = node.parent;
+        }
+      }
+      setCurrentSceneGraphNode(node);
+    } else {
+      setCurrentSceneGraphNode(undefined);
+    }
+```
+
+これで、引き出しをクリックすると引き出しが選ばれ、ポインターを動かさずにもう一度クリックすると、その後ろのキャビネットが選ばれます。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-picking-cpu-step-03.html" href="https://webgpufundamentals.org/webgpu/webgpu-picking-cpu-step-03.html" />
+
+よく使われる最適化の1つは、レイが頂点データのAABBと交差するかどうかを先に調べることです。交差しなければ、すべての三角形を調べる必要はありません。
+
+[前の記事](./webgpu-camera-controls.mdx#a-frame-selected)で「frame selected」を実装するためにAABBを追加したので、データはもうあります。あとは、確認する処理を追加するだけです。
+
+```js
+  function getIntersectingMeshes(clipX, clipY, viewProjection) {
+
+    ...
+    const intersectingMeshes = [];
+    for (const mesh of meshes) {
+      // put mat in model space (the space of the vertex data)
+      mat4.multiply(viewProjection, mesh.node.worldMatrix, worldViewProjection);
+
+      // invert it so putting in clip space coords will transform them
+      // to model space.
+      mat4.inverse(worldViewProjection, mat);
+
+      // now transform the clip space coords to model space
+      // so we can compare them to the model vertices and AABB
+      vec3.transformMat4(clipNear, mat, near);
+      vec3.transformMat4(clipFar, mat, far);
+
+      const { vertexData, numVertices, aabb } = mesh.vertices;
+
+// highlight-next-line
+      // check if the ray passes through the AABB.
+// highlight-next-line
+      if (!intersectSegmentAABB(near, far, aabb)) {
+// highlight-next-line
+        // no so skip checking every triangle
+// highlight-next-line
+        continue;
+// highlight-next-line
+      }
+
+      ...
+    }
+
+    return intersectingMeshes;
+  }
+```
+
+レイとAABBの交差を調べるコードは次のとおりです。
+
+```js
+  // Branchless slab ray/segment–AABB intersection (Williams et al.)
+  // note: unoptimized for JS.
+  const kEpsilon = 1e-12;
+  function intersectSegmentAABB(p0, p1, aabb) {
+    const delta = vec3.subtract(p1, p0);
+
+    const invDelta = delta.map(v =>
+      1 / (Math.abs(v) > kEpsilon ? v : Math.sign(v) * kEpsilon));
+
+    const t0 = vec3.multiply(vec3.subtract(aabb.min, p0), invDelta);
+    const t1 = vec3.multiply(vec3.subtract(aabb.max, p0), invDelta);
+
+    const min = vec3.min(t0, t1);
+    const max = vec3.max(t0, t1);
+
+    const tMin = Math.max(0, ...min);
+    const tMax = Math.min(1, ...max);
+
+    for (let c = 0; c < 3; ++c) {
+      if (Math.abs(delta[c]) <= kEpsilon &&
+          (p0[c] < aabb.min[c] || p0[c] > aabb.max[c])) {
+        return undefined;
+      }
+    }
+
+    return tMin > tMax
+      ? undefined
+      : { tMin, tMax };
+  }
+```
+
+`vec3.multiply`を追加する必要があります。
+
+```js
+const vec3 = {
+  ...
+
+// highlight-next-line
+  multiply(a, b, dst) {
+// highlight-next-line
+    dst = dst ?? new Float32Array(3);
+// highlight-next-line
+
+// highlight-next-line
+    dst[0] = a[0] * b[0];
+// highlight-next-line
+    dst[1] = a[1] * b[1];
+// highlight-next-line
+    dst[2] = a[2] * b[2];
+// highlight-next-line
+
+// highlight-next-line
+    return dst;
+// highlight-next-line
+  },
+
+  ...
+};
+```
+
+キャビネットは、単位立方体を拡大縮小して作られているので、バウンディングボックスは立方体とぴったり一致します。そこで、正しく動いていることを確かめるために、ほかの記事で使ったFをもう一度追加しましょう。
+
+```js
+// highlight-next-line
+function computeAABBForVertices(vertexData, stride = 3) {
+// highlight-next-line
+  const numVertices = vertexData.length / stride;
+// highlight-next-line
+  const min = [...vertexData.slice(0, 3)];
+// highlight-next-line
+  const max = [...min];
+// highlight-next-line
+
+// highlight-next-line
+  for (let i = 1; i < numVertices; ++i) {
+// highlight-next-line
+    const offset = i * stride;
+// highlight-next-line
+    const p = vertexData.slice(offset, offset + 3);
+// highlight-next-line
+    vec3.min(min, p, min);
+// highlight-next-line
+    vec3.max(max, p, max);
+// highlight-next-line
+  }
+// highlight-next-line
+  return { min, max };
+// highlight-next-line
+}
+// highlight-next-line
+
+// highlight-next-line
+function createFVertices() {
+  ...
+
+  return {
+    vertexData,
+    numVertices,
+// highlight-next-line
+    aabb: computeAABBForVertices(vertexData, 4),
+  };
+}
+```
+
+必要なのは、FのAABBを計算することだけでした。
+
+では、キャビネットを追加する直前で、これをシーンに追加しましょう。
+
+```js
+// highlight-next-line
+  {
+// highlight-next-line
+    const fVertices = createVertices(createFVertices(), 'f');
+// highlight-next-line
+    const node = addTRSSceneGraphNode('f', root, {
+// highlight-next-line
+      translation: [100, 75, 30],
+// highlight-next-line
+      rotation: [Math.PI, Math.PI * 0.33, 0],
+// highlight-next-line
+      scale: [0.5, 0.5, 0.5],
+// highlight-next-line
+    });
+// highlight-next-line
+    addMesh(node, fVertices, [1, 1, 1, 1]);
+// highlight-next-line
+  }
+
+  const cabinets = addTRSSceneGraphNode('cabinets', root);
+  // Add cabinets
+  for (let cabinetNdx = 0; cabinetNdx < kNumCabinets; ++cabinetNdx) {
+    addCabinet(cabinets, cabinetNdx);
+  }
+```
+
+見た目には特に変わったところはありません。少し最適化されただけです。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-picking-cpu-step-04.html" href="https://webgpufundamentals.org/webgpu/webgpu-picking-cpu-step-04.html" />
+
+CPUによるピッキングの問題は、遅くなる可能性があることと、GPUによる新しい描画機能を追加するたびに、それに対応させる手間がかかることです。また、CPUから頂点データを参照できるようにしておく必要もあります。
+
+## GPUによるピッキング {/* #a-gpu-picking */}
+
+GPUを使ってピッキングすることもできます。各オブジェクトを色で描く代わりに、整数のIDで描きます。そして、ポインターの下のテクセルを調べます。そこにあるIDが、クリックされたオブジェクトのIDです。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-picking.html#a-gpu-picking" />
+
+ドラッグすると回転します
+
+上の図は、立方体、球、四角錐を描いたものです。それぞれに、描画したIDを重ねて表示しています。
+
+これには、オブジェクトをIDで描画する方法が必要です。選択肢はいくつかあります。
+
+### 1. シェーダーに2つ目の出力を追加する {/* #add-2nd-output */}
+
+現在のフラグメントシェーダーは、色を1つ返しています。
+
+```wgsl
+@fragment fn fs(vsOut: VSOutput) -> @location(0) vec4f {
+   return vsOut.color * uni.color;
+}
+```
+
+これを、色とIDの両方を返すように変更できます。
+
+```wgsl
+ struct Uniforms {
+   matrix: mat4x4f,
+   color: vec4f,
+// highlight-next-line
+   id: u32,
+ };
+
+// highlight-next-line
+struct MyOutput {
+// highlight-next-line
+  @location(0) color: vec4f,
+// highlight-next-line
+  @location(1) id: vec4u,
+// highlight-next-line
+};
+
+// removed-next-line
+@fragment fn fs(vsOut: VSOutput) -> @location(0) vec4f {
+// removed-next-line
+   return vsOut.color * uni.color;
+// highlight-next-line
+@fragment fn fs(vsOut: VSOutput) -> MyOutput {
+// highlight-next-line
+   return MyOutput(
+// highlight-next-line
+     vsOut.color * uni.color,
+// highlight-next-line
+     uni.id,
+// highlight-next-line
+   );
+}
+```
+
+この方法の利点は、1回描画するだけで、画像とIDの両方が得られることです。
+
+### 2. 色とIDを別々に、2回描画する {/* #render-twice */}
+
+今回はこの方法を選びます。理由は、この手順の後で明らかになるはずです。[^render-twice]
+
+[^render-twice]: 2の方法を選んだのは、ポインターの下にあるすべてのオブジェクトを順に選べるようにするために、ピッキング用に一部のオブジェクトだけを描画する必要があったからです。
+
+まず、ユニフォームにIDを追加し、IDを出力するフラグメントシェーダーを作りましょう。
+
+```wgsl
+struct Uniforms {
+  matrix: mat4x4f,
+  color: vec4f,
+// highlight-next-line
+  id: u32,
+};
+
+struct Vertex {
+  @location(0) position: vec4f,
+  @location(1) color: vec4f,
+};
+
+struct VSOutput {
+  @builtin(position) position: vec4f,
+  @location(0) color: vec4f,
+};
+
+@group(0) @binding(0) var<uniform> uni: Uniforms;
+
+@vertex fn vs(vert: Vertex) -> VSOutput {
+  var vsOut: VSOutput;
+  vsOut.position = uni.matrix * vert.position;
+  vsOut.color = vert.color;
+  return vsOut;
+}
+
+@fragment fn fs(vsOut: VSOutput) -> @location(0) vec4f {
+  return vsOut.color * uni.color;
+}
+
+// highlight-next-line
+@fragment fn fsPicking(vsOut: VSOutput) -> @location(0) vec4u {
+// highlight-next-line
+  return vec4u(uni.id);
+// highlight-next-line
+}
+```
+
+最初のころの記事で触れたように、`layout: 'auto'`を使ったパイプラインから作ったバインドグループは共有できません。両方のフラグメントシェーダーで同じバインドグループを使いたいので、バインドグループレイアウトとパイプラインレイアウトを手動で作る必要があります。
+
+```js
+  const bindGroupLayout = device.createBindGroupLayout({
+    entries: [
+      {
+        binding: 0,
+        visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+        buffer: { minBindingSize: 96 },
+      },
+    ],
+  });
+
+  const pipelineLayout = device.createPipelineLayout({
+    bindGroupLayouts: [bindGroupLayout],
+  });
+```
+
+次に、既存のパイプラインを更新し、IDを描画するための新しいパイプラインも作ります。
+
+```js
+  const pipeline = device.createRenderPipeline({
+    label: '2 attributes with color',
+// highlight-next-line
+    layout: 'auto',
+// highlight-next-line
+    layout: pipelineLayout,
+    vertex: {
+      module,
+      buffers: [
+        {
+          arrayStride: (4) * 4, // (3) floats 4 bytes each + one 4 byte color
+          attributes: [
+            {shaderLocation: 0, offset: 0, format: 'float32x3'},  // position
+            {shaderLocation: 1, offset: 12, format: 'unorm8x4'},  // color
+          ],
+        },
+      ],
+    },
+    fragment: {
+      module,
+// highlight-next-line
+      entryPoint: 'fs',
+      targets: [{ format: presentationFormat }],
+    },
+    primitive: {
+      cullMode: 'back',
+    },
+    depthStencil: {
+      depthWriteEnabled: true,
+      depthCompare: 'less',
+      format: 'depth24plus',
+    },
+  });
+
+// highlight-next-line
+  const pickPipeline = device.createRenderPipeline({
+// highlight-next-line
+    label: '2 attributes with id for picking',
+// highlight-next-line
+    layout: pipelineLayout,
+// highlight-next-line
+    vertex: {
+// highlight-next-line
+      module,
+// highlight-next-line
+      buffers: [
+// highlight-next-line
+        {
+// highlight-next-line
+          arrayStride: (4) * 4, // (3) floats 4 bytes each + one 4 byte color
+// highlight-next-line
+          attributes: [
+// highlight-next-line
+            {shaderLocation: 0, offset: 0, format: 'float32x3'},  // position
+// highlight-next-line
+            {shaderLocation: 1, offset: 12, format: 'unorm8x4'},  // color
+// highlight-next-line
+          ],
+// highlight-next-line
+        },
+// highlight-next-line
+      ],
+// highlight-next-line
+    },
+// highlight-next-line
+    fragment: {
+// highlight-next-line
+      module,
+// highlight-next-line
+      entryPoint: 'fsPicking',
+// highlight-next-line
+      targets: [{ format: 'r32uint' }],
+// highlight-next-line
+    },
+// highlight-next-line
+    primitive: {
+// highlight-next-line
+      cullMode: 'back',
+// highlight-next-line
+    },
+// highlight-next-line
+    depthStencil: {
+// highlight-next-line
+      depthWriteEnabled: true,
+// highlight-next-line
+      depthCompare: 'less',
+// highlight-next-line
+      format: 'depth24plus',
+// highlight-next-line
+    },
+// highlight-next-line
+  });
+```
+
+オブジェクトごとのユニフォームバッファを、IDを入れる場所と設定する手段があるように更新する必要があります。
+
+```js
+  const objectInfos = [];
+  function createObjectInfo() {
+// removed-next-line
+    // matrix and color
+// removed-next-line
+    const uniformBufferSize = (16 + 4) * 4;
+// highlight-next-line
+    // matrix, color, id, padding
+// highlight-next-line
+    const uniformBufferSize = (16 + 4 + 1 + 3) * 4;
+    const uniformBuffer = device.createBuffer({
+      label: 'uniforms',
+      size: uniformBufferSize,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+
+    const uniformValues = new Float32Array(uniformBufferSize / 4);
+// highlight-next-line
+    const asU32 = new Uint32Array(uniformValues.buffer);
+
+    // offsets to the various uniform values in float32 indices
+    const kMatrixOffset = 0;
+    const kColorOffset = 16;
+// highlight-next-line
+    const kIdOffset = 20;
+
+    const matrixValue = uniformValues.subarray(kMatrixOffset, kMatrixOffset + 16);
+    const colorValue = uniformValues.subarray(kColorOffset, kColorOffset + 4);
+// highlight-next-line
+    const idValue = asU32.subarray(kIdOffset, kIdOffset + 1);
+
+    const bindGroup = device.createBindGroup({
+      label: 'bind group for object',
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: uniformBuffer },
+      ],
+    });
+
+    return {
+      uniformBuffer,
+      uniformValues,
+      colorValue,
+      matrixValue,
+// highlight-next-line
+      idValue,
+      bindGroup,
+    };
+  }
+```
+
+IDを含めるように、描画のコードも更新します。
+
+```js
+  let depthTexture;
+  let postTexture;
+  let objectNdx = 0;
+
+  function drawObject(ctx, vertices, matrix, color) {
+    const { pass, viewProjectionMatrix } = ctx;
+    const { vertexBuffer, numVertices } = vertices;
+    if (objectNdx === objectInfos.length) {
+      objectInfos.push(createObjectInfo());
+    }
+    const {
+      matrixValue,
+      colorValue,
+// highlight-next-line
+      idValue,
+      uniformBuffer,
+      uniformValues,
+      bindGroup,
+    } = objectInfos[objectNdx++];
+
+    mat4.multiply(viewProjectionMatrix, matrix, matrixValue);
+    colorValue.set(color);
+// highlight-next-line
+    idValue[0] = objectNdx;
+
+    // upload the uniform values to the uniform buffer
+    device.queue.writeBuffer(uniformBuffer, 0, uniformValues);
+
+    pass.setVertexBuffer(0, vertexBuffer);
+    pass.setBindGroup(0, bindGroup);
+    pass.draw(numVertices);
+  }
+```
+
+2回描画できるように、`render`を`renderToTexture`に書き換えましょう。`GPUCommandEncoder`、描画先のテクスチャ`target`、`pipeline`、`viewProjectionMatrix`を渡します。`pipeline`には、通常の描画用のパイプラインか、IDを描画するパイプラインを渡せます。
+
+```js
+// highlight-next-line
+  function renderToTexture(
+// highlight-next-line
+      encoder, target, pipeline, viewProjectionMatrix) {
+    objectNdx = 0;
+
+// removed-next-line
+    // Get the current texture from the canvas context and
+// removed-next-line
+    // set it as the texture to render to.
+// removed-next-line
+    const canvasTexture = context.getCurrentTexture();
+// removed-next-line
+    renderPassDescriptor.colorAttachments[0].view = canvasTexture.createView();
+// highlight-next-line
+    renderPassDescriptor.colorAttachments[0].view = target.createView();
+
+    depthTexture = makeNewTextureIfSizeDifferent(
+      depthTexture,
+// removed-next-line
+      canvasTexture, // for size
+// highlight-next-line
+      target,  // for size
+      'depth24plus',
+      GPUTextureUsage.RENDER_ATTACHMENT,
+    );
+    renderPassDescriptor.depthStencilAttachment.view = depthTexture.createView();
+
+// removed-next-line
+    root.updateWorldMatrix();
+// removed-next-line
+    const viewProjectionMatrix = getViewProjectionMatrix(orbitCamera, canvas);
+// removed-next-line
+
+// removed-next-line
+    const encoder = device.createCommandEncoder();
+    {
+      const pass = encoder.beginRenderPass(renderPassDescriptor);
+      pass.setPipeline(pipeline);
+
+      const ctx = { pass, viewProjectionMatrix };
+      for (const mesh of meshes) {
+        drawMesh(ctx, mesh);
+      }
+
+      pass.end();
+    }
+  }
+
+// highlight-next-line
+  function render() {
+// highlight-next-line
+    root.updateWorldMatrix();
+// highlight-next-line
+    const viewProjectionMatrix = getViewProjectionMatrix(orbitCamera, canvas);
+// highlight-next-line
+
+// highlight-next-line
+    const encoder = device.createCommandEncoder();
+// highlight-next-line
+
+// highlight-next-line
+    // Get the current texture from the canvas context and
+// highlight-next-line
+    // pass it as the texture to render to.
+// highlight-next-line
+    const canvasTexture = context.getCurrentTexture();
+// highlight-next-line
+    renderToTexture(
+// highlight-next-line
+      encoder,
+// highlight-next-line
+      canvasTexture,
+// highlight-next-line
+      pipeline,
+// highlight-next-line
+      viewProjectionMatrix,
+// highlight-next-line
+      meshes);
+
+      ...
+}
+```
+
+次に、ピッキング用のテクスチャに描画するために、`pick`関数を作りましょう。
+
+```js
+  const pickBuffer = device.createBuffer({
+    size: 4,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+
+  let pickTexture;
+  async function pick(clipX, clipY, viewProjectionMatrix) {
+    const x = Math.floor((clipX *  0.5 + 0.5) * canvas.width);
+    const y = Math.floor((clipY * -0.5 + 0.5) * canvas.height);
+    const encoder = device.createCommandEncoder();
+    pickTexture = makeNewTextureIfSizeDifferent(
+      pickTexture,
+      canvas,  // for size
+      'r32uint',
+      GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+    );
+
+    renderToTexture(
+      encoder,
+      pickTexture,
+      pickPipeline,
+      viewProjectionMatrix,
+    );
+
+    // Copy the texel under the pointer to pickBuffer
+    encoder.copyTextureToBuffer(
+      { texture: pickTexture, origin: [x, y] },
+      { buffer: pickBuffer },
+      [1, 1]
+    );
+
+    const commandBuffer = encoder.finish();
+    device.queue.submit([commandBuffer]);
+
+    // Get the value from the pickBuffer
+    await pickBuffer.mapAsync(GPUMapMode.READ);
+    const id = new Uint32Array(pickBuffer.getMappedRange())[0];
+    pickBuffer.unmap();
+    return id;
+  }
+```
+
+とても単純です。`clipX`と`clipY`を、ポインターの下のテクセルの座標に変換します。次に、キャンバスと同じ大きさの`r32uint`のテクスチャを作り、`renderToTexture`を使ってシーンを描画します。そして、ポインターの下のテクセル1つを`pickBuffer`にコピーし、バッファをマップして値を読み取ります。
+
+これを使うために、古い`pickMeshes`を次のコードに置き換えます。
+
+```js
+// removed-next-line
+  let lastPickX;
+// removed-next-line
+  let lastPickY;
+// removed-next-line
+  let lastPickNdx;
+// removed-next-line
+  let lastIntersectingMeshes;
+  function pickMeshes(e, cam) {
+// removed-next-line
+    if (!lastIntersectingMeshes ||
+// removed-next-line
+        lastPickX !== e.clientX ||
+// removed-next-line
+        lastPickY !== e.clientY) {
+// removed-next-line
+      lastPickNdx = 0;
+// removed-next-line
+      lastPickX = e.clientX;
+// removed-next-line
+      lastPickY = e.clientY;
+
+// highlight-next-line
+    const rect = e.target.getBoundingClientRect();
+// highlight-next-line
+    const clipX = (e.clientX - rect.left) / e.target.clientWidth  *  2 - 1;
+// highlight-next-line
+    const clipY = (e.clientY - rect.top ) / e.target.clientHeight * -2 + 1;
+
+// removed-next-line
+      const viewProjectionValue = getViewProjectionMatrix(cam, canvas);
+// removed-next-line
+      lastIntersectingMeshes = getIntersectingMeshes(clipX, clipY, viewProjectionValue);
+// removed-next-line
+      lastIntersectingMeshes.sort((a, b) => a.position[2] - b.position[2]);
+// removed-next-line
+    }
+// removed-next-line
+
+// removed-next-line
+    // Cycle through the results
+// removed-next-line
+    if (lastIntersectingMeshes.length > 0) {
+// removed-next-line
+      let node = lastIntersectingMeshes[lastPickNdx].mesh.node;
+// removed-next-line
+      lastPickNdx = ++lastPickNdx % lastIntersectingMeshes.length;
+
+    const viewProjectionMatrix = getViewProjectionMatrix(cam, canvas);
+    const id = await pick(clipX, clipY, viewProjectionMatrix);
+    if (id > 0) {
+      let node = meshes[id - 1].node;
+      if (!settings.showMeshNodes) {
+        while (node.name.includes('mesh')) {
+          node = node.parent;
+        }
+      }
+      setCurrentSceneGraphNode(node);
+    } else {
+      setCurrentSceneGraphNode(undefined);
+    }
+  }
+```
+
+変更は多かったですが、これでGPUによるピッキングができるようになりました。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-picking-gpu-step-01.html" href="https://webgpufundamentals.org/webgpu/webgpu-picking-gpu-step-01.html" />
+
+残念ながら、ポインターの下にあるオブジェクトを順に選ぶ機能が失われてしまいました。これを直しましょう。ピッキングできるすべてのメッシュを入れた、`pickableMeshes`という配列を作ります。メッシュを選ぶたびに、そのメッシュを`pickableMeshes`から取り除きます。すると、次にクリックしたときは前に選んだメッシュが描画されず、それに隠れていたIDが得られます。IDが得られなければ、すべてのメッシュを`pickableMeshes`に戻して、もう一度試します。
+
+まず、`renderToTexture`がメッシュの配列を受け取るようにしましょう。
+
+```js
+  function renderToTexture(
+// removed-next-line
+      encoder, target, pipeline, viewProjectionMatrix) {
+// highlight-next-line
+      encoder, target, pipeline, viewProjectionMatrix, meshes) {
+
+      ...
+
+      const ctx = { pass, viewProjectionMatrix };
+      for (const mesh of meshes) {
+        drawMesh(ctx, mesh);
+      }
+
+    ...
+  }
+```
+
+次に、既存の`render`がメッシュを渡すようにします。
+
+```js
+  function render() {
+    ...
+
+    // Get the current texture from the canvas context and
+    // pass it as the texture to render to.
+    const canvasTexture = context.getCurrentTexture();
+    renderToTexture(
+      encoder,
+      canvasTexture,
+      pipeline,
+      viewProjectionMatrix,
+// highlight-next-line
+      meshes,
+    );
+
+    ...
+```
+
+そして、`pick`にもメッシュの配列を渡せるようにします。
+
+```js
+  let pickTexture;
+// removed-next-line
+  async function pick(clipX, clipY, viewProjectionMatrix) {
+// highlight-next-line
+  async function pick(clipX, clipY, viewProjectionMatrix, pickableMeshes) {
+
+    ...
+
+    renderToTexture(
+      encoder,
+      pickTexture,
+      pickPipeline,
+      viewProjectionMatrix,
+// highlight-next-line
+      pickableMeshes,
+    );
+
+    ...
+  }
+```
+
+最後に、先ほど説明したように`pickMeshes`のコードを変更します。
+
+```js
+// highlight-next-line
+  let lastPickX;
+// highlight-next-line
+  let lastPickY;
+// highlight-next-line
+  let pickableMeshes;
+  async function pickMeshes(e, cam) {
+// highlight-next-line
+    // if we have no meshes OR the pointer moved
+// highlight-next-line
+    if (!pickableMeshes ||
+// highlight-next-line
+        lastPickX !== e.clientX ||
+// highlight-next-line
+        lastPickY !== e.clientY) {
+// highlight-next-line
+      lastPickX = e.clientX;
+// highlight-next-line
+      lastPickY = e.clientY;
+// highlight-next-line
+
+// highlight-next-line
+      // get all the meshes.
+// highlight-next-line
+      pickableMeshes = meshes.slice();
+// highlight-next-line
+    }
+
+    const rect = e.target.getBoundingClientRect();
+    const clipX = (e.clientX - rect.left) / e.target.clientWidth * 2 - 1;
+    const clipY = (e.clientY - rect.top ) / e.target.clientHeight * -2 + 1;
+
+    const viewProjectionMatrix = getViewProjectionMatrix(cam, canvas);
+    // pick from the available meshes
+// removed-next-line
+    const id = await pick(clipX, clipY, viewProjectionMatrix);
+// removed-next-line
+    if (id > 0) {
+// highlight-next-line
+    let id = await pick(clipX, clipY, viewProjectionMatrix, pickableMeshes);
+// highlight-next-line
+    if (id === 0) {
+// highlight-next-line
+      // if we didn't find one, try all of them again
+// highlight-next-line
+      pickableMeshes = meshes.slice();
+// highlight-next-line
+      id = await pick(clipX, clipY, viewProjectionMatrix, pickableMeshes);
+// highlight-next-line
+      // If we still didn't find one there was nothing under the pointer
+// highlight-next-line
+      if (id === 0) {
+// highlight-next-line
+        setCurrentSceneGraphNode(undefined);
+// highlight-next-line
+        return;
+// highlight-next-line
+      }
+// highlight-next-line
+    }
+
+// removed-next-line
+      let node = meshes[id - 1].node;
+// highlight-next-line
+    // remove the picked mesh and get its node
+// highlight-next-line
+    let node = pickableMeshes.splice(id - 1, 1)[0].node;
+    if (!settings.showMeshNodes) {
+      while (node.name.includes('mesh')) {
+        node = node.parent;
+      }
+    }
+    setCurrentSceneGraphNode(node);
+// removed-next-line
+    } else {
+// removed-next-line
+      setCurrentSceneGraphNode(undefined);
+// removed-next-line
+    }
+  }
+```
+
+これで再び、クリックするたびにポインターの下のオブジェクトを順に選べるようになりました。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-picking-gpu-step-02.html" href="https://webgpufundamentals.org/webgpu/webgpu-picking-gpu-step-02.html" />
+
+GPUによるピッキングには、次のような利点があります。
+
+- GPUによる頂点のエフェクトがすべて適用される
+
+  よい例がスキニングです。スキニングは、GPUだけで適用されることがよくあります。スキニングしたオブジェクトをCPUでピッキングするには、スキニングの処理をすべてCPUで再現しなければなりません。ブレンドターゲットについても、同じようにCPU版が必要です。現在のコードでも、CPUによるピッキングでは、頂点の形式とストライドを知ったうえで頂点を順に調べる必要がありました。ここでは、1つの頂点形式に合わせてコードを書きました。頂点形式が1つしかないアプリも珍しくありませんが、複数ある場合は、それぞれの形式に対応するようにCPUのコードを更新する必要があります。
+
+- 必要に応じて、透明度を考慮できる
+
+  平面に葉のテクスチャを貼り、葉の外側は100%透明で、後ろのものが見えるとします。ここで実装したCPUによるピッキングのコードから見えるのは、葉の平面を構成する2つの三角形だけです。
+
+  GPUによるピッキングなら、テクスチャのアルファ値を調べ、しきい値より小さければ`discard`してオブジェクトのIDを書き込まない、という処理が簡単にできます。これで、葉の平面の透明な部分から見えるものを選べるようになり、より自然に感じられるでしょう。
+
+上で書いたCPUによる方法と比べたときの問題は、最も手前のオブジェクトしか得られないことです。クリックですべてのオブジェクトを順に選べるようにするには、ポインターが動いていない場合に、最後に選んだオブジェクトをピッキングのときに描かないようにします。すると、次に近いオブジェクトが結果になります。
+
+## 最適化 {/* #optimizations */}
+
+比較的簡単な最適化が3つありますが、ここでは読者への練習問題とします😛
+
+1. シザーをポインターの下のテクセルに設定する
+
+   `pass.setScissorRect(x, y, 1, 1)`のように、ポインターの下のテクセルの座標を指定して呼び出すと、GPUはその1ピクセルだけを描画します[^scissor-note]。結局は1ピクセルしか読み取らないので、何百万ものIDのピクセルを描画するより速くなります。
+
+[^scissor-note]: 訳注：原文では引数が`clipX, clipY`となっていますが、`setScissorRect`に渡すのはクリップ空間の座標ではなく、テクセルの座標です。
+
+2. 視錐台カリングなど、「見える可能性のあるもの」だけに絞るカリングを使う
+
+   オブジェクトが確実にカメラの前にないと簡単に判断できれば、そのオブジェクトのすべての三角形をGPUに調べさせる手間を省けます。
+
+   これはピッキングに限った話ではなく、描画でも視錐台カリングは役に立ちます。ただ、オブジェクトが視錐台の内側にあるかどうかを調べる処理は、次の項目でも役立つので、ここで触れておきました。
+
+3. 1x1ピクセルのテクスチャと、別のプロジェクション行列を使う
+
+   カーソルの下のピクセルだけを含む視錐台を表す、プロジェクション行列を作れます。そうすれば、ピッキングに1x1ピクセルのテクスチャを使えます。利点は2つあります。1つは、必要なテクスチャが1x1ピクセルだけになり、キャンバスと同じ大きさのテクスチャよりずっと少ないメモリで済むことです。もう1つは、上で説明した視錐台カリングで使う視錐台がずっと小さくなり、さらに多くのオブジェクトを除外できることです。

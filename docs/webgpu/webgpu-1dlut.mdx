@@ -1,0 +1,685 @@
+---
+title: "WebGPU ポストプロセッシング - 1Dルックアップテーブル（1D LUT）"
+sidebar_label: "1Dルックアップテーブル（LUT）"
+description: "1Dルックアップテーブルを使った、デュオトーンやグラデーションマップ"
+---
+
+<SourceLinks source="https://webgpufundamentals.org/webgpu/lessons/webgpu-1dlut.html" />
+
+:::note
+
+この章には公式の日本語訳がないため、このサイトでAI（Claude）が英語から翻訳しました。不自然な箇所は[原文（英語）](https://webgpufundamentals.org/webgpu/lessons/webgpu-1dlut.html)で確認してください。
+
+:::
+
+この記事は、画像の調整に関する短いシリーズの2つ目です。各記事は前の記事の内容を前提にしているので、順番に読むと理解しやすいでしょう。
+
+前回の続きとして、「デュオトーン」の調整を実装しましょう。画像の明るさを使って、2つの色の間から色を選びます。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-1dlut.html" />
+
+上の画像では、暗い部分には1つ目の色、明るい部分には2つ目の色が選ばれています。暗いほど1つ目の色に、明るいほど2つ目の色に近づきます。
+
+最も大きいカラーチャンネルの値を明るさとして使うだけでも、効果は得られます。しかし、人間の目は緑に敏感です。少なくともコンピュータのモニターやスマートフォンの画面では、緑は赤より明るく、赤は青より明るく見えます。
+
+RGBを明るさ、つまり「輝度」（luminance）に変換する式は次のとおりです。
+
+```js
+luminance = red * 0.2126 + green * 0.7152 + blue * 0.07222
+```
+
+この式から、緑は赤の約2.5倍、青の約10倍明るいことがわかります。
+
+![](./img/rba-luminance.svg)
+
+赤、緑、青と、それぞれに相当する輝度
+
+WGSLでは次のように書けます。
+
+```wgsl
+fn luminance(color: vec3f) -> f32 {
+  return dot(color, vec3f(0.2126, 0.7152, 0.0722));
+}
+```
+
+`dot`は、2つのベクトルの対応する要素どうしを掛けて、その結果を足し合わせます。
+
+これを使ってデュオトーンの調整を作り、前の記事のシェーダーに追加します。
+
+```wgsl
+fn luminance(color: vec3f) -> f32 {
+  return dot(color, vec3f(0.2126, 0.7152, 0.0722));
+}
+
+// highlight-next-line
+fn applyDuotone(color: vec3f, color1: vec3f, color2: vec3f) -> vec3f {
+// highlight-next-line
+  let l = luminance(color);
+// highlight-next-line
+  return mix(color1, color2, l);
+// highlight-next-line
+}
+
+...
+
+struct Uniforms {
+  brightness: f32,
+  contrast: f32,
+  @align(16) hsl: HSL,
+// highlight-next-line
+  @align(16) duotone: f32,
+// highlight-next-line
+  @align(16) duotoneColor1: vec3f,
+// highlight-next-line
+  @align(16) duotoneColor2: vec3f,
+};
+
+@group(0) @binding(0) var postTexture2d: texture_2d<f32>;
+@group(0) @binding(1) var postSampler: sampler;
+@group(0) @binding(2) var<uniform> uni: Uniforms;
+
+@fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+  let color = textureSample(postTexture2d, postSampler, fsInput.texcoord);
+  var rgb = color.rgb;
+  rgb = adjustHSL(rgb, uni.hsl);
+  rgb = adjustBrightness(rgb, uni.brightness);
+  rgb = adjustContrast(rgb, uni.contrast);
+// highlight-next-line
+  rgb = mix(rgb, applyDuotone(rgb, uni.duotoneColor1, uni.duotoneColor2), uni.duotone);
+  return vec4f(rgb, color.a);
+}
+```
+
+デュオトーンの色をどのくらい混ぜるかを決められるように、`duotone`という値を追加しました。
+
+サンプルが煩雑になるので、HSLの設定は取り除きましょう。
+
+```wgsl
+struct Uniforms {
+  brightness: f32,
+  contrast: f32,
+// removed-next-line
+  @align(16) hsl: HSL,
+  @align(16) duotone: f32,
+  @align(16) duotoneColor1: vec3f,
+  @align(16) duotoneColor2: vec3f,
+};
+
+@group(0) @binding(0) var postTexture2d: texture_2d<f32>;
+@group(0) @binding(1) var postSampler: sampler;
+@group(0) @binding(2) var<uniform> uni: Uniforms;
+
+@fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+  let color = textureSample(postTexture2d, postSampler, fsInput.texcoord);
+  var rgb = color.rgb;
+// removed-next-line
+  rgb = adjustHSL(rgb, uni.hsl);
+  rgb = adjustBrightness(rgb, uni.brightness);
+  rgb = adjustContrast(rgb, uni.contrast);
+  rgb = mix(rgb, applyDuotone(rgb, uni.duotoneColor1, uni.duotoneColor2), uni.duotone);
+  return vec4f(rgb, color.a);
+}
+```
+
+デュオトーンのパラメーターを設定するように、JavaScriptも変更する必要があります。
+
+```js
+  function postProcess(encoder, srcTexture, dstTexture) {
+    device.queue.writeBuffer(
+      postProcessUniformBuffer,
+      0,
+      new Float32Array([
+        settings.brightness,
+        settings.contrast,
+        0,
+        0,
+// removed-next-line
+        settings.hue,
+// removed-next-line
+        settings.saturation,
+// removed-next-line
+        settings.lightness,
+// removed-next-line
+        0,
+// highlight-next-line
+        settings.duotone,
+// highlight-next-line
+        0,
+// highlight-next-line
+        0,
+// highlight-next-line
+        0,
+// highlight-next-line
+        ...settings.duotoneColor1, 0,
+// highlight-next-line
+        ...settings.duotoneColor2, 0,
+      ]),
+    );
+
+    postProcessRenderPassDescriptor.colorAttachments[0].view = dstTexture.createView();
+    const pass = encoder.beginRenderPass(postProcessRenderPassDescriptor);
+    pass.setPipeline(postProcessPipeline);
+    pass.setBindGroup(0, postProcessBindGroup);
+    pass.draw(3);
+    pass.end();
+  }
+
+  const settings = {
+    brightness: 0,
+    contrast: 0,
+// removed-next-line
+    hue: 0,
+// removed-next-line
+    saturation: 0,
+// removed-next-line
+    lightness: 0,
+// highlight-next-line
+    duotone: 1,
+// highlight-next-line
+    duotoneColor1: new Float32Array([0.1, 0, 0.5]),
+// highlight-next-line
+    duotoneColor2: new Float32Array([1, 0.69, 0.4]),
+  };
+
+  const gui = new GUI();
+  gui.onChange(render);
+  gui.add(settings, 'brightness', -1, 1);
+  gui.add(settings, 'contrast', -1, 10);
+// removed-next-line
+  gui.add(settings, 'hue', -0.5, 0.5);
+// removed-next-line
+  gui.add(settings, 'saturation', -1, 1);
+// removed-next-line
+  gui.add(settings, 'lightness', -1, 1);
+// highlight-next-line
+  gui.add(settings, 'duotone', 0, 1);
+// highlight-next-line
+  gui.addColor(settings, 'duotoneColor1');
+// highlight-next-line
+  gui.addColor(settings, 'duotoneColor2');
+```
+
+これで、デュオトーンの効果が得られます。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-duotone.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-duotone.html" />
+
+一般的なエフェクトの多くは、この方法で実現できます。たとえば「セピア」は、基本的にはセピア調の色を選ぶだけです。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-1dlut.html" />
+
+## テクスチャを使う {/* #a-texture */}
+
+上のコードでは、`mix`で2つの色を混ぜています。
+
+```js
+  let l = luminance(color);
+  return mix(color1, color2, l);
+```
+
+色を混ぜるもう1つの方法は、[テクスチャの記事](./webgpu-textures.mdx#a-linear-interpolation)で説明した線形フィルタリングを、2ˣ1ピクセルのテクスチャに使うことです。
+
+やってみましょう。テクスチャ全体にわたって色を混ぜるWGSLのコードは次のとおりです。
+
+```wgsl
+fn apply1DLUT(
+    color: vec3f,
+    lut: texture_2d<f32>,
+    smp: sampler) -> vec3f {
+  let l = luminance(color);
+  let width = f32(textureDimensions(lut, 0).x);
+  let range = (width - 1) / width;
+  let u = 0.5 / width + l * range;
+  return textureSample(lut, smp, vec2f(u, 0.5)).rgb;
+}
+```
+
+この余分な計算は何のためでしょうか。なぜ、次のように書くだけではだめなのでしょうか。
+
+```wgsl
+// Warning: Won't work!
+fn apply1DLUT(
+    color: vec3f,
+    lut: texture_2d<f32>,
+    smp: sampler) -> vec3f {
+  let l = luminance(color);
+  return textureSample(lut, smp, vec2f(l, 0.5)).rgb;
+}
+```
+
+テクスチャの線形サンプリングの仕組みを思い出してください。
+
+![](./img/linear-texture-interpolation.svg)
+
+2x1ピクセルのテクスチャと、各座標から得られる色
+
+2ˣ1ピクセルのテクスチャでは、0.0から左のピクセルの中心までをサンプリングすると、1つ目のピクセルの色がそのまま返ります。同じように、右のピクセルの中心から1.0までは、2つ目のピクセルの色だけが返ります。必要なのは2つのピクセルの中心の間だけなので、輝度の値を、その間のテクスチャ座標の範囲に変換し、半ピクセル分を足します。
+
+これで、新しい関数を使えます。
+
+```wgsl
+struct Uniforms {
+  brightness: f32,
+  contrast: f32,
+// removed-next-line
+  @align(16) duotone: f32,
+// removed-next-line
+  @align(16) duotoneColor1: vec3f,
+// removed-next-line
+  @align(16) duotoneColor2: vec3f,
+// highlight-next-line
+  gradient: f32,
+};
+
+@group(0) @binding(0) var postTexture2d: texture_2d<f32>;
+@group(0) @binding(1) var postSampler: sampler;
+@group(0) @binding(2) var<uniform> uni: Uniforms;
+// highlight-next-line
+@group(1) @binding(0) var lut: texture_2d<f32>;
+// highlight-next-line
+@group(1) @binding(1) var lutSampler: sampler;
+
+@fragment fn fs2d(fsInput: VSOutput) -> @location(0) vec4f {
+  let color = textureSample(postTexture2d, postSampler, fsInput.texcoord);
+  var rgb = color.rgb;
+  rgb = adjustBrightness(rgb, uni.brightness);
+  rgb = adjustContrast(rgb, uni.contrast);
+// removed-next-line
+  rgb = mix(rgb, applyDuotone(rgb, uni.duotoneColor1, uni.duotoneColor2), uni.duotone);
+// highlight-next-line
+  rgb = mix(rgb, apply1DLUT(rgb, lut, lutSampler), uni.gradient);
+
+  return vec4f(rgb, color.a);
+}
+```
+
+シェーダーでは、グラデーションのテクスチャとサンプラーを独立したグループに入れました。
+
+次に、テクスチャ、サンプラー、バインドグループを作る必要があります。
+
+```js
+  const lutSampler = device.createSampler({
+    magFilter: 'linear',
+    minFilter: 'linear',
+  });
+
+  const rgbToUnorm8 = (rgb) => [0, 0, 0, 1].map((v, i) => (rgb[i] ?? v) * 255 | 0);
+  const gradientColors = new Uint8Array([
+    ...rgbToUnorm8([0.1, 0, 0.5]),
+    ...rgbToUnorm8([1, 0.69, 0.4]),
+  ]);
+  const lutTexture = device.createTexture({
+    size: [2],
+    format: 'rgba8unorm',
+    usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING,
+  });
+  device.queue.writeTexture(
+    { texture: lutTexture },
+    gradientColors,
+    { },
+    [2],
+  );
+
+  const lutBindGroup = device.createBindGroup({
+    layout: postProcessPipeline.getBindGroupLayout(1),
+    entries: [
+      { binding: 0, resource: lutTexture },
+      { binding: 1, resource: lutSampler },
+    ],
+  });
+```
+
+ここでは、先ほどのデュオトーンの2色から`rgba8unorm`の値を2つ作り、2ˣ1のテクスチャにアップロードしています。
+
+```js
+  function postProcess(encoder, srcTexture, dstTexture) {
+    device.queue.writeBuffer(
+      postProcessUniformBuffer,
+      0,
+      new Float32Array([
+        settings.brightness,
+        settings.contrast,
+// removed-next-line
+        0,
+// removed-next-line
+        0,
+// removed-next-line
+        settings.duotone,
+// removed-next-line
+        0,
+// removed-next-line
+        0,
+// removed-next-line
+        0,
+// removed-next-line
+        ...settings.duotoneColor1, 0,
+// removed-next-line
+        ...settings.duotoneColor2, 0,
+// highlight-next-line
+        settings.lutAmount,
+      ]),
+    );
+
+    postProcessRenderPassDescriptor.colorAttachments[0].view = dstTexture.createView();
+    const pass = encoder.beginRenderPass(postProcessRenderPassDescriptor);
+    pass.setPipeline(postProcessPipeline);
+    pass.setBindGroup(0, postProcessBindGroup);
+// highlight-next-line
+    pass.setBindGroup(0, lutBindGroup);
+    pass.draw(3);
+    pass.end();
+  }
+
+  const settings = {
+    brightness: 0,
+    contrast: 0,
+// removed-next-line
+    duotone: 1,
+// removed-next-line
+    duotoneColor1: new Float32Array([0.1, 0, 0.5]),
+// removed-next-line
+    duotoneColor2: new Float32Array([1, 0.69, 0.4]),
+// highlight-next-line
+    lutAmount: 1,
+  };
+
+  const gui = new GUI();
+  gui.onChange(render);
+  gui.add(settings, 'brightness', -1, 1);
+  gui.add(settings, 'contrast', -1, 10);
+// removed-next-line
+  gui.add(settings, 'duotone', 0, 1);
+// removed-next-line
+  gui.addColor(settings, 'duotoneColor1');
+// removed-next-line
+  gui.addColor(settings, 'duotoneColor2');
+// highlight-next-line
+  gui.add(settings, 'lutAmount', 0, 1);
+```
+
+これで、テクスチャを使う方法に切り替わりました。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-1d-lut.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-1d-lut.html" />
+
+これだけ手間をかけたのに、結果は前のサンプルとまったく同じに見えます。何の意味があったのでしょうか。しかも、色を変えるには、テクスチャを新しい色で更新しなければなりません。
+
+利点は、色をいくつでも指定できるようになったことです。テクスチャを大きくするだけでよく、シェーダーを変更する必要はありません。
+
+12個の例を示します。各画像の下にあるのは、上と同じコードに渡している256x1のテクスチャです。画像の輝度を「グラデーション」に対応付けるので、[グラデーションマップ](https://google.com/search?q=gradient%20map)と呼ばれることもよくあります。ただし、テクスチャがグラデーションである必要はありません。単色を並べたテクスチャを使った例もいくつかあります。
+
+<OriginalFigure href="https://webgpufundamentals.org/webgpu/lessons/webgpu-1dlut.html" />
+
+このようなグラデーションのテクスチャを作るコードを書きましょう。色の組と0から1の位置から色を補間し、テクスチャを作るコードを書くこともできます。しかし、ブラウザの2Dライブラリには、すでにグラデーションを作る機能があるので、それを使います。
+
+グラデーションのデータは次のとおりです。各項目はunorm8形式（0〜255）のr、g、bで、最後の数値は、その色がグラデーションのどこにあるかを示す0.0から1.0の値です。
+
+```js
+  const gradients = [
+    [
+      [  0,   0,   0, 0.0],
+      [236,  23, 223, 0.37],
+      [255, 144,   0, 0.48],
+      [255, 255, 255, 1],
+    ],
+    [
+      [  0,   0,   0, 0.0],
+      [236,  23,  23, 0.33],
+      [230, 194, 108, 0.50],
+      [249, 197, 241, 0.64],
+      [255, 255, 255, 1],
+    ],
+    [
+      [ 10,  10,  10, 0.0],
+      [ 90,   0, 255, 0.40],
+      [255,   0,   0, 0.70],
+      [132, 255,   0, 1],
+    ],
+    [
+      [ 20,  20,  20, 0.0],
+      [  0,  61, 201, 0.24],
+      [ 76, 229, 155, 0.47],
+      [246, 239,  45, 0.66],
+      [255, 255, 255, 0.80],
+    ],
+    [
+      [  4,   4,   4, 0.0],
+      [  0, 184, 255, 0.50],
+      [255, 133,   0, 0.60],
+      [255, 255, 255, 1],
+    ],
+    [
+      [ 17,  37,  81, 0.0],
+      [198, 229, 112, 0.43],
+      [255, 215, 104, 0.51],
+      [252, 235, 241, 0.59],
+      [ 97, 159, 234, 0.85],
+      [  0,  65, 128, 1],
+    ],
+    [
+      [  0,   0,   0, 0.0],
+      [ 10,   0, 178, 0.14],
+      [255,   0,   0, 0.50],
+      [ 50, 178,   0, 0.61],
+      [255, 252,   0, 0.80],
+      [255, 255, 255, 0.98],
+    ],
+    [
+      [  0,   0,   0, 0.0],
+      [204,  27, 236, 0.25],
+      [ 54, 129, 221, 0.41],
+      [ 71, 193, 223, 0.60],
+      [231, 203,  47, 0.79],
+      [255, 255, 255, 1],
+    ],
+    [
+      [ 27,  27,  27, 0.4],
+      [114,   0, 255, 0.15],
+      [  0, 228, 255, 0.61],
+      [236, 196, 196, 0.68],
+      [255, 211, 211, 1],
+    ],
+    [
+      [ 26,  47,  71, 0.44],
+      [207,  27,  38, 0.44],
+      [207,  27,  38, 0.64],
+      [103, 138, 146, 0.64],
+      [103, 138, 146, 0.75],
+      [231, 210, 155, 0.75],
+    ],
+    [
+      [  0,   0,   0, 0.0],
+      [ 51, 186, 236, 0.42],
+      [248, 179,  13, 0.74],
+      [255, 255, 255, 1],
+    ],
+    [
+      [  0,   0,   0, 0.27],
+      [ 54, 167, 227, 0.27],
+      [ 54, 167, 227, 0.38],
+      [154, 148, 194, 0.38],
+      [154, 148, 194, 0.49],
+      [166, 204,  59, 0.49],
+      [166, 204,  59, 0.60],
+      [227, 141,  32, 0.60],
+      [227, 141,  32, 0.73],
+      [246, 231,   8, 0.73],
+      [246, 231,   8, 0.82],
+      [255, 255, 255, 0.82],
+    ],
+    [
+      [  0,   0,   0, 0],
+      [255, 255, 255, 1],
+    ],
+    [
+      [  0,   0,   0, 0.25],
+      [255, 255, 255, 0.75],
+    ],
+    [
+      [112,  66,  20, 0],
+      [250, 235, 215, 1],
+    ],
+  ];
+```
+
+このデータから、2Dの[線形グラデーション](https://developer.mozilla.org/ja/docs/Web/API/CanvasRenderingContext2D/createLinearGradient)を使ってテクスチャを作ります。
+
+```js
+  const lutSampler = device.createSampler({
+    magFilter: 'linear',
+    minFilter: 'linear',
+  });
+
+// removed-next-line
+  const rgbToUnorm8 = (rgb) => [0, 0, 0, 1].map((v, i) => (rgb[i] ?? v) * 255 | 0);
+// removed-next-line
+  const gradientColors = new Uint8Array([
+// removed-next-line
+    ...rgbToUnorm8([0.1, 0, 0.5]),
+// removed-next-line
+    ...rgbToUnorm8([1, 0.69, 0.4]),
+// removed-next-line
+  ]);
+// removed-next-line
+  const lutTexture = device.createTexture({
+// removed-next-line
+    size: [2],
+// removed-next-line
+    format: 'rgba8unorm',
+// removed-next-line
+    usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING,
+// removed-next-line
+  });
+// removed-next-line
+  device.queue.writeTexture(
+// removed-next-line
+    { texture: lutTexture },
+// removed-next-line
+    gradientColors,
+// removed-next-line
+    { },
+// removed-next-line
+    [2],
+// removed-next-line
+  );
+// highlight-next-line
+  const ctx = new OffscreenCanvas(256, 1).getContext('2d');
+// highlight-next-line
+  const lutBindGroups = gradients.map(stops => {
+// highlight-next-line
+    const grad = ctx.createLinearGradient(0, 0, ctx.canvas.width, 0);
+// highlight-next-line
+    for (const [r, g, b, stop] of stops) {
+// highlight-next-line
+      grad.addColorStop(stop, `rgb(${r}, ${g}, ${b})`);
+// highlight-next-line
+    }
+// highlight-next-line
+    ctx.fillStyle = grad;
+// highlight-next-line
+    ctx.fillRect(0, 0, ctx.canvas.width, 1);
+// highlight-next-line
+    const texture = createTextureFromSource(device, ctx.canvas);
+// highlight-next-line
+
+// highlight-next-line
+    return device.createBindGroup({
+// highlight-next-line
+      layout: postProcessPipeline.getBindGroupLayout(1),
+// highlight-next-line
+      entries: [
+// highlight-next-line
+        { binding: 0, resource: texture },
+// highlight-next-line
+        { binding: 1, resource: lutSampler },
+// highlight-next-line
+      ],
+// highlight-next-line
+    });
+// highlight-next-line
+  });
+```
+
+グラデーションごとにバインドグループを作りました。次に、これを使うようにします。
+
+```js
+  function postProcess(encoder, srcTexture, dstTexture) {
+    ...
+
+    postProcessRenderPassDescriptor.colorAttachments[0].view = dstTexture.createView();
+    const pass = encoder.beginRenderPass(postProcessRenderPassDescriptor);
+    pass.setPipeline(postProcessPipeline);
+    pass.setBindGroup(0, postProcessBindGroup);
+// removed-next-line
+    pass.setBindGroup(1, lutBindGroup);
+// highlight-next-line
+    pass.setBindGroup(1, lutBindGroups[settings.lut]);
+    pass.draw(3);
+    pass.end();
+  }
+
+  const settings = {
+    brightness: 0,
+    contrast: 0,
+    lutAmount: 1,
+// highlight-next-line
+    lut: 0,
+  };
+
+  const gui = new GUI();
+  gui.onChange(render);
+  gui.add(settings, 'brightness', -1, 1);
+  gui.add(settings, 'contrast', -1, 10);
+  gui.add(settings, 'lutAmount', 0, 1);
+```
+
+グラデーションを選ぶ方法も必要です。CSSでグラデーションを表示し、クリックできるようにしましょう。
+
+まず、コンテナとなる要素を追加します。
+
+```html
+  <body>
+    <canvas></canvas>
+<!-- highlight-next-line -->
+    <div id="ui"></div>
+  </body>
+```
+
+CSSは次のとおりです。
+
+```css
+#ui {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  overflow: auto;
+  height: 100%;
+}
+.gradient {
+  margin: 1px;
+  width: 100px;
+  height: 20px;
+}
+```
+
+次に、CSSの[linear-gradient](https://developer.mozilla.org/ja/docs/Web/CSS/gradient/linear-gradient)を使って、グラデーションを表示する要素を作ります。
+
+```js
+  const uiElem = document.querySelector('#ui');
+  gradients.forEach((stops, i) => {
+    const div = document.createElement('div');
+    div.className = 'gradient';
+    div.style.background = `linear-gradient(to right,
+      ${stops.map(([r, g, b, stop]) => `rgb(${r}, ${g}, ${b}) ${stop * 100}%`).join(',')}
+    )`;
+    div.addEventListener('click', () => {
+      settings.lut = i;
+      render();
+    });
+    uiElem.append(div);
+  });
+```
+
+結果は次のとおりです。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-post-processing-image-adjustments-1d-luts.html" href="https://webgpufundamentals.org/webgpu/webgpu-post-processing-image-adjustments-1d-luts.html" />
+
+[次の記事](./webgpu-3dlut.mdx)では、この1次元のテクスチャを3Dテクスチャに拡張します。

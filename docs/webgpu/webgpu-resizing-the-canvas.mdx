@@ -1,0 +1,430 @@
+---
+title: "WebGPU キャンバスのサイズ変更"
+sidebar_label: "キャンバスのサイズ変更"
+description: "WebGPUのキャンバスのサイズを変更する方法と、注意が必要な点"
+---
+
+<SourceLinks source="https://webgpufundamentals.org/webgpu/lessons/webgpu-resizing-the-canvas.html" />
+
+:::note
+
+この章には公式の日本語訳がないため、このサイトでAI（Claude）が英語から翻訳しました。不自然な箇所は[原文（英語）](https://webgpufundamentals.org/webgpu/lessons/webgpu-resizing-the-canvas.html)で確認してください。
+
+:::
+
+[WebGPUの基本の記事](./webgpu-fundamentals.mdx)では、キャンバスの解像度を表示サイズに合わせる基本的なコードを書きました。ここでは、キャンバスのサイズ変更について詳しく見ていきましょう。
+
+どのキャンバスにも2つのサイズがあります。1つは*描画バッファ*のサイズで、キャンバス自体に含まれるピクセルの数です。もう1つは、キャンバスが表示されるサイズです。表示サイズはCSSで決まります。
+
+キャンバスの描画バッファのサイズは、2つの方法で設定できます。1つはHTMLを使う方法です。
+
+```html
+<canvas id="c" width="400" height="300"></canvas>
+```
+
+もう1つは、JavaScriptを使う方法です。まず、HTMLは次のとおりです。
+
+```html
+<canvas id="c"></canvas>
+```
+
+JavaScriptは次のとおりです。
+
+```js
+const canvas = document.querySelector("#c");
+canvas.width = 400;
+canvas.height = 300;
+```
+
+表示サイズについては、キャンバスの表示サイズに影響するCSSがなければ、描画バッファと同じサイズになります。上の2つの例では、描画バッファも表示サイズも400x300です。
+
+描画バッファが10x15ピクセルで、ページ上では400x300ピクセルで表示されるキャンバスの例を示します。
+
+```html
+<canvas id="c" width="10" height="15" style="width: 400px; height: 300px;"></canvas>
+```
+
+次のように書くこともできます。
+
+```html
+<style>
+#c {
+  width: 400px;
+  height: 300px;
+}
+</style>
+<canvas id="c" width="10" height="15"></canvas>
+```
+
+このキャンバスに、幅1ピクセルの回転する線を描くと、次のようになります。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-10x15-canvas-400x300-css.html" href="https://webgpufundamentals.org/webgpu/webgpu-10x15-canvas-400x300-css.html" />
+
+なぜこんなにぼやけるのでしょうか。ブラウザが10x15ピクセルのキャンバスを400x300ピクセルに引き伸ばし、そのときに普通は*フィルタリング*をかけるからです。
+
+では、たとえばキャンバスをウィンドウ全体に広げたいときはどうすればよいでしょうか。まず、CSSを使うと、ブラウザにキャンバスをウィンドウ全体まで引き伸ばさせることができます。例を示します。
+
+```html
+<html>
+  <head>
+    <style>
+    html, body {
+      margin: 0;       /* remove the default margin          */
+      height: 100%;    /* make the html,body fill the page   */
+    }
+    #c {
+      display: block;  /* make the canvas act like a block   */
+      width: 100%;     /* make the canvas fill its container */
+      height: 100%;
+    }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+  </body>
+</html>
+```
+
+あとは、ブラウザが引き伸ばしたサイズに描画バッファを合わせるだけです。残念ながら、これは意外に複雑な話です。いくつかの方法を見ていきましょう。
+
+## `ResizeObserver`を使う {/* #use-resizeobserver */}
+
+この方法は[WebGPUの基本の記事](./webgpu-fundamentals.mdx)で説明しました。現在の標準的な方法で、WebGPUに対応しているブラウザは、すべて`ResizeObserver`にも対応しています。
+
+もう一度説明すると、`ResizeObserver`を作り、監視している要素のサイズが変わるたびに呼び出す関数を渡します。そして、監視する要素を指定します。
+
+```js
+const observer = new ResizeObserver(entries => {
+  for (const entry of entries) {
+    const width = entry.contentBoxSize[0].inlineSize;
+    const height = entry.contentBoxSize[0].blockSize;
+    const canvas = entry.target;
+    canvas.width = Math.max(1, Math.min(width, device.limits.maxTextureDimension2D));
+    canvas.height = Math.max(1, Math.min(height, device.limits.maxTextureDimension2D));
+  }
+});
+observer.observe(canvas);
+```
+
+上のコードではすべてのエントリーをループで処理していますが、監視しているキャンバスは1つなので、エントリーも1つしかないはずです。キャンバスのサイズは、デバイスが対応する最大のサイズまでに制限する必要があります。そうしないと、大きすぎるテクスチャを作ろうとしたというエラーがWebGPUから出ます。また、サイズが0にならないようにする必要もあります。0になると、やはりエラーが出ます。
+
+必要なときだけ描画する場合は、上のコードの中で描画関数を呼び出すとよいでしょう。`requestAnimationFrame`のループ（rAFループ）などでアニメーションさせている場合は、次に描画するときに`context.getCurrentTexture()`を呼び出すと、キャンバスに設定したサイズのテクスチャが得られます。
+
+> 注：`inlineSize`と`blockSize`は整数ではありません。
+
+## `clientWidth`と`clientHeight`を使う {/* #use-clientwidth-and-clientheight */}
+
+`ResizeObserver`が登場する前は、`clientWidth`と`clientHeight`を使うのが一般的でした。これらはHTMLのすべての要素にあるプロパティで、要素のサイズをCSSピクセルで表します。
+
+> 注：この値にはCSSのパディングが含まれます。`clientWidth`や`clientHeight`を使うときは、キャンバス要素にパディングを付けないほうがよいでしょう。
+
+JavaScriptで要素の表示サイズを調べ、描画バッファのサイズをそれに合わせます。
+
+```js
+  // Lookup the size the browser is displaying the canvas in CSS pixels.
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  canvas.width = Math.max(1, Math.min(width, device.limits.maxTextureDimension2D));
+  canvas.height = Math.max(1, Math.min(height, device.limits.maxTextureDimension2D));
+```
+
+このコードは、`context.getCurrentTexture()`を呼び出す直前で使います。
+
+個人的には時代遅れの方法だと思いますが、ほかのAPIを使った古い例からコピー＆ペーストされたものを、あちこちで見かけるでしょう。
+
+## `getBoundingClientRect`を使う {/* #use-getboundingclientrect */}
+
+`getBoundingClientRect`を呼び出す方法もあります。
+
+```js
+  // Lookup the size the browser is displaying the canvas in CSS pixels.
+  const rect = canvas.getBoundingClientRect();
+  const width = rect.width;
+  const height = rect.height;
+  canvas.width = Math.max(1, Math.min(width, device.limits.maxTextureDimension2D));
+  canvas.height = Math.max(1, Math.min(height, device.limits.maxTextureDimension2D));
+```
+
+`clientWidth`や`clientHeight`との違いは、`getBoundingClientRect`の幅と高さは整数とは限らないことです。`clientWidth`と`clientHeight`は必ず整数です。
+
+幅や高さが整数にならないのはなぜでしょうか。[後で説明します](#a-dpr)。
+
+## `window.innerWidth`と`window.innerHeight`を使う {/* #use-windowinnerwidth-and-windowinnerheight */}
+
+この方法もよく見かけますが、**アンチパターン**だと思います。柔軟性がないからです。上の2つの方法はどんな状況でも使えますが、`window.innerWidth`と`window.innerHeight`が使えるのは、ページ全体に広げたいという特定の状況だけです。すでに見たとおり、上の方法でもページ全体に広げられますし、ほかの状況でも使えます。
+
+たとえば、記事の中の図や、ツールバーのあるエディタのように、キャンバスをページ全体に*広げない*場合です。
+
+最初の2つの方法を使うのに余分な手間はかからないので、用途の限られたこの方法を使う意味はありません。残念ながら、「コピー＆ペースト」の力は強いのです😂
+
+## `devicePixelRatio`とズームの扱い {/* #a-dpr */}
+
+これで終わりではないのでしょうか。ここからが複雑なところです。
+
+まず理解しておきたいのは、ブラウザのサイズのほとんどがCSSピクセル単位だということです。これは、サイズをデバイスに依存しないものにするための工夫です。たとえば、この記事の最初で、キャンバスの表示サイズを400x300 CSSピクセルに設定しました。これがモニター上で実際に何ピクセルになるかは、HD-DPIディスプレイを使っているか、ズームしているか、OSの拡大率を設定しているかによって変わります。
+
+`devicePixelRatio`は、おおまかに言えば、CSSピクセルに対するモニターの実際のピクセルの比率を表します。
+
+現在の値は、ブラウザの開発者ツールのコンソールで`devicePixelRatio`と入力すると確認できます。
+
+デスクトップやノートパソコンなら、<kbd>Ctrl</kbd>+<kbd>+</kbd>と<kbd>Ctrl</kbd>+<kbd>-</kbd>（Macでは<kbd>⌘</kbd>+<kbd>+</kbd>と<kbd>⌘</kbd>+<kbd>-</kbd>）で拡大、縮小してみてください。Firefox、Chrome、Edgeでは値が変わるはずです（Safariでは変わりません）。
+
+キャンバスのピクセル数を、表示に実際に使われるピクセル数に合わせたいなら、上で調べた値に次のように`devicePixelRatio`を掛ければよさそうに見えます。
+
+```js
+const observer = new ResizeObserver(entries => {
+  for (const entry of entries) {
+// removed-next-line
+    const width = entry.contentBoxSize[0].inlineSize;
+// removed-next-line
+    const height = entry.contentBoxSize[0].blockSize;
+// highlight-next-line
+    const width = entry.contentBoxSize[0].inlineSize * devicePixelRatio;
+// highlight-next-line
+    const height = entry.contentBoxSize[0].blockSize * devicePixelRatio;
+```
+
+または、次のようにします。
+
+```js
+// removed-next-line
+  const width = canvas.clientWidth;
+// removed-next-line
+  const height = canvas.clientHeight;
+// highlight-next-line
+ const width = canvas.clientWidth * devicePixelRatio;
+// highlight-next-line
+ const height = canvas.clientHeight * devicePixelRatio;
+```
+
+または、次のようにします。
+
+```js
+  const rect = canvas.getBoundingClientRect();
+// removed-next-line
+  const width = rect.width;
+// removed-next-line
+  const height = rect.height;
+// highlight-next-line
+  const width = rect.width * devicePixelRatio;
+// highlight-next-line
+  const height = rect.height * devicePixelRatio;
+```
+
+> **上の例では、実際には正しい結果になりません！**
+
+とはいえ、近い値にはなるので、目的によっては十分かもしれません。画面上で完全に1対1のピクセルで描画できなくてもかまわないなら、上の方法を使えます。
+
+上のコードで正しい答えが得られない理由は、2つあります。
+
+1. `devicePixelRatio`は整数ではない
+
+   Firefox、Edge、Chromeで上に書いたズームのキーを押すと、`devicePixelRatio`が小数になることを簡単に確認できます。
+
+2. 要素のサイズ自体も整数ではない
+
+   上で見たように、`ResizeObserver`も`getBoundingClientRect`も、要素のサイズとして整数でない値を返します。
+
+この問題の具体例として、3つの子を持つdivを作り、それぞれの幅を親の33%にしてみます。
+
+```html
+<div id="parent">
+  <div id="left">left</div>
+  <div id="middle">middle</div>
+  <div id="right">right</div>
+</div>
+```
+
+```css
+#parent {
+  display: flex;
+  width: 299px;
+  height: 40px;
+  align-items: stretch;
+  background-color: red;
+}
+#parent>* {
+  flex: 1 1 33%;
+}
+#left { background-color: #A44; }
+#middle { background-color: #4A4; }
+#right { background-color: #66C; }
+```
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/fractional-element-size-issues.html" href="https://webgpufundamentals.org/webgpu/fractional-element-size-issues.html" />
+
+私のあるマシンで、ズームしていない既定のブラウザウィンドウでは、次の結果になりました。
+
+```text
+devicePixelRatio: 2
+--------------- #left ---------------
+                 inlineSize: 99.65625
+                clientWidth: 100
+getBoundingClientRect.width: 99.6640625
+--------------- #middle ---------------
+                 inlineSize: 99.65625
+                clientWidth: 100
+getBoundingClientRect.width: 99.6640625
+--------------- #right ---------------
+                 inlineSize: 99.65625
+                clientWidth: 100
+getBoundingClientRect.width: 99.6640625
+--------------- #parent ---------------
+                 inlineSize: 299
+                clientWidth: 299
+getBoundingClientRect.width: 299
+```
+
+まず注目してほしいのは、**3つの子の値がまったく同じ**だということです。しかし、親の幅は299 CSSピクセルです。`devicePixelRatio`の2を掛けると、実際には598ピクセルになります。子は3つなので、`598 / 3 = 199.33333333333334`です。実際のピクセルが199.33333333333334個になることはありません。199に丸めると、199 + 199 + 199 = 597です。しかし、親は598です。598にするには、どれか1つの要素にもう1ピクセル必要です。3つの情報がまったく同じなら、その1ピクセルはどれに割り当てられるのでしょうか。
+
+## `devicePixelContentBoxSize` {/* #a-devicepixelcontentboxsize */}
+
+答えは`ResizeObserver`から得られます。`devicePixelContentBoxSize`という値です。
+
+```js
+const observer = new ResizeObserver(entries => {
+  for (const entry of entries) {
+// removed-next-line
+    const width = entry.contentBoxSize[0].inlineSize;
+// removed-next-line
+    const height = entry.contentBoxSize[0].blockSize;
+// highlight-next-line
+    const width = entry.devicePixelContentBoxSize[0].inlineSize;
+// highlight-next-line
+    const height = entry.devicePixelContentBoxSize[0].blockSize;
+```
+
+この値をサンプルに加えると、実際の答えがわかります。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/fractional-element-size-device-pixel-content-box-size.html" href="https://webgpufundamentals.org/webgpu/fractional-element-size-device-pixel-content-box-size.html" />
+
+上の結果と同じマシンで、次の結果になりました。
+
+```text
+devicePixelRatio: 2
+--------------- #left ---------------
+                          inlineSize: 99.65625
+devicePixelContentBoxSize.inlineSize: 199    <=====
+                         clientWidth: 100
+         getBoundingClientRect.width: 99.6640625
+--------------- #middle ---------------
+                          inlineSize: 99.65625
+devicePixelContentBoxSize.inlineSize: 200    <=====
+                         clientWidth: 100
+         getBoundingClientRect.width: 99.6640625
+--------------- #right ---------------
+                          inlineSize: 99.65625
+devicePixelContentBoxSize.inlineSize: 199    <=====
+                         clientWidth: 100
+         getBoundingClientRect.width: 99.6640625
+--------------- #parent ---------------
+                          inlineSize: 299
+devicePixelContentBoxSize.inlineSize: 598    <=====
+                         clientWidth: 299
+         getBoundingClientRect.width: 299
+```
+
+私のマシンでは、ブラウザが中央の要素に余分な1ピクセルを割り当てたことがわかります。中央の要素の幅は200デバイスピクセルで、ほかの2つは199デバイスピクセルです。
+
+この問題が起きるのは、この例に限りません。ほかの方法ではこの情報を得られないことを示す、最も簡単な具体例だというだけです。つまり、ピクセル単位で正確に描画したいなら、ほかの値に`devicePixelRatio`を掛けるだけでは足りません。`ResizeObserver`と`devicePixelContentBoxSize`を使う必要があります。
+
+注：2023年11月現在、Safariは`devicePixelContentBoxSize`に対応していません。また、ズームしても`devicePixelRatio`が変わりません。そのため、**Safariでは、キャンバスをピクセル単位で正確に1対1で表示することはできません**。
+
+## `content-box`と`device-pixel-content-box` {/* #content-box-vs-device-pixel-content-box */}
+
+`ResizeObserver.observe`を呼び出すとき、2種類のボックスサイズのうち、どちらの変化を監視するかを指定できます。既定は`content-box`で、要素のCSSサイズです。上の例では、要素のCSSサイズはまったく変わらないかもしれません。親は、ズームの倍率に関係なく299 CSSピクセルに設定されています。子は33%に設定されているので、299の33%で、常に約99.67です（実際に計算される値は、上の結果のとおりです）。一方、要素がページ全体の大きさなら、ズームするとCSSサイズが変わります。[^safari]
+
+`device-pixel-content-box`を監視することもできます。これは、要素が占める実際のデバイスピクセル数で表したサイズです。ズームの倍率が変わると、この値も変わります[^safari]。ただし、デバイスピクセルでのサイズが実際に変わらなければ、変化しません。たとえば、要素がページ全体の大きさなら、ズームしてもページ全体の大きさのままなので、デバイスピクセルの数も変わりません。
+
+[^safari]: ただし、Safariを除きます🤬
+
+`ResizeObserver`にどちらのサイズを監視するかを伝えるには、`observe`を呼び出すときに指定します。
+
+```js
+resizeObserver.observe(someElement1, {box: 'device-pixel-content-box'});
+resizeObserver.observe(someElement2, {box: 'content-box'});
+```
+
+残念ながら、ここでもSafariは対応しておらず、`'device-pixel-content-box'`を渡そうとすると例外が発生します。
+
+## 実際のピクセル数を得る方法 {/* #a-actual-pixels */}
+
+2023年11月の時点で実際のピクセル数を得るには、上の2種類のボックスの監視を要求し、Safariの問題を処理したうえで、`devicePixelContentBoxSize`が使えなければ`contentBoxSize`で代用します。
+
+標準に準拠したすべてのブラウザで、ピクセル単位で正確に描画できるように更新した、キャンバスのサイズ変更の定型コードは次のとおりです[^safari]。
+
+```js
+  const observer = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const width = entry.devicePixelContentBoxSize?.[0].inlineSize ||
+                    entry.contentBoxSize[0].inlineSize * devicePixelRatio;
+      const height = entry.devicePixelContentBoxSize?.[0].blockSize ||
+                     entry.contentBoxSize[0].blockSize * devicePixelRatio;
+      const canvas = entry.target;
+      canvas.width = Math.max(1, Math.min(width, device.limits.maxTextureDimension2D));
+      canvas.height = Math.max(1, Math.min(height, device.limits.maxTextureDimension2D));
+      // re-render
+      render();
+    }
+  });
+  try {
+    observer.observe(canvas, { box: 'device-pixel-content-box' });
+  } catch {
+    observer.observe(canvas, { box: 'content-box' });
+  }
+```
+
+これを確かめるには、ピクセル単位で正確に描画されていないと[モアレ](https://www.google.com/search?q=moire+effect)が現れるパターンを描きます。このようなパターンは、[ステージ間変数の記事](./webgpu-inter-stage-variables.mdx#builtinpositionの仕組み)でも描きました。
+
+キャンバスのサイズ変更のコードを上のものに置き換え、パターンをマゼンタ、緑、白、黒の市松模様に変えます。
+
+```wgsl
+  @fragment fn fs(fsInput: OurVertexShaderOutput) -> @location(0) vec4f {
+// removed-next-line
+    let red = vec4f(1, 0, 0, 1);
+// removed-next-line
+    let cyan = vec4f(0, 1, 1, 1);
+// removed-next-line
+    return select(red, cyan, checker);
+
+// highlight-next-line
+    let hv = vec2f(floor(fsInput.position.xy % 2));
+// highlight-next-line
+    return vec4f(1, 0, 1, 1) * hv.x +
+// highlight-next-line
+           vec4f(0, 1, 0, 1) * hv.y;
+  }
+```
+
+三角形も、キャンバス全体を覆う大きさにしましょう。[^large-triangle]
+
+[^large-triangle]: 頂点の位置をこのようにする理由は、[こちらの記事](./webgpu-large-triangle-to-cover-clip-space.mdx)を参照してください。
+
+```js
+    let pos = array(
+// removed-next-line
+      vec2f( 0.0,  0.5),  // top center
+// removed-next-line
+      vec2f(-0.5, -0.5),  // bottom left
+// removed-next-line
+      vec2f( 0.5, -0.5)   // bottom right
+// highlight-next-line
+      vec2f(-1.0,  3.0),
+// highlight-next-line
+      vec2f( 3.0, -1.0),
+// highlight-next-line
+      vec2f(-1.0, -1.0),
+    );
+```
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-resize-pixel-perfect.html" href="https://webgpufundamentals.org/webgpu/webgpu-resize-pixel-perfect.html" />
+
+新しいウィンドウで開いて、拡大、縮小してみてください。ズームの倍率に関係なく、ほとんど単色に見える一様なパターンが表示されるはずです。ただし、Safariでズームすると[モアレ](https://www.google.com/search?q=moire+pattern)が見えることがあり、Safariではピクセル単位で正確に表示できないことがわかります。
+
+> 注：Safariが`devicePixelContentBox`に対応するよう丁寧に要望を伝えたい場合は、[こちらのバグ報告](https://bugs.webkit.org/show_bug.cgi?id=264158)にコメントできます。ズームしても`devicePixelRatio`が変わらない問題の報告は[こちら](https://bugs.webkit.org/show_bug.cgi?id=124862)です。バグは注目度に応じて対応されることが多いので、ぜひ意見を寄せてください。
+
+## `devicePixelRatio`を使う必要があるか {/* #do-you-need-to-use-devicepixelratio */}
+
+解像度が高いほど、描画は遅くなります。`devicePixelRatio`を使うことが常に重要とは限りません。使う場合でも、[多くのスマートフォンではデバイスピクセル比が4にもなります](https://yesviz.com/viewport/)。CSSピクセル1つにつき、合計16ピクセルになるということです。16倍のピクセルを描くと、文字どおり最大で16倍遅くなります。そのため、`dpr = Math.min(2, devicePixelRatio)`のように、`devicePixelRatio`の使い方に上限を設けるとよいかもしれません。
+
+また、ゲームは動作が遅いと快適に遊べなくなることが多いので、ユーザーが倍率を選べるようにする方法もあります。多くのネイティブのゲームは、グラフィック設定でこれができるようになっています。解像度と速度のどちらを優先するかを、ユーザーが選べます。
