@@ -13,11 +13,9 @@ RUN curl -fsSL --retry 3 -o /tmp/workshop.zip \
   && test -n "$(find /data -name nyc_data.backup)" \
   && chmod -R a+rX /data
 
-FROM postgis/postgis:17-3.5
+FROM postgis/postgis:17-3.6
 # 「空間データのロード」の章で使う shp2pgsql、raster2pgsql、ogr2ogr
-# bullseye用のパッケージは apt.postgresql.org から削除されたので、アーカイブから取得する
-RUN sed -i -E "s#https?://apt\\.postgresql\\.org/pub/repos/apt/? bullseye-pgdg#http://apt-archive.postgresql.org/pub/repos/apt bullseye-pgdg-archive#" /etc/apt/sources.list.d/*.list \
-  && apt-get update \
+RUN apt-get update \
   && apt-get install -y --no-install-recommends postgis gdal-bin \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=data /data /data
