@@ -9,7 +9,7 @@ pandas と Matplotlib のコードは実行し、出力と図を生成する。N
 原文は SRC（環境変数 PYDOCS_SRC、既定は ../pydocs-src）の下に各リポジトリを置く。
 詳しくは tools/pydocs/README.md を参照。
 """
-import ast, contextlib, doctest, io, json, os, re, sys, textwrap, traceback, warnings
+import ast, contextlib, doctest, io, json, os, re, sys, tempfile, textwrap, traceback, warnings
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -70,6 +70,20 @@ def scan_rst(text):
                 kind = 'literal'
             out.append((kind, body, {'lang': m[3], 'opts': opts}))
             i, literal = j, None
+            continue
+        m = re.match(r'(\s*)\.\.(?: (?![_|\[]).*)?$', s)
+        if m and '::' not in s:   # コメント。原文でも表示されないので、照合用のコードだけを拾う
+            body, j = body_after(lines, i + 1, len(m[1]))
+            if '>>>' in body:
+                out.append(('setup', body[body.index('>>>'):], {}))
+            i, literal = j, None
+            continue
+        if s.strip().startswith('>>>') and (literal is None or indent(s) <= literal):
+            j = i   # 本文にそのまま書かれたdoctestは、空行の次が >>> でなければ終わる
+            while j < len(lines) and (lines[j].strip() or (j + 1 < len(lines) and lines[j + 1].strip().startswith('>>>'))):
+                j += 1
+            out.append(('doctest', textwrap.dedent('\n'.join(lines[i:j])).strip('\n'), {}))
+            i = j
             continue
         if s.strip().startswith('>>>') or (literal is not None and s.strip() and indent(s) > literal):
             base = indent(s) - 1
@@ -206,6 +220,15 @@ class Runner:
         exec(compile(py, self.page, 'exec'), self.ns)
         return [doc(code)] + self.figures()
 
+    def plot_file(self, name):
+        """NumPy：.. plot:: に渡されたファイルを実行する。コードは直前の本文にあるので、図だけを返す"""
+        f = SRC / LIBS['numpy']['repo'] / 'doc/source' / name
+        self.plt.close('all')
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            exec(compile(f.read_text(encoding='utf-8'), name, 'exec'), {})
+        return self.figures()
+
 
 def fence(t, lang, title=''):
     t = '\n'.join(s.rstrip() for s in t.strip('\n').split('\n'))
@@ -231,7 +254,8 @@ def check_doctests(page, blocks):
             return 'may vary' in want or super().check_output(want, got, flags)
     r = doctest.DocTestRunner(Loose(), optionflags=doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE
                               | doctest.IGNORE_EXCEPTION_DETAIL)
-    r.run(t, clear_globs=False)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, contextlib.chdir(d):   # 例の中で保存するファイルを残さない
+        r.run(t, clear_globs=False)
     print(f'  doctest: {r.tries}件中 {r.failures}件が不一致')
 
 
@@ -283,7 +307,7 @@ def build(lib, page):
         elif k == 'cell':
             codes.append(run.cell(b))
         elif k == 'plot':
-            codes.append(run.plot(b))
+            codes.append(run.plot_file(o['lang']) if o['lang'].endswith('.py') else run.plot(b))
         elif k == 'doctest':
             codes.append([doc(b)])
         else:
@@ -307,7 +331,7 @@ def build(lib, page):
 
 
 def expand(lib, text):
-    parts = re.split(r'(```.*?\n```)', text, flags=re.S)   # コードの中は置き換えない
+    parts = re.split(r'(```.*?\n[ \t]*```)', text, flags=re.S)   # コードの中は置き換えない
     for i in range(0, len(parts), 2):
         s = re.sub(r'\[\[([^\]]+)\]\]', lambda m: api(lib, m[1]), parts[i])
         s = re.sub(r'\]\(doc:([^)]+)\)', lambda m: link(lib, m), s)

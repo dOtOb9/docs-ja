@@ -1,0 +1,110 @@
+---
+title: "コピーとビュー"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/basics_copies.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/basics.copies.html" />
+
+NumPy配列を操作するときは、*ビュー*（view）を使うと、データをコピーせずに内部のデータバッファへ直接アクセスできます。これにより高い性能が得られますが、仕組みを知らないと思わぬ問題が起きることもあります。そのため、ビューとコピーの違いと、どの操作がコピーを返し、どの操作がビューを返すのかを知っておくことが重要です。
+
+NumPy配列は、2つの部分からなるデータ構造です。実際のデータの要素が入った[連続した](https://numpy.org/doc/stable/glossary.html#term-contiguous)データバッファと、データバッファについての情報を持つメタデータです。メタデータには、データ型やストライドなど、[`ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)を簡単に操作するための重要な情報が含まれます。詳しくは[NumPy配列の内部構成](https://numpy.org/doc/stable/dev/internals.html#numpy-internals)を参照してください。
+
+## ビュー {/* #view */}
+
+データバッファを変えずに、[ストライド](https://numpy.org/doc/stable/glossary.html#term-stride)や[dtype](https://numpy.org/doc/stable/glossary.html#term-dtype)などのメタデータだけを変えて、配列に別の形でアクセスできます。こうするとデータの新しい見方ができ、このような新しい配列をビューと呼びます。データバッファは同じなので、ビューに加えた変更は元の配列にも反映されます。[`ndarray.view`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.view.html)メソッドを使うと、必ずビューを作れます。
+
+## コピー {/* #copy */}
+
+データバッファとメタデータの両方を複製して新しい配列を作ると、それをコピーと呼びます。コピーに加えた変更は、元の配列には反映されません。コピーの作成には時間とメモリがかかりますが、必要な場合もあります。[`ndarray.copy`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.copy.html)を使うと、必ずコピーを作れます。
+
+## インデックス指定の操作 {/* #indexing-operations */}
+
+:::info[関連項目]
+
+[ndarrayのインデックス指定](https://numpy.org/doc/stable/user/basics.indexing.html)
+
+:::
+
+元の配列の中で、オフセットとストライドを使って要素の場所を表せる場合は、ビューが作られます。したがって、基本インデックス指定では必ずビューが作られます。例を示します。
+
+```python
+>>> import numpy as np
+>>> x = np.arange(10)
+>>> x
+array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+>>> y = x[1:3]  # creates a view
+>>> y
+array([1, 2])
+>>> x[1:3] = [10, 11]
+>>> x
+array([ 0, 10, 11,  3,  4,  5,  6,  7,  8,  9])
+>>> y
+array([10, 11])
+```
+
+ここで、`x`を変更すると`y`も変わるのは、`y`がビューだからです。
+
+一方、[高度なインデックス指定](https://numpy.org/doc/stable/user/basics.indexing.html#advanced-indexing)では、必ずコピーが作られます。例を示します。
+
+```python
+>>> import numpy as np
+>>> x = np.arange(9).reshape(3, 3)
+>>> x
+array([[0, 1, 2],
+       [3, 4, 5],
+       [6, 7, 8]])
+>>> y = x[[1, 2]]
+>>> y
+array([[3, 4, 5],
+       [6, 7, 8]])
+>>> y.base is None
+True
+```
+
+[`base`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.base.html)属性からわかるように、ここでの`y`はコピーです。`x[`1, 2`](https://numpy.org/doc/stable/reference/generated/numpy.1, 2.html)`に新しい値を代入しても`y`にまったく影響しないことからも確認できます。
+
+```python
+>>> x[[1, 2]] = [[10, 11, 12], [13, 14, 15]]
+>>> x
+array([[ 0,  1,  2],
+       [10, 11, 12],
+       [13, 14, 15]])
+>>> y
+array([[3, 4, 5],
+       [6, 7, 8]])
+```
+
+`x[`1, 2`](https://numpy.org/doc/stable/reference/generated/numpy.1, 2.html)`への代入はその場で行われるので、このときビューもコピーも作られないことに注意してください。
+
+## その他の操作 {/* #other-operations */}
+
+[`numpy.reshape`](https://numpy.org/doc/stable/reference/generated/numpy.reshape.html)関数は、可能ならビューを、そうでなければコピーを作ります。ほとんどの場合、ストライドを変更すれば、ビューのまま配列の形状を変えられます。しかし、[`ndarray.transpose`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.transpose.html)を実行した後などで配列が連続でなくなっていると、ストライドの変更だけでは形状を変えられず、コピーが必要になることがあります。
+
+別の操作の例として、[`numpy.ravel`](https://numpy.org/doc/stable/reference/generated/numpy.ravel.html)は、可能な限り、配列を平坦化した連続なビューを返します。一方、[`ndarray.flatten`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.flatten.html)は、必ず平坦化したコピーを返します。ただし、ほとんどの場合に確実にビューを得たいなら、`x.reshape(-1)`のほうが適していることがあります。
+
+## 配列がビューかコピーかを見分ける方法 {/* #how-to-tell-if-the-array-is-a-view-or-a-copy */}
+
+ndarrayの[`base`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.base.html)属性を使うと、配列がビューかコピーかを簡単に見分けられます。ビューのbase属性は元の配列を返し、コピーのbase属性は`None`を返します。
+
+```python
+>>> import numpy as np
+>>> x = np.arange(9)
+>>> x
+array([0, 1, 2, 3, 4, 5, 6, 7, 8])
+>>> y = x.reshape(3, 3)
+>>> y
+array([[0, 1, 2],
+       [3, 4, 5],
+       [6, 7, 8]])
+>>> y.base  # .reshape() creates a view
+array([0, 1, 2, 3, 4, 5, 6, 7, 8])
+>>> z = y[[2, 1]]
+>>> z
+array([[6, 7, 8],
+       [3, 4, 5]])
+>>> z.base is None  # advanced indexing creates a copy
+True
+```
+
+`base`属性を、ndarrayオブジェクトが*新しい*かどうかの判定に使わないでください。わかるのは、別のndarrayのビューかコピーかということだけです。

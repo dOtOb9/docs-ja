@@ -1,0 +1,331 @@
+---
+title: "配列の作成"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/basics_creation.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/basics.creation.html" />
+
+:::info[関連項目]
+
+[配列作成ルーチン](https://numpy.org/doc/stable/reference/routines.array-creation.html)
+
+:::
+
+## はじめに {/* #introduction */}
+
+配列を作る一般的な方法は6つあります。
+
+1. Pythonのほかの構造（リストやタプルなど）から変換する
+2. NumPyに組み込まれた配列作成関数（arange、ones、zerosなど）を使う
+3. 既存の配列を複製、結合、変更する
+4. 標準形式または独自形式のファイルをディスクから読み込む
+5. 文字列やバッファを使って、生のバイト列から配列を作る
+6. 特別なライブラリ関数（randomなど）を使う
+
+これらの方法で、ndarrayや[構造化配列](https://numpy.org/doc/stable/user/basics.rec.html#structured-arrays)を作れます。このページでは、ndarrayを作る一般的な方法を説明します。
+
+## 1) PythonのシーケンスをNumPy配列に変換する {/* #converting-python-sequences-to-numpy-arrays */}
+
+NumPy配列は、リストやタプルなどのPythonのシーケンスを使って定義できます。リストは`[...]`、タプルは`(...)`で定義します。リストやタプルから、次のようにndarrayを作れます。
+
+- 数値のリストからは、1次元配列ができる
+- リストのリストからは、2次元配列ができる
+- さらに入れ子にしたリストからは、より高次元の配列ができる。NumPyでは一般に、すべての配列オブジェクトを**ndarray**と呼ぶ
+
+```python
+>>> import numpy as np
+>>> a1D = np.array([1, 2, 3, 4])
+>>> a2D = np.array([[1, 2], [3, 4]])
+>>> a3D = np.array([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
+```
+
+[`numpy.array`](https://numpy.org/doc/stable/reference/generated/numpy.array.html)で新しい配列を定義するときは、配列の要素の[dtype](https://numpy.org/doc/stable/user/basics.types.html)を考慮してください。dtypeは明示的に指定できます。これにより、基礎となるデータ構造や、C/C++の関数で要素がどう扱われるかを、より細かく制御できます。`dtype`を指定していて値が収まらない場合、NumPyはエラーを送出することがあります。
+
+```python
+>>> import numpy as np
+>>> np.array([127, 128, 129], dtype=np.int8)
+Traceback (most recent call last):
+...
+OverflowError: Python integer 128 out of bounds for int8
+```
+
+8ビット符号付き整数は、-128から127までの整数を表します。`int8`の配列にこの範囲外の整数を代入すると、オーバーフローになります。この性質は誤解されることがよくあります。合わない`dtype`で計算すると、望まない結果になることがあります。例を示します。
+
+```python
+>>> import numpy as np
+>>> a = np.array([2, 3, 4], dtype=np.uint32)
+>>> b = np.array([5, 6, 7], dtype=np.uint32)
+>>> c_unsigned32 = a - b
+>>> print('unsigned c:', c_unsigned32, c_unsigned32.dtype)
+unsigned c: [4294967293 4294967293 4294967293] uint32
+>>> c_signed32 = a - b.astype(np.int32)
+>>> print('signed c:', c_signed32, c_signed32.dtype)
+signed c: [-3 -3 -3] int64
+```
+
+`uint32`という同じ`dtype`の配列どうしで演算すると、結果の配列も同じ型になります。異なる`dtype`で演算すると、NumPyは、計算に使うすべての配列の要素を表せる新しい型を割り当てます。ここでは、`uint32`と`int32`の両方を表せる`int64`になります。
+
+NumPyのデフォルトの動作では、32ビットまたは64ビットの符号付き整数（プラットフォームに依存し、Cの`long`のサイズに一致する）か、倍精度浮動小数点数の配列を作ります。整数の配列を特定の型にしたい場合は、配列を作るときにdtypeを指定する必要があります。
+
+:::note[訳注]
+
+NumPy 2.0以降、64ビット版のWindowsでもデフォルトの整数は64ビットになりました。Cの`long`のサイズに一致するという説明は、それより前のバージョンのものです。
+
+:::
+
+## 2) NumPyに組み込まれた配列作成関数 {/* #intrinsic-numpy-array-creation-functions */}
+
+NumPyには、[配列作成ルーチン](https://numpy.org/doc/stable/reference/routines.array-creation.html)に示すように、配列を作る組み込み関数が40以上あります。これらの関数は、作る配列の次元によって、大きく3つに分けられます。
+
+1. 1次元配列
+2. 2次元配列
+3. ndarray
+
+### 1 - 1次元配列を作る関数 {/* #1d-array-creation-functions */}
+
+[`numpy.linspace`](https://numpy.org/doc/stable/reference/generated/numpy.linspace.html)や[`numpy.arange`](https://numpy.org/doc/stable/reference/generated/numpy.arange.html)など、1次元配列を作る関数には、一般に`start`と`stop`の少なくとも2つの入力が必要です。
+
+[`numpy.arange`](https://numpy.org/doc/stable/reference/generated/numpy.arange.html)は、一定の間隔で増える値の配列を作ります。詳しい情報と例は、ドキュメントを参照してください。いくつか例を示します。
+
+```python
+>>> import numpy as np
+>>> np.arange(10)
+array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+>>> np.arange(2, 10, dtype=np.float64)
+array([2., 3., 4., 5., 6., 7., 8., 9.])
+>>> np.arange(2, 3, 0.1)
+array([2. , 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9])
+```
+
+注：[`numpy.arange`](https://numpy.org/doc/stable/reference/generated/numpy.arange.html)では、開始値、終了値、刻み幅に整数を使うのが最もよい方法です。`dtype`には少し注意が必要です。2つ目の例では、`dtype`を指定しています。3つ目の例では、刻み幅`0.1`に合わせて、配列は`dtype=np.float64`になります。丸め誤差のため、`stop`の値が含まれることもあります。
+
+[`numpy.linspace`](https://numpy.org/doc/stable/reference/generated/numpy.linspace.html)は、指定した開始値と終了値の間に等間隔に並ぶ、指定した個数の要素を持つ配列を作ります。例を示します。
+
+```python
+>>> import numpy as np
+>>> np.linspace(1., 4., 6)
+array([1. ,  1.6,  2.2,  2.8,  3.4,  4. ])
+```
+
+この関数の利点は、要素の個数と、開始点、終了点が保証されることです。先ほどの`arange(start, stop, step)`には、`stop`の値は含まれません。
+
+### 2 - 2次元配列を作る関数 {/* #2d-array-creation-functions */}
+
+[`numpy.eye`](https://numpy.org/doc/stable/reference/generated/numpy.eye.html)、[`numpy.diag`](https://numpy.org/doc/stable/reference/generated/numpy.diag.html)、[`numpy.vander`](https://numpy.org/doc/stable/reference/generated/numpy.vander.html)など、2次元配列を作る関数は、2次元配列として表される特別な行列を定義します。
+
+`np.eye(n, m)`は、2次元の単位行列を定義します。i=j（行のインデックスと列のインデックスが等しい）の要素は1、それ以外は0になります。
+
+```python
+>>> import numpy as np
+>>> np.eye(3)
+array([[1., 0., 0.],
+       [0., 1., 0.],
+       [0., 0., 1.]])
+>>> np.eye(3, 5)
+array([[1., 0., 0., 0., 0.],
+       [0., 1., 0., 0., 0.],
+       [0., 0., 1., 0., 0.]])
+```
+
+[`numpy.diag`](https://numpy.org/doc/stable/reference/generated/numpy.diag.html)は、対角線上に指定した値を持つ正方の2次元配列を定義します。*または*、2次元配列を渡すと、対角要素だけの1次元配列を返します。この2つの使い方は線形代数の計算で役に立ちます。
+
+```python
+>>> import numpy as np
+>>> np.diag([1, 2, 3])
+array([[1, 0, 0],
+       [0, 2, 0],
+       [0, 0, 3]])
+>>> np.diag([1, 2, 3], 1)
+array([[0, 1, 0, 0],
+       [0, 0, 2, 0],
+       [0, 0, 0, 3],
+       [0, 0, 0, 0]])
+>>> a = np.array([[1, 2], [3, 4]])
+>>> np.diag(a)
+array([1, 4])
+```
+
+`vander(x, n)`は、ヴァンデルモンド行列を2次元のNumPy配列として定義します。ヴァンデルモンド行列の各列は、入力の1次元配列、リスト、またはタプルである`x`のべき乗を、次数の高い順に並べたものです。最も高い次数は`n-1`です。この関数は、次のように線形最小二乗モデルを作るときに役立ちます。
+
+```python
+>>> import numpy as np
+>>> np.vander(np.linspace(0, 2, 5), 2)
+array([[0. , 1. ],
+      [0.5, 1. ],
+      [1. , 1. ],
+      [1.5, 1. ],
+      [2. , 1. ]])
+>>> np.vander([1, 2, 3, 4], 2)
+array([[1, 1],
+       [2, 1],
+       [3, 1],
+       [4, 1]])
+>>> np.vander((1, 2, 3, 4), 4)
+array([[ 1,  1,  1,  1],
+       [ 8,  4,  2,  1],
+       [27,  9,  3,  1],
+       [64, 16,  4,  1]])
+```
+
+### 3 - 一般のndarrayを作る関数 {/* #general-ndarray-creation-functions */}
+
+[`numpy.ones`](https://numpy.org/doc/stable/reference/generated/numpy.ones.html)、[`numpy.zeros`](https://numpy.org/doc/stable/reference/generated/numpy.zeros.html)、[`random`](https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.random.html)などのndarrayを作る関数は、必要な形状をもとに配列を定義します。次元の数と各次元の長さをタプルまたはリストで指定することで、任意の次元の配列を作れます。
+
+[`numpy.zeros`](https://numpy.org/doc/stable/reference/generated/numpy.zeros.html)は、指定した形状の、0で埋められた配列を作ります。デフォルトのdtypeは`float64`です。
+
+```python
+>>> import numpy as np
+>>> np.zeros((2, 3))
+array([[0., 0., 0.],
+       [0., 0., 0.]])
+>>> np.zeros((2, 3, 2))
+array([[[0., 0.],
+        [0., 0.],
+        [0., 0.]],
+
+       [[0., 0.],
+        [0., 0.],
+        [0., 0.]]])
+```
+
+[`numpy.ones`](https://numpy.org/doc/stable/reference/generated/numpy.ones.html)は、1で埋められた配列を作ります。それ以外の点は`zeros`とまったく同じです。
+
+```python
+>>> import numpy as np
+>>> np.ones((2, 3))
+array([[1., 1., 1.],
+       [1., 1., 1.]])
+>>> np.ones((2, 3, 2))
+array([[[1., 1.],
+        [1., 1.],
+        [1., 1.]],
+
+       [[1., 1.],
+        [1., 1.],
+        [1., 1.]]])
+```
+
+`default_rng`の結果の[`random`](https://numpy.org/doc/stable/reference/random/generated/numpy.random.Generator.random.html)メソッドは、0から1の間のランダムな値で埋められた配列を作ります。これは[numpy.random](https://numpy.org/doc/stable/reference/random/index.html)ライブラリに含まれています。次の例では、形状が(2,3)と(2,3,2)の2つの配列を作ります。これらの疑似乱数を再現できるように、シードを42に設定しています。
+
+```python
+>>> import numpy as np
+>>> from numpy.random import default_rng
+>>> default_rng(42).random((2,3))
+array([[0.77395605, 0.43887844, 0.85859792],
+       [0.69736803, 0.09417735, 0.97562235]])
+>>> default_rng(42).random((2,3,2))
+array([[[0.77395605, 0.43887844],
+        [0.85859792, 0.69736803],
+        [0.09417735, 0.97562235]],
+       [[0.7611397 , 0.78606431],
+        [0.12811363, 0.45038594],
+        [0.37079802, 0.92676499]]])
+```
+
+[`numpy.indices`](https://numpy.org/doc/stable/reference/generated/numpy.indices.html)は、次元ごとに1つずつ、その次元方向の変化を表す配列の組を作ります（次元が1つ高い配列として積み重ねられます）。
+
+```python
+>>> import numpy as np
+>>> np.indices((3,3))
+array([[[0, 0, 0],
+        [1, 1, 1],
+        [2, 2, 2]],
+       [[0, 1, 2],
+        [0, 1, 2],
+        [0, 1, 2]]])
+```
+
+これは、規則的な格子の上で多次元の関数を評価するときに特に役立ちます。
+
+## 3) 既存の配列を複製、結合、変更する {/* #replicating-joining-or-mutating-existing-arrays */}
+
+配列を作ったら、それを複製、結合、変更して新しい配列を作れます。配列やその要素を新しい変数に代入するときは、[`numpy.copy`](https://numpy.org/doc/stable/reference/generated/numpy.copy.html)で明示的に配列をコピーする必要があります。そうしないと、その変数は元の配列のビューになります。次の例を見てください。
+
+```python
+>>> import numpy as np
+>>> a = np.array([1, 2, 3, 4, 5, 6])
+>>> b = a[:2]
+>>> b += 1
+>>> print('a =', a, '; b =', b)
+a = [2 3 3 4 5 6] ; b = [2 3]
+```
+
+この例では、新しい配列は作られていません。作ったのは、`a`の最初の2つの要素を見るビューである変数`b`です。`b`に1を足すことは、`a[:2]`に1を足すことと同じ結果になります。*新しい*配列を作りたい場合は、次のように[`numpy.copy`](https://numpy.org/doc/stable/reference/generated/numpy.copy.html)を使います。
+
+```python
+>>> import numpy as np
+>>> a = np.array([1, 2, 3, 4])
+>>> b = a[:2].copy()
+>>> b += 1
+>>> print('a = ', a, 'b = ', b)
+a =  [1 2 3 4] b =  [2 3]
+```
+
+詳しい情報と例は、クイックスタートの[コピーとビュー](./quickstart.mdx)を参照してください。
+
+[`numpy.vstack`](https://numpy.org/doc/stable/reference/generated/numpy.vstack.html)、[`numpy.hstack`](https://numpy.org/doc/stable/reference/generated/numpy.hstack.html)、[`numpy.block`](https://numpy.org/doc/stable/reference/generated/numpy.block.html)など、既存の配列を結合するルーチンがいくつかあります。`block`を使って、4つの2×2配列を1つの4×4配列に結合する例を示します。
+
+```python
+>>> import numpy as np
+>>> A = np.ones((2, 2))
+>>> B = np.eye(2, 2)
+>>> C = np.zeros((2, 2))
+>>> D = np.diag((-3, -4))
+>>> np.block([[A, B], [C, D]])
+array([[ 1.,  1.,  1.,  0.],
+       [ 1.,  1.,  0.,  1.],
+       [ 0.,  0., -3.,  0.],
+       [ 0.,  0.,  0., -4.]])
+```
+
+ほかのルーチンも同じような構文でndarrayを結合します。詳しい例と構文は、各ルーチンのドキュメントを参照してください。
+
+## 4) 標準形式または独自形式の配列をディスクから読み込む {/* #reading-arrays-from-disk-either-from-standard-or-custom-formats */}
+
+大きな配列を作るときに最もよくある方法です。詳細は、ディスク上のデータの形式によって大きく変わります。この節では、さまざまな形式の扱い方について、一般的な指針を示します。入出力の詳しい例は、[ファイルの読み書きの方法](https://numpy.org/doc/stable/user/how-to-io.html#how-to-io)を参照してください。
+
+### 標準的なバイナリ形式 {/* #standard-binary-formats */}
+
+さまざまな分野に、配列データの標準形式があります。次に示すのは、読み込んでNumPy配列を返すPythonライブラリが知られているものです（ほかにも、読み込んでNumPy配列に変換できる形式があるかもしれないので、最後の節も確認してください）。
+
+```text
+HDF5: h5py
+FITS: Astropy
+```
+
+直接は読み込めないものの、変換が難しくない形式の例として、PILのようなライブラリが対応している形式があります（jpg、pngなど、多くの画像形式を読み書きできます）。
+
+### 一般的なASCII形式 {/* #common-ascii-formats */}
+
+カンマ区切り（csv）やタブ区切り（tsv）などの区切り文字を使ったファイルは、ExcelやLabViewなどのプログラムで使われています。Pythonの関数で、これらのファイルを1行ずつ読み込んで解析できます。NumPyには、区切り文字を使ったデータのファイルを読み込む標準のルーチンが2つあります。[`numpy.loadtxt`](https://numpy.org/doc/stable/reference/generated/numpy.loadtxt.html)と[`numpy.genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)です。これらの関数のより複雑な使い方は、[ファイルの読み書きの方法](https://numpy.org/doc/stable/user/how-to-io.html)にあります。`simple.csv`というファイルを使った、簡単な例を示します。
+
+```bash
+$ cat simple.csv
+x, y
+0, 0
+1, 1
+2, 4
+3, 9
+```
+
+`simple.csv`は、[`numpy.loadtxt`](https://numpy.org/doc/stable/reference/generated/numpy.loadtxt.html)で読み込めます。
+
+```python
+>>> import numpy as np
+>>> np.loadtxt('simple.csv', delimiter = ',', skiprows = 1)
+array([[0., 0.],
+       [1., 1.],
+       [2., 4.],
+       [3., 9.]])
+```
+
+より一般的なASCIIファイルは、`scipy.io`や[pandas](https://pandas.pydata.org/)で読み込めます。
+
+## 5) 文字列やバッファを使って、生のバイト列から配列を作る {/* #creating-arrays-from-raw-bytes-through-the-use-of-strings-or-buffers */}
+
+使える方法はいろいろあります。ファイルの形式が比較的単純なら、簡単な入出力ライブラリを書き、NumPyの`fromfile()`関数と`.tofile()`メソッドを使って、NumPy配列を直接読み書きできます（ただし、バイトオーダーに注意してください）。データを読み込むよいCまたはC++のライブラリがあれば、さまざまな方法でそのライブラリをラップできます。ただし、手間はずっと多くなり、CやC++と連携するための、はるかに高度な知識が必要です。
+
+## 6) 特別なライブラリ関数（SciPy、pandas、OpenCVなど）を使う {/* #use-of-special-library-functions-e-g-scipy-pandas-and-opencv */}
+
+NumPyは、Pythonの科学技術計算のソフトウェア群で、配列を格納する基本ライブラリです。SciPy、pandas、OpenCVなど多くのPythonライブラリが、データ交換の共通形式としてNumPyのndarrayを使っています。これらのライブラリでは、NumPy配列を作成、操作、利用できます。
