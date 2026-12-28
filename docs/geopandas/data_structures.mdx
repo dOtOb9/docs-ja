@@ -1,0 +1,302 @@
+---
+title: "データ構造"
+description: "GeoPandasは、GeoSeriesとGeoDataFrameという2つの主要なデータ構造を実装しています。これらはそれぞれpandas.Seriesとpandas.DataFrameのサブクラスです。"
+---
+
+<PageLinks notebook="01_data_structures" source="https://geopandas.org/en/stable/docs/user_guide/data_structures.html" />
+
+GeoPandasは、`GeoSeries`と`GeoDataFrame`という2つの主要なデータ構造を実装しています。これらはそれぞれ`pandas.Series`と`pandas.DataFrame`のサブクラスです。
+
+## GeoSeries {/* #data_structures-1 */}
+
+`GeoSeries`は本質的にはベクトルであり、その各要素は1つの観測に対応する図形の集まりです。1つの要素は、単一の図形（1つのポリゴンなど）だけのこともあれば、まとめて1つの観測とみなすべき複数の図形（ハワイ州や、インドネシアのような国を構成する多数のポリゴンなど）のこともあります。
+
+GeoPandasには、ジオメトリオブジェクトの基本クラスが3種類あります（実体は[Shapely](https://shapely.readthedocs.io/en/stable/manual.html)のオブジェクトです）。
+
+- ポイント / マルチポイント
+- ライン / マルチライン
+- ポリゴン / マルチポリゴン
+
+`GeoSeries`のすべての要素が同じジオメトリタイプである必要はありません。ただし、同じでない場合、一部のエクスポート操作は失敗します。
+
+### 属性とメソッドの概要 {/* #data_structures-2 */}
+
+`GeoSeries`クラスは、Shapelyオブジェクトの属性とメソッドのほぼすべてを実装しています。`GeoSeries`に対して使うと、シリーズ内のすべてのジオメトリに要素ごとに適用されます。二項演算は2つの`GeoSeries`の間で適用でき、その場合、演算は要素ごとに行われます。2つのシリーズは、インデックスの一致によって整列されます。二項演算は単一のジオメトリに対しても適用でき、その場合は、シリーズの各要素とそのジオメトリとの間で演算が行われます。いずれの場合も、必要に応じて`Series`または`GeoSeries`が返されます。
+
+ここではGeoSeriesの属性とメソッドの一部を簡単にまとめます。完全な一覧は[GeoSeries APIリファレンス](https://geopandas.org/en/stable/docs/reference/geoseries.html)にあります。また、既存の図形を拡張したり、「和」のような集合論的演算を適用したりして新しい図形を作る一群のメソッドもあり、[ジオメトリ操作](./geometric_manipulations.mdx)で説明しています。
+
+#### 属性 {/* #data_structures-3 */}
+
+- `area`：図形の面積（単位は投影法の単位。[投影法](./projections.mdx)を参照）
+- `bounds`：各図形の、各軸における座標の最大値と最小値のタプル
+- `total_bounds`：GeoSeries全体の、各軸における座標の最大値と最小値のタプル
+- `geom_type`：ジオメトリのタイプ
+- `is_valid`：座標が作る図形が、[Simple Feature Access](http://www.opengeospatial.org/standards/sfa)標準に照らして妥当な幾何図形であるかを判定します。
+
+#### 基本的なメソッド {/* #data_structures-4 */}
+
+- `distance()`：各要素から`other`までの最短距離を格納した`Series`を返します
+- `centroid`：重心の`GeoSeries`を返します
+- `representative_point()`：各ジオメトリの内部にあることが保証された点の`GeoSeries`を返します。重心を返すものでは**ありません**。
+- `to_crs()`：座標参照系を変更します。[投影法](./projections.mdx)を参照してください
+- `plot()`：`GeoSeries`をプロットします。[地図の作成](./mapping.mdx)を参照してください。
+
+#### 関係の判定 {/* #data_structures-5 */}
+
+- `geom_equals_exact()`：図形が`other`と同じか（指定した小数位の許容誤差の範囲内で）
+- `contains()`：図形が`other`の内部に含まれるか
+- `intersects()`：図形が`other`と交差するか
+
+:::note[訳注]
+
+`contains()`の説明は原文どおりに訳しましたが、実際の`a.contains(b)`は「`a`が`b`を含むか」を判定します。
+
+:::
+
+## GeoDataFrame {/* #data_structures-6 */}
+
+`GeoDataFrame`は、`GeoSeries`を含む表形式のデータ構造です。
+
+`GeoDataFrame`の最も重要な性質は、特別な地位を持つ`GeoSeries`列、すなわち「アクティブなジオメトリ列」を常に1つ持つことです。`GeoDataFrame`に空間的なメソッドを適用したとき（または`area`のような空間的な属性を呼び出したとき）、その操作は常にアクティブなジオメトリ列に作用します。
+
+アクティブなジオメトリ列には、対応する`GeoSeries`の名前にかかわらず、`geometry`属性（`gdf.geometry`）でアクセスできます。`geometry`列の名前は、`gdf.geometry.name`または`gdf.active_geometry_name`で調べられます。
+
+`GeoDataFrame`には、ジオメトリ（shapely）オブジェクトを持つ列をほかにも含められますが、同時にアクティブなジオメトリにできるのは1列だけです。アクティブなジオメトリ列を変更するには、`GeoDataFrame.set_geometry()`メソッドを使います。
+
+`geodatasets`の`geoda.malaria`データセット（コロンビアの郡を含みます）を使った例を示します。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [2]"
+import geodatasets
+
+colombia = geopandas.read_file(geodatasets.get_path('geoda.malaria'))
+
+colombia.head()
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[2]</span>
+
+|  | ID | ADM0 | ADM1 | ADM2 | CODDEPT | IDDANE | DANECODE | TP1973 | UP1973 | RP1973 | TP1985 | UP1985 | RP1985 | TP1993 | UP1993 | RP1993 | MALARI98 | TP1995 | UP1995 | RP1995 | TP1996 | UP1996 | RP1996 | TP1997 | UP1997 | RP1997 | TP1998 | UP1998 | RP1998 | TP1999 | UP1999 | RP1999 | TP2000 | UP2000 | RP2000 | TP2001 | UP2001 | RP2001 | TP2002 | UP2002 | RP2002 | TP2003 | UP2003 | RP2003 | TP2004 | UP2004 | RP2004 | TP2005 | UP2005 | RP2005 | geometry |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1 | COLOMBIA | Guajira | URIBIA | 44 | 44847 | 44847 | 57815 | 2881 | 54934 | 44076 | 4333 | 39743 | 61077 | 3379 | 57698 | 0 | 61708 | 3949 | 57759 | 62450 | 4267 | 58183 | 63197 | 4593 | 58604 | 63948 | 4924 | 59024 | 64699 | 5263 | 59436 | 65452 | 5608 | 59844 | 66204 | 5960 | 60244 | 66957 | 6318 | 60639 | 67709 | 6682 | 61027 | 68458 | 7053 | 61405 | 69203 | 7430 | 61773 | POLYGON ((-71.32639 11.84789, -71.33579 11.855... |
+| 1 | 2 | COLOMBIA | Guajira | MANAURE | 44 | 44560 | 44560 | 5661 | 4074 | 1587 | 6934 | 4922 | 2012 | 26735 | 4343 | 22392 | 0 | 29207 | 4974 | 24233 | 30692 | 5348 | 25344 | 32222 | 5741 | 26481 | 33798 | 6154 | 27644 | 35418 | 6589 | 28829 | 37086 | 7044 | 30042 | 38799 | 7522 | 31277 | 40561 | 8023 | 32538 | 42371 | 8548 | 33823 | 44229 | 9096 | 35133 | 46134 | 9669 | 36465 | POLYGON ((-72.42191 11.79824, -72.4198 11.795,... |
+| 2 | 3 | COLOMBIA | Guajira | MAICAO | 44 | 44430 | 44430 | 36771 | 25161 | 11610 | 57337 | 49418 | 7919 | 104857 | 90291 | 14566 | 5 | 110056 | 95047 | 15009 | 113506 | 98171 | 15335 | 117045 | 101381 | 15664 | 120673 | 104676 | 15997 | 124385 | 108053 | 16332 | 128187 | 111519 | 16668 | 132075 | 115069 | 17006 | 136053 | 118708 | 17345 | 140121 | 122435 | 17686 | 144277 | 126249 | 18028 | 148517 | 130149 | 18368 | POLYGON ((-72.1891 11.5242, -72.1833 11.5323, ... |
+| 3 | 4 | COLOMBIA | Guajira | RIOHACHA | 44 | 44001 | 44001 | 46024 | 22545 | 23479 | 85621 | 47030 | 38591 | 109474 | 85850 | 23624 | 488 | 109735 | 86397 | 23338 | 93609 | 86672 | 6937 | 94333 | 87321 | 7012 | 95043 | 87958 | 7085 | 95734 | 88577 | 7157 | 96410 | 89182 | 7228 | 97066 | 89767 | 7299 | 97703 | 90335 | 7368 | 98318 | 90883 | 7435 | 98909 | 91408 | 7501 | 99472 | 91906 | 7566 | POLYGON ((-72.638 11.3679, -72.6259 11.3499, -... |
+| 4 | 5 | COLOMBIA | Magdalena | SITIONUEVO | 47 | 47745 | 47745 | 16493 | 6289 | 10204 | 19961 | 8295 | 11666 | 20235 | 10677 | 9558 | 0 | 20251 | 10788 | 9463 | 20394 | 10916 | 9478 | 20545 | 11049 | 9496 | 20671 | 11170 | 9501 | 20782 | 11282 | 9500 | 20870 | 11383 | 9487 | 20948 | 11479 | 9469 | 21009 | 11566 | 9443 | 21058 | 11646 | 9412 | 21101 | 11723 | 9378 | 21143 | 11800 | 9343 | POLYGON ((-74.77489 10.93158, -74.7753 10.9338... |
+
+</div>
+
+```python title="In [3]"
+# Plot countries
+colombia.plot(markersize=.5);
+```
+
+![データ構造：直前のコードの出力図](./img/data_structures/01.webp)
+
+現在は、郡の境界を持つ「geometry」という名前の列が、アクティブなジオメトリ列です。
+
+```python title="In [4]"
+colombia.geometry.name
+```
+
+```text title="Out[4]"
+'geometry'
+```
+
+この列の名前を「borders」に変更することもできます。
+
+```python title="In [5]"
+colombia = colombia.rename_geometry('borders')
+colombia.geometry.name
+```
+
+```text title="Out[5]"
+'borders'
+```
+
+次に、重心を作成し、それをジオメトリにします。
+
+```python title="In [6]"
+colombia['centroid_column'] = colombia.centroid
+colombia = colombia.set_geometry('centroid_column')
+
+colombia.plot();
+```
+
+![データ構造：直前のコードの出力図](./img/data_structures/02.webp)
+
+**注：** `GeoDataFrame`はアクティブな列を名前で追跡しています。そのため、アクティブなジオメトリ列の名前を変更した場合は、ジオメトリも設定し直す必要があります。
+
+```python title="In [ ]"
+gdf = gdf.rename(columns={'old_name': 'new_name'}).set_geometry('new_name')
+```
+
+**注2：** 少し紛らわしいのですが、`read_file()`を使うと、ファイル内の空間オブジェクトを持つ列にはデフォルトで「geometry」という名前が付き、それがアクティブなジオメトリ列に設定されます。しかし、列の名前と、アクティブな列を追跡する特別な属性の名前に同じ語が使われているだけで、両者は別のものです。`set_geometry()`を使えば、アクティブなジオメトリ列を別の`GeoSeries`に簡単に切り替えられます。さらに、`gdf.geometry`が返すのは常にアクティブなジオメトリ列であり、`geometry`という名前の列では*ありません*。別の列がアクティブなジオメトリ列になっているときに「geometry」という名前の列を呼び出したい場合は、`gdf.geometry`ではなく`gdf['geometry']`を使ってください。
+
+### 属性とメソッド {/* #data_structures-7 */}
+
+`GeoSeries`について説明した属性の呼び出しやメソッドは、いずれも`GeoDataFrame`で使えます。アクティブなジオメトリ列の`GeoSeries`に適用されるだけです。
+
+加えて、`GeoDataFrame`には次の用途のメソッドがいくつか追加されています。
+
+- [ファイルの読み書き](./io.mdx)
+- [空間結合](./mergingdata.mdx)
+- [空間的な集約](./aggregation_with_dissolve.mdx)
+- [ジオコーディング](./geocoding.mdx)
+
+## 表示オプション {/* #data_structures-8 */}
+
+GeoPandasには、グローバルな設定属性を持つ`options`属性があります。
+
+```python title="In [7]"
+geopandas.options
+```
+
+```text title="Out[7]"
+Options(
+  display_precision: None [default: None]
+      The precision (maximum number of decimals) of the coordinates in the
+      WKT representation in the Series/DataFrame display. By default (None),
+      it tries to infer and use 3 decimals for projected coordinates and 5
+      decimals for geographic coordinates.
+  io_engine: None [default: None]
+      The default engine for ``read_file`` and ``to_file``. Options are
+      'pyogrio' and 'fiona'.
+  )
+```
+
+`geopandas.options.display_precision`オプションでは、ジオメトリ列の座標を表示する際の小数点以下の桁数を制御できます。上の`colombia`の例では、地理座標に対するデフォルトとして小数点以下5桁が表示されます。
+
+```python title="In [8]"
+colombia['centroid_column'].head()
+```
+
+```text title="Out[8]"
+0    POINT (-71.74594 12.00885)
+1    POINT (-72.56514 11.58174)
+2    POINT (-72.35203 11.32204)
+3    POINT (-73.14121 11.15251)
+4    POINT (-74.64555 10.88454)
+Name: centroid_column, dtype: geometry
+```
+
+これを変更したい場合、たとえばもっと多くの桁を表示したい場合は、次のようにします。
+
+```python title="In [9]"
+geopandas.options.display_precision = 9
+colombia['centroid_column'].head()
+```
+
+```text title="Out[9]"
+0    POINT (-71.745940217 12.008854228)
+1    POINT (-72.565144214 11.581744777)
+2    POINT (-72.352030378 11.322036612)
+3      POINT (-73.1412073 11.152507044)
+4    POINT (-74.645551117 10.884543716)
+Name: centroid_column, dtype: geometry
+```
+
+## 練習問題 {/* #data_structures-9 */}
+
+:::note[訳注]
+
+原文にはない、訳者が作成した問題です。データは練習用に作った架空のものを含みます。
+
+:::
+
+先に、次の準備コードを実行してください。
+
+```python
+from shapely.geometry import Point, box
+
+shops = geopandas.GeoDataFrame(
+    {
+        "name": ["A店", "B店"],
+        "location": geopandas.GeoSeries([Point(0, 0), Point(4, 0)]),            # 店の位置
+        "zone": geopandas.GeoSeries([box(-1, -1, 1, 1), box(2, -2, 6, 2)]),     # 商圏
+    },
+    geometry="location",
+)
+```
+
+### 問1　結果を予想する {/* #data_structures-10 */}
+
+`shops.area`を実行すると、どんな値が返るでしょうか。商圏の面積（4と16）でしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+print(shops.active_geometry_name)
+shops.area
+```
+
+```text title="出力"
+location
+```
+
+```text title="出力"
+0    0.0
+1    0.0
+dtype: float64
+```
+
+どちらも0です。`area`は**アクティブなジオメトリ列**に対して計算されます。今アクティブなのは点の列`location`で、点には面積がありません。
+
+</details>
+
+### 問2　コードを書く {/* #data_structures-11 */}
+
+`shops`自体は変えずに、商圏の面積を求めてください。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+shops.set_geometry("zone").area
+```
+
+```text title="出力"
+0     4.0
+1    16.0
+dtype: float64
+```
+
+`set_geometry()`は新しいGeoDataFrameを返すので、`shops`のアクティブな列は`location`のままです。`shops["zone"].area`と列を直接指定しても同じ値になります。
+
+</details>
+
+### 問3　間違いを見つける {/* #data_structures-12 */}
+
+列名を`position`に変えようとして`shops.rename(columns={"location": "position"})`としたところ、その後の`.geometry`でエラーになりました。なぜでしょうか。どう直せばよいでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+renamed = shops.rename(columns={"location": "position"})
+try:
+    renamed.geometry
+except AttributeError:
+    print("rename: アクティブな列が見つからない")
+
+fixed = shops.rename_geometry("position")
+print("rename_geometry:", fixed.active_geometry_name)
+```
+
+```text title="出力"
+rename: アクティブな列が見つからない
+rename_geometry: position
+```
+
+GeoDataFrameはアクティブな列を**名前で**覚えています。`rename()`は列名だけを変えるので、覚えている名前の列がなくなります。`rename_geometry()`なら両方がまとめて変わります。
+
+</details>

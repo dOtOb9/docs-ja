@@ -1,0 +1,436 @@
+---
+title: "データのインデックス指定と選択"
+description: "GeoPandasは、データのインデックス指定と選択のための標準的なpandasのメソッドを継承しています。これには、locによるラベルベースのインデックス指定と、ilocによる整数位置ベースのインデックス指定が含まれ、"
+---
+
+<PageLinks notebook="03_indexing" source="https://geopandas.org/en/stable/docs/user_guide/indexing.html" />
+
+GeoPandasは、データのインデックス指定と選択のための標準的な[pandas](http://pandas.pydata.org/pandas-docs/stable/indexing.html)のメソッドを継承しています。これには、`loc`によるラベルベースのインデックス指定と、`iloc`による整数位置ベースのインデックス指定が含まれ、どちらも`GeoSeries`と`GeoDataFrame`の両方のオブジェクトに適用できます。インデックス指定と選択の詳細は、[pandas](http://pandas.pydata.org/pandas-docs/stable/indexing.html)のドキュメントを参照してください。
+
+標準的な[pandas](http://pandas.pydata.org/pandas-docs/stable/indexing.html)のメソッドに加えて、GeoPandasは`cx`インデクサーによる座標ベースのインデックス指定も提供します。これはバウンディングボックスを使ってスライスするもので、`GeoSeries`または`GeoDataFrame`の中でバウンディングボックスと交差するジオメトリが返されます。
+
+`geoda.chile_labor`データセットを使うと、この機能で、チリのうち境界が緯度-50度より南に及ぶ部分をすばやく選択できます。まず、元のGeoDataFrameを確認しましょう。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [2]"
+import geodatasets
+
+chile = geopandas.read_file(geodatasets.get_path('geoda.chile_labor'))
+chile.plot(figsize=(8, 8));
+```
+
+![データのインデックス指定と選択：直前のコードの出力図](./img/indexing/01.webp)
+
+次に、国の南部だけを選択します。
+
+```python title="In [3]"
+southern_chile = chile.cx[:, :-50]
+southern_chile.plot(figsize=(8, 8));
+```
+
+![データのインデックス指定と選択：直前のコードの出力図](./img/indexing/02.webp)
+
+:::note[訳注]
+
+`cx`は`gdf.cx[xの最小:xの最大, yの最小:yの最大]`の形で使います。緯度経度のデータでは、xが経度（西はマイナス、東はプラス）、yが緯度（南はマイナス、北はプラス）です。`:-50`は「緯度-50度以下」、つまり南緯50度より南を表します。枠にかかる図形は、切り抜かれずに丸ごと返されます。
+
+:::
+
+## 訳者による補足解説：cxをじっくり理解する {/* #indexing-1 */}
+
+:::note[訳注]
+
+ここから章の終わりまで（練習問題を含む）は原文にはない内容で、訳者が書き足した解説です。図も訳者が作成しました。
+
+:::
+
+### 1. ひとことで言うと {/* #indexing-2 */}
+
+`cx`は、**地図の上に四角い枠を置き、その枠に触れている図形の行だけを取り出す**機能です。pandasの`loc`や`iloc`と並べると、違いは「何を手がかりに行を選ぶか」だけです。
+
+- `loc`：行や列の名前（ラベル）で選ぶ
+- `iloc`：上から何番目かで選ぶ
+- `cx`：地図上のどこにあるかで選ぶ
+
+### 2. 座標の向きを押さえる {/* #indexing-3 */}
+
+`cx`でつまずく原因の多くは、書き方ではなく座標の向きです。緯度経度のデータでは、世界地図をそのままグラフと見なします。横軸のxが経度、縦軸のyが緯度です。
+
+![世界地図をグラフとして見た図。右ほど経度が大きく、上ほど緯度が大きい](./img/indexing/03.webp)
+
+- **経度（x）**：ロンドン付近を通る線が0。東へ行くとプラス、西へ行くとマイナスで、-180から+180まで
+- **緯度（y）**：赤道が0。北へ行くとプラス、南へ行くとマイナスで、南極点が-90、北極点が+90
+
+日常会話では「緯度・経度」の順に言いますが、GeoPandasでは**x（経度）が先、y（緯度）が後**です。
+
+### 3. 書き方を分解する {/* #indexing-4 */}
+
+形はいつも同じです。カンマの左がx、右がyで、それぞれ「小さいほう:大きいほう」と書きます。緯度経度なら「西:東, 南:北」です。
+
+```text
+gdf.cx[ xの最小 : xの最大 , yの最小 : yの最大 ]
+          西        東          南        北
+```
+
+数字を省略すると、その方向には制限がなくなります。正確には、データ全体の端（`total_bounds`）の値が使われます。
+
+- `gdf.cx[0:10, 0:10]`：四方すべてを指定
+- `gdf.cx[0:, :]`：xが0以上（東半球側）
+- `gdf.cx[:, 0:]`：yが0以上（北半球）
+- `gdf.cx[:, :-50]`：yが-50以下（南緯50度より南）
+
+最後の`:-50`は、リストの`a[:-50]`（後ろの50個を除く）と見た目が同じですが、意味は別です。`cx`の数字は個数ではなく、**座標の値そのもの**です。
+
+### 4. 都市のデータで試す {/* #indexing-5 */}
+
+世界の都市を点で用意し、枠を変えながら選んでみます。座標はおおよその値です。
+
+```python title="In [4]"
+from shapely.geometry import Point
+
+cities = geopandas.GeoDataFrame(
+    {"name": ["東京", "シドニー", "ロンドン", "ニューヨーク", "サンティアゴ", "カイロ"]},
+    geometry=[
+        Point(139.7, 35.7),   # Point(経度, 緯度) の順
+        Point(151.2, -33.9),
+        Point(-0.1, 51.5),
+        Point(-74.0, 40.7),
+        Point(-70.7, -33.4),
+        Point(31.2, 30.0),
+    ],
+    crs="EPSG:4326",
+)
+cities
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[4]</span>
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 0 | 東京 | POINT (139.7 35.7) |
+| 1 | シドニー | POINT (151.2 -33.9) |
+| 2 | ロンドン | POINT (-0.1 51.5) |
+| 3 | ニューヨーク | POINT (-74 40.7) |
+| 4 | サンティアゴ | POINT (-70.7 -33.4) |
+| 5 | カイロ | POINT (31.2 30) |
+
+</div>
+
+北半球の都市だけを選びます。
+
+```python title="In [5]"
+cities.cx[:, 0:]
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[5]</span>
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 0 | 東京 | POINT (139.7 35.7) |
+| 2 | ロンドン | POINT (-0.1 51.5) |
+| 3 | ニューヨーク | POINT (-74 40.7) |
+| 5 | カイロ | POINT (31.2 30) |
+
+</div>
+
+南半球で、かつ西半球の都市を選びます。xもyもマイナスの側です。
+
+```python title="In [6]"
+cities.cx[:0, :0]
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[6]</span>
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 4 | サンティアゴ | POINT (-70.7 -33.4) |
+
+</div>
+
+日本付近を四角く囲みます。
+
+```python title="In [7]"
+cities.cx[125:150, 25:46]
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[7]</span>
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 0 | 東京 | POINT (139.7 35.7) |
+
+</div>
+
+結果の左端の番号（インデックス）が元のままであることにも注目してください。`cx`は行を選ぶだけで、番号を振り直しません。
+
+### 5. 「触れていれば丸ごと残る」 {/* #indexing-6 */}
+
+点なら枠の内か外かで決まりますが、面積のある図形は枠をまたぐことがあります。4つの四角形で確かめます。
+
+```python title="In [8]"
+from shapely.geometry import box
+
+# box(xの最小, yの最小, xの最大, yの最大)
+shapes = geopandas.GeoDataFrame(
+    {"name": ["A", "B", "C", "D"]},
+    geometry=[box(1, 1, 3, 3), box(5, 4, 8, 7), box(9, 1, 11, 3), box(6, 0.5, 8, 2.5)],
+)
+```
+
+```python title="In [9]"
+shapes.cx[0:6, 0:6]
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[9]</span>
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 0 | A | POLYGON ((3 1, 3 3, 1 3, 1 1, 3 1)) |
+| 1 | B | POLYGON ((8 4, 8 7, 5 7, 5 4, 8 4)) |
+| 3 | D | POLYGON ((8 0.5, 8 2.5, 6 2.5, 6 0.5, 8 0.5)) |
+
+</div>
+
+残ったのはA、B、Dです。次の図の左が元の状態、中央が`cx`の結果、右が同じ枠で切り抜く`clip()`の結果です。
+
+![元の図形、cxの結果、clipの結果の比較](./img/indexing/04.webp)
+
+- **A**：枠の中にあるので残る
+- **B**：一部だけ枠の中にある。`cx`では**はみ出した部分も含めて丸ごと**残る
+- **C**：枠に触れていないので消える
+- **D**：辺が枠の線に接しているだけだが、`cx`では残る
+
+内部では、`cx`は指定された範囲で四角形を作り、`intersects()`で交差を判定しています。つまり次の2つは同じ結果になります。
+
+```python title="In [10]"
+frame = box(0, 0, 6, 6)
+by_cx = shapes.cx[0:6, 0:6]
+by_intersects = shapes[shapes.intersects(frame)]
+by_cx.equals(by_intersects)
+```
+
+```text title="Out[10]"
+True
+```
+
+`intersects()`は境界が接するだけでも真になるので、Dが残るわけです。枠の形に切りたい場合は`clip()`を使います。
+
+```python title="In [11]"
+shapes.clip((0, 0, 6, 6))
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[11]</span>
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 0 | A | POLYGON ((3 1, 3 3, 1 3, 1 1, 3 1)) |
+| 1 | B | POLYGON ((5 4, 5 6, 6 6, 6 4, 5 4)) |
+
+</div>
+
+使い分けは次のとおりです。
+
+- 対象の**行を選びたい**（どの市町村がこの範囲にかかるか） → `cx`
+- 図形を**範囲の形に切りたい**（範囲内の面積を求める、地図を枠ぴったりに描く） → `clip()`
+
+Bの面積で比べると、違いがはっきりします。
+
+```python title="In [12]"
+selected = shapes.cx[0:6, 0:6].set_index("name")
+clipped = shapes.clip((0, 0, 6, 6)).set_index("name")
+print("cx  :", selected.area["B"])
+print("clip:", clipped.area["B"])
+```
+
+```text title="出力"
+cx  : 9.0
+clip: 2.0
+```
+
+`cx`の後で面積や人口を合計すると、枠の外の分まで含まれてしまうことに注意してください。
+
+### 6. 本文のチリの例を読み直す {/* #indexing-7 */}
+
+`chile.cx[:, :-50]`を、ここまでの知識で読むとこうなります。
+
+- xは`:`なので、東西の制限なし
+- yは`:-50`なので、緯度-50度以下
+- その範囲に少しでもかかる行を、丸ごと残す
+
+![チリ全体と、緯度-50度の線、選ばれた2つの地域](./img/indexing/05.webp)
+
+```python title="In [13]"
+print("全体の行数:", len(chile))
+print("選ばれた行数:", len(southern_chile))
+print("選ばれた地域:", list(southern_chile["mun"]))
+print("北端の緯度:", round(southern_chile.total_bounds[3], 1))
+```
+
+```text title="出力"
+全体の行数: 64
+選ばれた行数: 2
+選ばれた地域: ['Punta Arenas', "O'Higgins"]
+北端の緯度: -47.7
+```
+
+64行のうち選ばれたのは2行です。北端の緯度は約-47.7度で、指定した-50度より**北まで**含まれています。枠をまたぐ図形が切られずに残ったためで、間違いではありません。
+
+:::note[訳注]
+
+見やすくするため、上の図では横軸を本土付近に絞っています。データには西経109度付近のイースター島も含まれます。
+
+:::
+
+### 7. うまく選べないとき {/* #indexing-8 */}
+
+**結果が空になる**
+
+まず座標の単位を疑います。`cx`の数字はデータの座標参照系（CRS）の単位で解釈されるため、メートル単位のデータに緯度経度の数字を渡しても一致しません。
+
+```python title="In [14]"
+cities_m = cities.to_crs(epsg=3857)   # メートル単位に変換
+len(cities_m.cx[125:150, 25:46])       # 緯度経度の数字のままだと0件
+```
+
+```text title="Out[14]"
+0
+```
+
+選ぶ前に、`crs`と`total_bounds`（xの最小、yの最小、xの最大、yの最大）を見る習慣をつけると確実です。
+
+```python title="In [15]"
+print(cities.crs.to_epsg(), cities.total_bounds.round(1))
+print(cities_m.crs.to_epsg(), cities_m.total_bounds.round(0))
+```
+
+```text title="出力"
+4326 [-74.  -33.9 151.2  51.5]
+3857 [-8237642. -4015382. 16831507.  6710219.]
+```
+
+**緯度と経度が逆になっている**
+
+東京なのにyが139になっていたら、`Point(緯度, 経度)`の順で作ってしまっています。`Point(139.7, 35.7)`のように経度を先に書きます。
+
+**日付変更線をまたぎたい**
+
+経度180度と-180度は同じ線ですが、数字の上では地図の両端です。1つの枠では囲めないので、2回に分けて選び、`pd.concat()`でつなげます。
+
+```python
+east = gdf.cx[170:180, :]     # 東経170〜180度
+west = gdf.cx[-180:-170, :]   # 西経180〜170度
+pacific = pd.concat([east, west])
+```
+
+両方の枠にかかる図形があると、その行は重複します。
+
+**四角形以外の範囲で選びたい**
+
+`cx`の枠は、辺が座標軸に平行な四角形だけです。県の形や円で選ぶには、その図形を使って`gdf[gdf.intersects(図形)]`と書きます。
+
+**ファイルが大きくて読み込みが遅い**
+
+`cx`は、全部読み込んだ後に選ぶ機能です。最初から一部だけ読むには、[ファイルの読み書き](./io.mdx)で説明している`read_file()`の`bbox`引数を使います。
+
+### まとめ {/* #indexing-9 */}
+
+- 書き方は`gdf.cx[西:東, 南:北]`。xが先、yが後
+- 省略した側は制限なし。数字は個数ではなく座標の値
+- 枠に触れた図形は丸ごと残る。切りたいときは`clip()`
+- 空になったら`crs`と`total_bounds`を確認する
+
+## 練習問題 {/* #indexing-10 */}
+
+:::note[訳注]
+
+原文にはない、訳者が作成した問題です。データは練習用に作った架空のものを含みます。
+
+:::
+
+### 問1　結果を予想する {/* #indexing-11 */}
+
+4節の`cities`で、`cities.cx[-180:0, 0:]`とすると、どの都市が残るでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+cities.cx[-180:0, 0:]
+```
+
+<div className="dataframe">
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 2 | ロンドン | POINT (-0.1 51.5) |
+| 3 | ニューヨーク | POINT (-74 40.7) |
+
+</div>
+
+西半球で、かつ北半球の都市です。ロンドンの経度は-0.1なので、わずかに西側に入ります。
+
+</details>
+
+### 問2　結果を予想する {/* #indexing-12 */}
+
+`cities.cx[100:, :0]`では、どの都市が残るでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+cities.cx[100:, :0]
+```
+
+<div className="dataframe">
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 1 | シドニー | POINT (151.2 -33.9) |
+
+</div>
+
+東経100度より東で、赤道より南の都市です。東京は東側ですが、北半球なので外れます。
+
+</details>
+
+### 問3　コードを書く {/* #indexing-13 */}
+
+赤道から北緯45度まで、東経0度から東経60度までの都市を選んでください。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+cities.cx[0:60, 0:45]
+```
+
+<div className="dataframe">
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 5 | カイロ | POINT (31.2 30) |
+
+</div>
+
+経度（x）が先、緯度（y）が後です。問題文は緯度が先に書かれていますが、つられて逆にしないようにしてください。
+
+</details>

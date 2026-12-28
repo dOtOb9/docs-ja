@@ -1,0 +1,87 @@
+---
+title: "ジオグラフィ演習"
+---
+
+<SourceLinks source="https://postgis.net/workshops/en/postgis-intro/geography_exercises.html" ja="https://postgis.net/workshops/ja/postgis-intro/geography_exercises.html" />
+
+これまでに見た全ての関数のリマインダです。演習に役立つはずです!
+
+- `Sum(number)` 結果集合の全ての数値を合計します
+- `ST_GeogFromText(text)` はジオグラフィを返します
+- `ST_Distance(geography, geography)` ジオグラフィ間の距離を返します
+- `ST_Transform(geometry, srid)` 新しい投影法でのジオメトリーを返します
+- `ST_Length(geography)` 線長を返します
+- `ST_Intersects(geometry, geometry)` オブジェクトが平面空間でつながっているなら TRUE を返します
+- `ST_Intersects(geography, geography)` オブジェクトが球面空間でつながっているなら TRUE を返します
+
+次の利用可能なテーブルも覚えておいてください:
+
+- `nyc_streets`
+  - name, type, geom
+- `nyc_neighborhoods`
+  - name, boroname, geom
+
+## 演習 {/* #exercises */}
+
+- **シアトルからニューヨークはどれぐらい遠いでしょう? 答の単位は何ですか?**
+
+  :::note
+
+  ニューヨークは `POINT(-74.0064 40.7142)` で、シアトルは `POINT(-122.3331 47.6097)`
+
+  :::
+
+  ```sql
+  SELECT ST_Distance(
+    'POINT(-74.0064 40.7142)'::geography,
+    'POINT(-122.3331 47.6097)'::geography
+    );
+  ```
+
+  ```text
+  3875538.57141352
+  ```
+
+- **球面で計算した場合の、ニューヨークの全てのストリートの長さの合計はいくつでしょう?**
+
+  ```sql
+  SELECT Sum(
+    ST_Length(Geography(
+      ST_Transform(geom,4326)
+    )))
+  FROM nyc_streets;
+  ```
+
+  ```text
+  10421999.666
+  ```
+
+  :::note
+
+  "UTM Zone 18" 投影平面で計算した長さは 10418904.717 で 0.02% の違いがありました。UTM は、ゾーン内では、面積と距離を維持するのが得意です。
+
+  :::
+
+- **‘POINT(1 2.0001)’ は ‘POLYGON((0 0, 0 2, 2 2, 2 0, 0 0))’ とジオグラフィでインタセクトするでしょうか? ジオメトリではどうでしょう? なぜ違うのでしょう?**
+
+  ```sql
+  SELECT ST_Intersects(
+    'POINT(1 2.0001)'::geography,
+    'POLYGON((0 0,0 2,2 2,2 0,0 0))'::geography
+  );
+
+  SELECT ST_Intersects(
+    'POINT(1 2.0001)'::geometry,
+    'POLYGON((0 0,0 2,2 2,2 0,0 0))'::geometry
+  );
+  ```
+
+  ```text
+  true and false
+  ```
+
+  :::note
+
+  ジオメトリでは正方形の上辺は直線で、ポイントの**下**を通るので、正方形はポイントを含みません。ジオグラフィでは正方形の上辺は大円で、ポイントの**上**を通るので、正方形はポイントを含みます。
+
+  :::

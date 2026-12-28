@@ -1,0 +1,81 @@
+---
+title: "RasterioとFionaを通じてGDALで再投影する"
+description: "再投影の最も簡単な方法はGeoDataFrame.to_crs()です。これはエンジンとしてpyprojを使い、ジオメトリ内の点を変換します。"
+---
+
+<PageLinks notebook="18_reproject_fiona" source="https://geopandas.org/en/stable/docs/user_guide/reproject_fiona.html" />
+
+再投影の最も簡単な方法は`GeoDataFrame.to_crs()`です。これはエンジンとしてpyprojを使い、ジオメトリ内の点を変換します。
+
+以下の例では、Fionaまたはrasterioをエンジンとして使ってデータを再投影する方法を示します。FionaとrasterioはGDALを基盤としており、ジオメトリに含まれる点だけでなく、ジオメトリそのものを考慮するアルゴリズムを備えています。これは特に、日付変更線（経度180度線）での切断に役立ちます。ただし、その分、変換はそれほど速くありません。
+
+## Fionaの例 {/* #reproject_fiona-1 */}
+
+```python title="In [ ]"
+from functools import partial
+
+import fiona
+import geopandas
+from fiona.transform import transform_geom
+from packaging import version
+from pyproj import CRS
+from pyproj.enums import WktVersion
+from shapely.geometry import mapping, shape
+
+
+# set up Fiona transformer
+def crs_to_fiona(proj_crs):
+    proj_crs = CRS.from_user_input(proj_crs)
+    if version.parse(fiona.__gdal_version__) < version.parse("3.0.0"):
+        fio_crs = proj_crs.to_wkt(WktVersion.WKT1_GDAL)
+    else:
+        # GDAL 3+ can use WKT2
+        fio_crs = proj_crs.to_wkt()
+    return fio_crs
+
+def base_transformer(geom, src_crs, dst_crs):
+    return shape(
+        transform_geom(
+            src_crs=crs_to_fiona(src_crs),
+            dst_crs=crs_to_fiona(dst_crs),
+            geom=mapping(geom),
+            antimeridian_cutting=True,
+        )
+    )
+
+# load natural earth land data
+world = geopandas.read_file("https://naciscdn.org/naturalearth/110m/physical/ne_110m_land.zip")
+
+destination_crs = "EPSG:3395"
+forward_transformer = partial(base_transformer, src_crs=world.crs, dst_crs=destination_crs)
+
+# Reproject to Mercator (after dropping Antartica)
+world = world.drop(7)
+with fiona.Env(OGR_ENABLE_PARTIAL_REPROJECTION="YES"):
+    mercator_world = world.set_geometry(world.geometry.apply(forward_transformer), crs=destination_crs)
+```
+
+## Rasterioの例 {/* #reproject_fiona-2 */}
+
+この例には、rasterio 1.2以降とGDAL 3以降が必要です。
+
+```python title="In [ ]"
+import geopandas
+import rasterio.warp
+from shapely.geometry import shape
+
+# load example data
+world = geopandas.read_file("https://naciscdn.org/naturalearth/110m/physical/ne_110m_land.zip")
+# Reproject to Mercator (after dropping Antartica)
+world = world.drop(7)
+destination_crs = "EPSG:3395"
+geometry = rasterio.warp.transform_geom(
+    src_crs=world.crs,
+    dst_crs=destination_crs,
+    geom=world.geometry.values,
+)
+mercator_world = world.set_geometry(
+    [shape(geom) for geom in geometry],
+    crs=destination_crs,
+)
+```

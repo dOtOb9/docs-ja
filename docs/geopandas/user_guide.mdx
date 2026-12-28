@@ -1,0 +1,74 @@
+---
+title: "ユーザーガイド"
+description: "このユーザーガイドでは、GeoPandasの基本的な使い方をさまざまな側面から説明します。各ページは1つのトピックに絞り、それがGeoPandasでどのように実装されているかを、再現可能な例とともに概説します。"
+slug: /geopandas
+sidebar_label: はじめに
+---
+
+<PageLinks notebook="00_user_guide" source="https://geopandas.org/en/stable/docs/user_guide.html" />
+
+<SetOperations />
+
+このユーザーガイドでは、GeoPandasの基本的な使い方をさまざまな側面から説明します。各ページは1つのトピックに絞り、それがGeoPandasでどのように実装されているかを、再現可能な例とともに概説します。
+
+GeoPandasについて何も知らない場合は、[GeoPandas入門](https://geopandas.org/en/stable/getting_started/introduction.html)から始めてください。
+
+高度なトピックは[上級ガイド](https://geopandas.org/en/stable/docs/advanced_guide.html)に、詳しい仕様は[APIリファレンス](https://geopandas.org/en/stable/docs/reference.html)にあります。
+
+- [データ構造](./data_structures.mdx)
+- [ファイルの読み書き](./io.mdx)
+- [データのインデックス指定と選択](./indexing.mdx)
+- [地図作成とプロットのツール](./mapping.mdx)
+- [インタラクティブな地図作成](./interactive_mapping.mdx)
+- [投影法](./projections.mdx)
+- [ジオメトリ操作](./geometric_manipulations.mdx)
+- [overlayによる集合演算](./set_operations.mdx)
+- [dissolveによる集約](./aggregation_with_dissolve.mdx)
+- [データの結合](./mergingdata.mdx)
+- [ジオコーディング](./geocoding.mdx)
+- [点のサンプリング](./sampling.mdx)
+- [ハウツー](./how_to.mdx)
+- [コロプレス図](./choropleth.mdx)
+- [カテゴリ別地図](./categorical.mdx)
+- [欠損ジオメトリと空ジオメトリ](./missing_empty.mdx)
+- [空間インデックス](./spatial_indexing.mdx)
+- [RasterioとFionaを通じてGDALで再投影する](./reproject_fiona.mdx)
+- [読み書きエンジンのFionaからPyogrioへの移行](./fiona_to_pyogrio.mdx)
+- [ジオメトリバックエンドのPyGEOSからShapely 2.0への移行](./pygeos_to_shapely.mdx)
+
+## この翻訳について {/* #about */}
+
+このページはGeoPandas公式プロジェクトによるものではなく、同プロジェクトの承認や推奨を受けたものでもありません。原文はGeoPandasリポジトリの doc/source/docs/user_guide（コミット 1dc7ce1）です。日本語への翻訳、訳注、レイアウトを加えています。実行結果と図は主にGeoPandas 1.2.1で生成し直したもので、公式ページの表示とは異なる場合があります。背景地図：© OpenStreetMap contributors。
+
+<details>
+<summary>GeoPandasのライセンス（BSD 3-Clause）</summary>
+
+```text
+Copyright (c) 2013-2022, GeoPandas developers.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+ * Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+ * Neither the name of GeoPandas nor the names of its contributors may
+   be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+</details>

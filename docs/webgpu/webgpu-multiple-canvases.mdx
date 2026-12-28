@@ -1,0 +1,673 @@
+---
+title: "WebGPU 複数のキャンバス"
+sidebar_label: "複数のキャンバス"
+description: "複数のキャンバス"
+---
+
+<SourceLinks source="https://webgpufundamentals.org/webgpu/lessons/webgpu-multiple-canvases.html" ja="https://webgpufundamentals.org/webgpu/lessons/ja/webgpu-multiple-canvases.html" />
+
+:::note
+
+この章の訳は、原文プロジェクトがGemini Code Assistで自動翻訳したものです。不自然な箇所は[原文（英語）](https://webgpufundamentals.org/webgpu/lessons/webgpu-multiple-canvases.html)で確認してください。
+
+:::
+
+WebGPUで複数のキャンバスに描画するのは非常に簡単です。[基礎に関する記事](./webgpu-fundamentals.mdx)では、キャンバスを検索し、`getContext`を呼び出してコンテキストを構成しました。
+
+```js
+  // キャンバスからWebGPUコンテキストを取得し、構成します
+  const canvas = document.querySelector('canvas');
+  const context = canvas.getContext('webgpu');
+  const presentationFormat = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({
+    device,
+    format: presentationFormat,
+  });
+```
+
+キャンバスに描画するために、そのコンテキストを使用してキャンバスのテクスチャを取得し、そのテクスチャをレンダーパスの最初の`colorAttachment`として設定しました。
+
+```js
+ const renderPassDescriptor = {
+   label: 'our basic canvas renderPass',
+   colorAttachments: [
+     {
+// highlight-next-line
+        // view: <- レンダリング時に設定されます
+       clearValue: [0.3, 0.3, 0.3, 1],
+       loadOp: 'clear',
+       storeOp: 'store',
+     },
+   ],
+ };  
+
+ function render() {
+   // キャンバスコンテキストから現在のテクスチャを取得し、
+   // レンダリングするテクスチャとして設定します。
+// highlight-next-line
+    renderPassDescriptor.colorAttachments[0].view =
+// highlight-next-line
+        context.getCurrentTexture().createView();
+
+   // コマンドをエンコードし始めるためのコマンドエンコーダーを作成します
+   const encoder = device.createCommandEncoder({ label: 'our encoder' });
+
+   // レンダリング固有のコマンドをエンコードするためのレンダーパスエンコーダーを作成します
+   const pass = encoder.beginRenderPass(renderPassDescriptor);
+```
+
+別のキャンバスに描画するには、そのキャンバスに対して同じ手順に従うだけです。
+
+1. キャンバスを検索します（または作成します）。
+2. 「webgpu」コンテキストを取得します。
+3. コンテキストを構成します。
+4. そのキャンバスにレンダリングしたい場合は、`context.getCurrentTexture`を呼び出し、そのテクスチャをレンダーパスの`colorAttachment`として使用します。
+
+最初の例を取り上げ、3つのキャンバスにレンダリングしましょう。
+
+まず、さらに2つのキャンバスを追加しましょう。
+
+```html
+ <body>
+   <canvas></canvas>
+<!-- highlight-next-line -->
+    <canvas></canvas>
+<!-- highlight-next-line -->
+    <canvas></canvas>
+ </body>
+```
+
+次に、コンテキストを取得し、すべてのキャンバスを構成しましょう。
+
+```js
+  // 各キャンバスのWebGPUコンテキストを取得し、構成します
+  const presentationFormat = navigator.gpu.getPreferredCanvasFormat();
+  const infos = [];
+  for (const canvas of document.querySelectorAll('canvas')) {
+    const context = canvas.getContext('webgpu');
+    context.configure({
+      device,
+      format: presentationFormat,
+    });
+    infos.push({ context });
+  }
+```
+
+そして最後に、それらすべてにレンダリングしましょう。
+
+```js
+ function render() {
+// highlight-next-line
+    // コマンドをエンコードし始めるためのコマンドエンコーダーを作成します
+// highlight-next-line
+    const encoder = device.createCommandEncoder({ label: 'our encoder' });
+
+// highlight-next-line
+    for (const {context} of infos) {
+     // キャンバスコンテキストから現在のテクスチャを取得し、
+     // レンダリングするテクスチャとして設定します。
+     renderPassDescriptor.colorAttachments[0].view =
+         context.getCurrentTexture().createView();
+
+     // レンダリング固有のコマンドをエンコードするためのレンダーパスエンコーダーを作成します
+     const pass = encoder.beginRenderPass(renderPassDescriptor);
+     pass.setPipeline(pipeline);
+     pass.draw(3);  // 頂点シェーダーを3回呼び出します。
+     pass.end();
+// highlight-next-line
+    }
+
+// highlight-next-line
+    const commandBuffer = encoder.finish();
+// highlight-next-line
+    device.queue.submit([commandBuffer]);
+ }
+
+ render();
+```
+
+変更点は、（1）コマンドエンコーダーを作成する場所で、3つのキャンバスすべてをレンダリングするために共有できるようにしたこと、（2）コンテキストをループ処理したことです。
+
+そして、3つのキャンバスにレンダリングしました。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-multiple-canvases.html" href="https://webgpufundamentals.org/webgpu/webgpu-multiple-canvases.html" />
+
+注：単一のコマンドエンコーダーを作成することは厳密には必要ありませんが、わずかに効率的です。
+
+では、他に何が残っているでしょうか？
+
+## 多数のキャンバスの最適化 {/* #多数のキャンバスの最適化 */}
+
+回転する製品を表示したいとしましょう。これを簡単にするために、ハードコードされた三角形に固執しますが、[行列演算に関する記事で説明したように](./webgpu-matrix-math.mdx)行列を渡すことで回転するようにしましょう。また、それぞれがわずかに異なるように見えるように色を渡しましょう。
+
+```wgsl
+// highlight-next-line
+  struct Uniforms {
+// highlight-next-line
+    matrix: mat4x4f,
+// highlight-next-line
+    color: vec4f,
+// highlight-next-line
+  };
+// highlight-next-line
+
+// highlight-next-line
+  @group(0) @binding(0) var<uniform> uni: Uniforms;
+
+ @vertex fn vs(
+   @builtin(vertex_index) vertexIndex : u32
+ ) -> @builtin(position) vec4f {
+   let pos = array(
+     vec2f( 0.0,  0.5),  // top center
+     vec2f(-0.5, -0.5),  // bottom left
+     vec2f( 0.5, -0.5)   // bottom right
+   );
+
+// removed-next-line
+    return vec4f(pos[vertexIndex], 0.0, 1.0);
+// highlight-next-line
+    return uni.matrix * vec4f(pos[vertexIndex], 0.0, 1.0);
+ }
+
+ @fragment fn fs() -> @location(0) vec4f {
+// removed-next-line
+    return vec4f(1, 0, 0, 1);
+// highlight-next-line
+    return uni.color;
+ }
+```
+
+それぞれに[ユニフォームバッファ](./webgpu-uniforms.mdx)と、バインドグループと関連するものが必要です。
+
+200個のキャンバスを作成し、WebGPU用に構成しましょう。
+
+```js
+  const infos = [];
+  const numProducts = 200;
+  for (let i = 0; i < numProducts; ++i) {
+    // これを作成します
+    // <div class="product size?">
+    //   <canvas></canvas>
+    //   <div>Product#: ?</div>
+    // </div>
+    const canvas = document.createElement('canvas');
+
+    const container = document.createElement('div');
+    container.className = `product size${i % 4}`;
+
+    const description = document.createElement('div');
+    description.textContent = `product#: ${i + 1}`;
+
+    container.appendChild(canvas);
+    container.appendChild(description);
+    document.body.appendChild(container);
+
+    // WebGPUコンテキストを取得して構成します。
+    const context = canvas.getContext('webgpu');
+    context.configure({
+      device,
+      format: presentationFormat,
+    });
+
+    infos.push({
+      context,
+    });
+  }
+```
+
+これに伴うCSSが必要です。
+
+```js
+  .product {
+    display: inline-block;
+    padding: 1em;
+    background: #888;
+    margin: 1em;
+  }
+  .size0>canvas {
+    width: 200px;
+    height: 200px;
+  }
+  .size1>canvas {
+    width: 250px;
+    height: 200px;
+  }
+  .size2>canvas {
+    width: 300px;
+    height: 200px;
+  }
+  .size3>canvas {
+    width: 100px;
+    height: 200px;
+  }
+```
+
+4つのサイズは、物事を正しく行っていることを確認するためだけです。すべて同じサイズにした場合、間違いを隠してしまう可能性があります。
+
+それぞれにユニフォームバッファとバインドグループが必要です。後で色を変更しないので、今すぐ1つ選択します。ランダムなclearValueも選択しましょう（なぜですか？🤷‍♂️）。
+
+```js
+// highlight-next-line
+  function randomColor() {
+// highlight-next-line
+    return [Math.random(), Math.random(), Math.random(), 1];
+// highlight-next-line
+  }
+
+ const infos = [];
+ const numProducts = 200;
+ for (let i = 0; i < numProducts; ++i) {
+   ...
+
+// highlight-next-line
+    // ユニフォーム用のユニフォームバッファと型配列ビューを作成します。
+// highlight-next-line
+    const uniformValues = new Float32Array(16 + 4);
+// highlight-next-line
+    const uniformBuffer = device.createBuffer({
+// highlight-next-line
+      size: uniformValues.byteLength,
+// highlight-next-line
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+// highlight-next-line
+    });
+// highlight-next-line
+    const kMatrixOffset = 0;
+// highlight-next-line
+    const kColorOffset = 16;
+// highlight-next-line
+    const matrixValue = uniformValues.subarray(
+// highlight-next-line
+        kMatrixOffset, kMatrixOffset + 16);
+// highlight-next-line
+    const colorValue = uniformValues.subarray(
+// highlight-next-line
+        kColorOffset, kColorOffset + 4);
+// highlight-next-line
+    colorValue.set(randomColor());
+// highlight-next-line
+
+// highlight-next-line
+    // このユニフォームのバインドグループを作成します
+// highlight-next-line
+    const bindGroup = device.createBindGroup({
+// highlight-next-line
+      layout: pipeline.getBindGroupLayout(0),
+// highlight-next-line
+      entries: [
+// highlight-next-line
+        { binding: 0, resource: uniformBuffer },
+// highlight-next-line
+      ],
+// highlight-next-line
+    });
+
+   infos.push({
+     context,
+// highlight-next-line
+      clearValue: randomColor(),
+// highlight-next-line
+      matrixValue,
+// highlight-next-line
+      uniformValues,
+// highlight-next-line
+      uniformBuffer,
+// highlight-next-line
+      bindGroup,
+   });
+```
+
+[各キャンバスのサイズを変更する](./webgpu-fundamentals.mdx)ために`ResizeObserver`も追加しましょう。
+
+```js
+  const resizeObserver = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const canvas = entry.target;
+      const width = entry.contentBoxSize[0].inlineSize;
+      const height = entry.contentBoxSize[0].blockSize;
+      canvas.width = Math.max(1, Math.min(width, device.limits.maxTextureDimension2D));
+      canvas.height = Math.max(1, Math.min(height, device.limits.maxTextureDimension2D));
+    }
+  });
+
+  ...
+
+  const infos = [];
+  const numProducts = 200;
+  for (let i = 0; i < numProducts; ++i) {
+    // これを作成します
+    // <div class="product size?">
+    //   <canvas></canvas>
+    //   <div>Product#: ?</div>
+    // </div>
+    const canvas = document.createElement('canvas');
+    resizeObserver.observe(canvas);
+
+    ...
+```
+
+レンダリング時に、`requestAnimationFrame`（rAF）ループを使用してアニメーション化します。
+
+```js
+// highlight-next-line
+  function render(time) {
+// highlight-next-line
+    time *= 0.001; // 秒に変換します
+
+   ...
+
+// highlight-next-line
+    requestAnimationFrame(render);
+ }
+
+// removed-next-line
+  render();
+// highlight-next-line
+  requestAnimationFrame(render);
+```
+
+そして、各キャンバスの行列を更新し、新しい値をユニフォームバッファにアップロードし、バインドグループを設定する必要があります。
+
+```js
+ function render(time) {
+   time *= 0.001; // 秒に変換します
+
+   // コマンドをエンコードし始めるためのコマンドエンコーダーを作成します
+   const encoder = device.createCommandEncoder({ label: 'our encoder' });
+
+   for (const {
+     context,
+     uniformBuffer,
+     uniformValues,
+     matrixValue,
+     bindGroup,
+     clearValue,
+   } of infos) {
+     // キャンバスコンテキストから現在のテクスチャを取得し、
+     // レンダリングするテクスチャとして設定します。
+     renderPassDescriptor.colorAttachments[0].view =
+         context.getCurrentTexture().createView();
+// highlight-next-line
+      renderPassDescriptor.colorAttachments[0].clearValue = clearValue;
+// highlight-next-line
+
+// highlight-next-line
+      const { canvas } = context;
+// highlight-next-line
+      const aspect = canvas.clientWidth / canvas.clientHeight;
+// highlight-next-line
+      mat4.ortho(-aspect, aspect, -1, 1, -1, 1, matrixValue);
+// highlight-next-line
+      mat4.rotateZ(matrixValue, time * 0.1, matrixValue);
+// highlight-next-line
+
+// highlight-next-line
+      // ユニフォーム値をアップロードします。
+// highlight-next-line
+      device.queue.writeBuffer(uniformBuffer, 0, uniformValues);
+
+     // レンダリング固有のコマンドをエンコードするためのレンダーパスエンコーダーを作成します
+     const pass = encoder.beginRenderPass(renderPassDescriptor);
+     pass.setPipeline(pipeline);
+// highlight-next-line
+      pass.setBindGroup(0, bindGroup);
+     pass.draw(3);  // 頂点シェーダーを3回呼び出します。
+     pass.end();
+   }
+
+   const commandBuffer = encoder.finish();
+   device.queue.submit([commandBuffer]);
+
+   requestAnimationFrame(render);
+ }
+```
+
+さらにいくつか追加しましょう。その理由は後で説明します。
+
+全体を停止および開始する方法を追加しましょう。まず、ボタンを追加します。
+
+```html
+ <body>
+<!-- highlight-next-line -->
+    <button type="button" id="stop">停止/開始</button>
+ </body>
+```
+
+そして、そのためのCSSです。
+
+```css
+  #stop {
+    position: fixed;
+    right: 0;
+    top: 0;
+    margin: 0.5em;
+    z-index: 1;
+  }
+```
+
+次に、アニメーションを開始および停止するようにコードを変更しましょう。
+
+```js
+// highlight-next-line
+  let requestId;
+ function render(time) {
+   ...
+
+// removed-next-line
+    requestAnimationFrame(render);
+// highlight-next-line
+    requestId = requestAnimationFrame(render);
+ }
+
+// removed-next-line
+  requestAnimationFrame(render);
+
+// highlight-next-line
+  function toggleAnimation() {
+// highlight-next-line
+    if (requestId) {
+// highlight-next-line
+      cancelAnimationFrame(requestId);
+// highlight-next-line
+      requestId = undefined;
+// highlight-next-line
+    } else {
+// highlight-next-line
+      requestId = requestAnimationFrame(render);
+// highlight-next-line
+    }
+// highlight-next-line
+  }
+// highlight-next-line
+
+// highlight-next-line
+  toggleAnimation();
+// highlight-next-line
+  document.querySelector('#stop')
+// highlight-next-line
+      .addEventListener('click', toggleAnimation);
+```
+
+これは機能しますが、一時停止してから後で再開すると、すべてのオブジェクトがジャンプします。これは、レンダリングを停止しても、`time`値はページが読み込まれてからの時間であり、回転の計算に使用されるためです。
+
+したがって、アニメーション化しているときにのみ進む独自の時間を保持することで、これを修正しましょう。
+
+```js
+// highlight-next-line
+  let time = 0;
+// highlight-next-line
+  let then = 0;
+ let requestId;
+// removed-next-line
+  function render(time) {
+// removed-next-line
+    time *= 0.001
+// highlight-next-line
+  function render(now) {
+// highlight-next-line
+    now *= 0.001; // 秒に変換します
+// highlight-next-line
+    const deltaTime = now - then;
+// highlight-next-line
+    time += deltaTime;
+// highlight-next-line
+    then = now;
+
+ ...
+
+   requestId = requestAnimationFrame(render);
+ }
+
+ function toggleAnimation() {
+   if (requestId) {
+     cancelAnimationFrame(requestId);
+     requestId = undefined;
+   } else {
+     requestId = requestAnimationFrame(render);
+// highlight-next-line
+      then = performance.now() * 0.001;
+   }
+ }
+```
+
+そして、200個のキャンバスができました。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-multiple-canvases-x200.html" href="https://webgpufundamentals.org/webgpu/webgpu-multiple-canvases-x200.html" />
+
+この例は重いことに気づくかもしれません！問題は、表示されているのはごくわずかであるにもかかわらず、200個のキャンバスすべてをレンダリングしていることです。キャンバスごとに1つの三角形だけでなく、詳細な製品モデルを描画していたら、はるかに悪化していたでしょう。これが、停止/開始ボタンを追加した理由です。例が実行されている場合、このページは重すぎる可能性があるため、続行する前に停止することをお勧めします。
+
+> 注：このサイトでは、例自体が表示されている場合にのみ、例をレンダリングおよびアニメーション化しようとします。
+
+この問題を解決する1つの方法は、`IntersectionObserver`を使用することです。
+
+## `IntersectionObserver`の使用 {/* #a-intersection-observer */}
+
+`IntersectionObserver`は、この種の状況のために特別に設計されました。`IntersectionObserver`は、その名のとおり、交差を監視します。デフォルトでは、要素とブラウザウィンドウの交差を監視します。これを使用して、実際に表示されているキャンバスのセットを保持し、それらのキャンバスのみをレンダリングできます。
+
+コードは次のとおりです。
+
+まず、`IntersectionObserver`を作成します。`ResizeObserver`と同様に、監視対象の要素がウィンドウと交差し始めたり停止したりしたときに呼び出される関数を受け取ります。
+
+```js
+  const visibleCanvasSet = new Set();
+  const intersectionObserver = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) {
+        visibleCanvasSet.add(target);
+      } else {
+        visibleCanvasSet.delete(target);
+      }
+    }
+  });
+```
+
+上記のように、エントリの配列でコールバックを呼び出します。各エントリは、交差しているかどうかを示します。これを使用して、表示されているキャンバスの`Set`を保持します。
+
+各キャンバスを監視するように指示する必要があります。また、キャンバスからそのキャンバスの情報にアクセスする方法も必要です。この場合、それはコンテキスト、ユニフォームバッファ、バインドグループなどです。キャンバスからその情報にアクセスするには、`Map`を使用します。
+
+```js
+// removed-next-line
+  const infos = [];
+// highlight-next-line
+  const canvasToInfoMap = new Map();
+ const numProducts = 200;
+ for (let i = 0; i < numProducts; ++i) {
+   // これを作成します
+   // <div class="product size?">
+   //   <canvas></canvas>
+   //   <div>Product#: ?</div>
+   // </div>
+   const canvas = document.createElement('canvas');
+   resizeObserver.observe(canvas);
+// highlight-next-line
+    intersectionObserver.observe(canvas);
+
+   ...
+
+// removed-next-line
+    infos.push({
+// highlight-next-line
+    canvasToInfoMap.set(canvas, {
+     context,
+     clearValue: randomColor(),
+     matrixValue,
+     uniformValues,
+     uniformBuffer,
+     bindGroup,
+     rotation: Math.random() * Math.PI * 2,
+   });
+ }
+```
+
+レンダー関数では、表示されているキャンバスのみをレンダリングできます。
+
+```js
+ function render(now) {
+   ...
+
+   // コマンドをエンコードし始めるためのコマンドエンコーダーを作成します
+   const encoder = device.createCommandEncoder({ label: 'our encoder' });
+
+// removed-next-line
+    for (const {
+// highlight-next-line
+    visibleCanvasSet.forEach(canvas => {
+// highlight-next-line
+      const {
+// highlight-next-line
+       context,
+// highlight-next-line
+       uniformBuffer,
+// highlight-next-line
+       uniformValues,
+// highlight-next-line
+       matrixValue,
+// highlight-next-line
+       bindGroup,
+// highlight-next-line
+       clearValue,
+// highlight-next-line
+       rotation,
+// removed-next-line
+    } of infos) {
+// highlight-next-line
+      } = canvasToInfoMap.get(canvas);
+
+     // キャンバスコンテキストから現在のテクスチャを取得し、
+     // レンダリングするテクスチャとして設定します。
+     renderPassDescriptor.colorAttachments[0].view =
+         context.getCurrentTexture().createView();
+     renderPassDescriptor.colorAttachments[0].clearValue = clearValue;
+
+// removed-next-line
+      const { canvas } = context;
+     const aspect = canvas.clientWidth / canvas.clientHeight;
+     mat4.ortho(-aspect, aspect, -1, 1, -1, 1, matrixValue);
+     mat4.rotateZ(matrixValue, time * 0.1 + rotation, matrixValue);
+
+     // ユニフォーム値をアップロードします。
+     device.queue.writeBuffer(uniformBuffer, 0, uniformValues);
+
+     // レンダリング固有のコマンドをエンコードするためのレンダーパスエンコーダーを作成します
+     const pass = encoder.beginRenderPass(renderPassDescriptor);
+     pass.setPipeline(pipeline);
+     pass.setBindGroup(0, bindGroup);
+     pass.draw(3);  // 頂点シェーダーを3回呼び出します。
+     pass.end();
+// removed-next-line
+    }
+// highlight-next-line
+    };
+
+   const commandBuffer = encoder.finish();
+   device.queue.submit([commandBuffer]);
+
+   requestId = requestAnimationFrame(render);
+ }
+```
+
+そして、これで、実際に表示されているキャンバスのみを描画しています。これにより、うまくいけばはるかに軽くなるはずです。
+
+<LiveExample src="https://webgpufundamentals.org/webgpu/resources/editor.html?url=/webgpu/webgpu-multiple-canvases-x200-optimized.html" href="https://webgpufundamentals.org/webgpu/webgpu-multiple-canvases-x200-optimized.html" />
+
+`IntersectionObserver`は、すべてのケースをカバーするわけではないでしょう。各キャンバスに非常に重いものを描画している場合は、ユーザーが選択したキャンバスのみをアニメーション化したい場合があります。いずれにせよ、うまくいけば、ツールボックスにさらに1つのツールが追加されました。

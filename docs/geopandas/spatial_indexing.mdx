@@ -1,0 +1,292 @@
+---
+title: "空間インデックス"
+description: "ジオメトリの集合Aと、あるジオメトリB（またはその集合）との間の空間的関係（空間述語と呼ばれます）を知りたいとき、集合Aのすべてのジオメトリに対してジオメトリBを比較することもできます。しかし、ほとんどの場合、それは最も"
+---
+
+<PageLinks notebook="17_spatial_indexing" source="https://geopandas.org/en/stable/docs/user_guide/spatial_indexing.html" />
+
+ジオメトリの集合Aと、あるジオメトリB（またはその集合）との間の空間的関係（空間述語と呼ばれます）を知りたいとき、集合Aのすべてのジオメトリに対してジオメトリBを比較することもできます。しかし、ほとんどの場合、それは最も性能の良い方法ではありません。空間インデックスは、計算コストの高い空間述語を使う前に、ジオメトリの比較を事前に絞り込むための、より効率的な方法です。GeoPandasは、[GeoSeries.sindex](https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoSeries.sindex.html)プロパティを使って、shapelyのSort-Tile-Recursive R-treeを任意のGeoDataFrameとGeoSeriesで利用できるようにしています。このページでは、そのオプションと一般的な使用パターンを概説します。
+
+空間インデックスが性能を大きく向上させる操作の多くでは、GeoPandasがすでに自動的に空間インデックスを使っています（[sjoin()](https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoDataFrame.sjoin.html)、[overlay()](https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoDataFrame.overlay.html)、[clip()](https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoDataFrame.clip.html)など）。ただし、より高度な用途では、インデックスを直接操作する必要があるかもしれません。
+
+```python title="In [1]"
+import geopandas
+import matplotlib.pyplot as plt
+import shapely
+
+from geodatasets import get_path
+```
+
+空間インデックスを説明するために、ニューヨーク市のサブバラ（subborough）のデータを読み込みます。
+
+```python title="In [2]"
+nyc = geopandas.read_file(get_path("geoda nyc"))
+```
+
+## R-treeの原理 {/* #spatial_indexing-1 */}
+
+原理的には、どのR-treeインデックスも、バウンディングボックス（エンベロープ）の階層的な集まりを構築します。これらのボックスは、まず個々のジオメトリを、次に（空間クエリの観点から）最も効率的なそれらの組み合わせを表します。インデックスを作成するときは、下の図のように、ジオメトリがそのエンベロープで表されていると想像できます。
+
+```python title="In [3]"
+fig, axs = plt.subplots(1, 2, sharey=True, figsize=(8, 4))
+
+nyc.plot(ax=axs[0], edgecolor="black", linewidth=1)
+nyc.envelope.boundary.plot(ax=axs[1], color='black');
+```
+
+![空間インデックス：直前のコードの出力図](./img/spatial_indexing/01.webp)
+
+図の左側は元のジオメトリを、右側は[envelope](https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoSeries.envelope.html)プロパティで取り出したバウンディングボックスを示しています。通常、インデックスは後者の上で動作します。
+
+次に、2つの点を生成しましょう。どちらも少なくとも1つのバウンディングボックスと交差しますが、実際のジオメトリと交差するのは一方だけです。
+
+```python title="In [4]"
+point_inside = shapely.Point(950000, 155000)
+point_outside = shapely.Point(1050000, 150000)
+points = geopandas.GeoSeries([point_inside, point_outside], crs=nyc.crs)
+```
+
+これは目で確認できます。
+
+```python title="In [5]"
+fig, axs = plt.subplots(1, 2, sharey=True, figsize=(8, 4))
+
+nyc.plot(ax=axs[0], edgecolor="black", linewidth=1)
+nyc.envelope.boundary.plot(ax=axs[1], color='black')
+points.plot(ax=axs[0], color="limegreen")
+points.plot(ax=axs[1], color="limegreen");
+```
+
+![空間インデックス：直前のコードの出力図](./img/spatial_indexing/02.webp)
+
+## インデックスへのクエリ {/* #spatial_indexing-2 */}
+
+### スカラークエリ {/* #spatial_indexing-3 */}
+
+これで、[sindex](https://geopandas.org/en/stable/docs/reference/api/geopandas.GeoSeries.sindex.html)プロパティを使ってインデックスにクエリを実行できます。[query()](https://geopandas.org/en/stable/docs/reference/api/geopandas.sindex.SpatialIndex.query.html)メソッドは、デフォルトで、入力ジオメトリのバウンディングボックスと交差するバウンディングボックスを持つ、すべてのジオメトリの位置を返します。
+
+```python title="In [6]"
+bbox_query_inside = nyc.sindex.query(point_inside)
+bbox_query_outside = nyc.sindex.query(point_outside)
+bbox_query_inside, bbox_query_outside
+```
+
+```text title="Out[6]"
+(array([1]), array([16]))
+```
+
+ジオメトリの内側にあるとわかっている点も、外側にある点も、それぞれツリー内の1つのバウンディングボックスと交差するため、1件ずつヒットを返します。
+
+```python title="In [7]"
+fig, axs = plt.subplots(1, 2, sharey=True, figsize=(8, 4))
+
+nyc.plot(ax=axs[0], edgecolor="black", linewidth=1)
+nyc.envelope.boundary.plot(ax=axs[1], color='black')
+points.plot(ax=axs[0], color="limegreen", zorder=3, edgecolor="black", linewidth=.5)
+points.plot(ax=axs[1], color="limegreen", zorder=3, edgecolor="black", linewidth=.5)
+nyc.iloc[bbox_query_inside].plot(ax=axs[0], color='orange')
+nyc.iloc[bbox_query_outside].plot(ax=axs[0], color='orange')
+nyc.envelope.iloc[bbox_query_inside].plot(ax=axs[1], color='orange')
+nyc.envelope.iloc[bbox_query_outside].plot(ax=axs[1], color='orange');
+```
+
+![空間インデックス：直前のコードの出力図](./img/spatial_indexing/03.webp)
+
+上の画像は、何が起きているかを明確に示しています。左の画像では、*ヒット*として示されたオレンジ色のジオメトリと交差する点は1つだけですが、バウンディングボックスを見ると、ヒットした理由がはっきりわかります。
+
+幸い、空間インデックスでは、実際のジオメトリに基づいてさらに絞り込めます。この場合、まず上と同じようにツリーにクエリが実行され、その後、ヒットの候補それぞれが空間述語を使って確認されます。
+
+```python title="In [8]"
+pred_inside = nyc.sindex.query(point_inside, predicate="intersects")
+pred_outside = nyc.sindex.query(point_outside, predicate="intersects")
+pred_inside, pred_outside
+```
+
+```text title="Out[8]"
+(array([1]), array([], dtype=int64))
+```
+
+`predicate="intersects"`を指定すると、結果は確かに異なり、どのジオメトリの外側にもある点を使ったクエリの出力は空になります。
+
+```python title="In [9]"
+fig, axs = plt.subplots(1, 2, sharey=True, figsize=(8, 4))
+
+nyc.plot(ax=axs[0], edgecolor="black", linewidth=1)
+nyc.envelope.boundary.plot(ax=axs[1], color='black')
+points.plot(ax=axs[0], color="limegreen", zorder=3, edgecolor="black", linewidth=.5)
+points.plot(ax=axs[1], color="limegreen", zorder=3, edgecolor="black", linewidth=.5)
+nyc.iloc[pred_inside].plot(ax=axs[0], color='orange')
+nyc.envelope.iloc[pred_inside].plot(ax=axs[1], color='orange');
+```
+
+![空間インデックス：直前のコードの出力図](./img/spatial_indexing/04.webp)
+
+[valid\_query\_predicates](https://geopandas.org/en/stable/docs/reference/api/geopandas.sindex.SpatialIndex.valid_query_predicates.html)にある述語は、どれでも使えます。
+
+```python title="In [10]"
+nyc.sindex.valid_query_predicates
+```
+
+```text title="Out[10]"
+{None, 'covers', 'contains', 'touches', 'overlaps', 'crosses', 'dwithin', 'contains_properly', 'covered_by', 'intersects', 'within'}
+```
+
+### 配列クエリ {/* #spatial_indexing-4 */}
+
+単一のジオメトリをツリーと照合するのは便利ですが、多対多の関係に関心がある場合、それほど効率的ではありません。[query()](https://geopandas.org/en/stable/docs/reference/api/geopandas.sindex.SpatialIndex.query.html)メソッドには、ツリーと照合するジオメトリの任意の1次元配列を渡せます。その場合、出力の構造は少し異なります。
+
+```python title="In [11]"
+bbox_array_query = nyc.sindex.query(points)
+bbox_array_query
+```
+
+```text title="Out[11]"
+array([[ 0,  1],
+       [ 1, 16]])
+```
+
+デフォルトでは、このメソッドは、クエリがヒットしたインデックスの2次元配列を返します。その部分配列は、入力ジオメトリのインデックスと、それぞれに対応するツリーのジオメトリのインデックスです。上の例では、`points` GeoSeriesの0番目のジオメトリが、`nyc` GeoDataFrameの位置1にあるジオメトリのバウンディングボックスと交差し、`points`のジオメトリ1は`nyc`のジオメトリ16と一致しています。これらが先ほど見たものと同じインデックスであることに気付くでしょう。
+
+もう1つの選択肢は、形状が`(len(tree), n)`のブール配列を返すことです。そのブール値は、ツリー内のジオメトリのバウンディングボックスが、与えられたジオメトリのバウンディングボックスと交差するかどうかを示します。これは、密なnumpy配列にも、疎なscipy配列にもできます。ほとんどの場合、出力の大部分は`False`で埋まり、配列が非常に大きくなる可能性があるため、可能であれば疎形式を使うことをお勧めします。
+
+それぞれ`output_format`キーワードで指定できます。
+
+```python title="In [12]"
+bbox_array_query_dense = nyc.sindex.query(points, output_format="dense")
+bbox_array_query_dense
+```
+
+```text title="Out[12]"
+array([[False, False],
+       [ True, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False,  True],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False],
+       [False, False]])
+```
+
+上の密な配列では、行が`nyc`の行に、列が`points`の行に対応し、*ヒット*が見つかったすべての組を示します。
+
+同じ配列は、`scipy.sparse.coo_array`として表すこともできます。
+
+```python title="In [13]"
+bbox_array_query_sparse = nyc.sindex.query(points, output_format="sparse")
+bbox_array_query_sparse
+```
+
+```text title="Out[13]"
+<COOrdinate sparse array of dtype 'bool'
+	with 2 stored elements and shape (55, 2)>
+```
+
+たとえば、各サブバラに隣接するジオメトリの数を求めるには、空間インデックスを使って、すべてのジオメトリを互いに比較できます。ここではクエリの両側に`nyc`を使っているため、得られる配列は正方形で、対角成分は`True`で埋まります。
+
+```python title="In [14]"
+neighbors = nyc.sindex.query(nyc.geometry, predicate="intersects", output_format="dense")
+neighbors
+```
+
+```text title="Out[14]"
+array([[ True,  True, False, ..., False, False, False],
+       [ True,  True,  True, ..., False, False, False],
+       [False,  True,  True, ..., False, False, False],
+       ...,
+       [False, False, False, ...,  True,  True,  True],
+       [False, False, False, ...,  True,  True,  True],
+       [False, False, False, ...,  True,  True,  True]], shape=(55, 55))
+```
+
+次に、一方の軸に沿って合計すると答えが得られます。ジオメトリは常に自分自身と交差するため、1を引く必要があります。
+
+```python title="In [15]"
+n_neighbors = neighbors.sum(axis=1) - 1
+n_neighbors
+```
+
+```text title="Out[15]"
+array([1, 2, 1, 2, 4, 3, 7, 7, 3, 3, 6, 7, 4, 3, 4, 4, 1, 4, 2, 4, 3, 7,
+       4, 3, 4, 3, 3, 4, 7, 3, 4, 4, 2, 4, 3, 4, 5, 4, 5, 5, 5, 5, 6, 5,
+       7, 5, 6, 4, 4, 4, 5, 7, 5, 4, 3])
+```
+
+結果はnumpy配列で、直接地図にプロットできます。
+
+```python title="In [16]"
+nyc.plot(n_neighbors, legend=True);
+```
+
+![空間インデックス：直前のコードの出力図](./img/spatial_indexing/05.webp)
+
+### 最近傍ジオメトリのクエリ {/* #spatial_indexing-5 */}
+
+空間インデックスを使って空間述語を確認するのは確かに非常に便利ですが、GeoPandasでは、空間インデックスを使って最も近いジオメトリを見つけることもできます。APIは上と似ています。
+
+```python title="In [17]"
+nearest_indices = nyc.sindex.nearest(points)
+nearest_indices
+```
+
+```text title="Out[17]"
+array([[ 0,  1],
+       [ 1, 16]])
+```
+
+最近傍クエリがインデックスの表現を返すことがわかります。ジオメトリが実際にどれほど「近い」のかに関心がある場合、このメソッドは距離も返せます。その場合の戻り値の形式は、配列のタプルです。
+
+```python title="In [18]"
+nearest_indices, distance = nyc.sindex.nearest(points, return_distance=True)
+distance
+```
+
+```text title="Out[18]"
+array([   0.        , 4413.99923494])
+```

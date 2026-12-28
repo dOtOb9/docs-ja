@@ -1,0 +1,344 @@
+---
+title: "欠損ジオメトリと空ジオメトリ"
+description: "GeoPandasは、pandasと同じように、欠損値（NAまたはnull値）の概念をサポートしています。しかしジオメトリの値には、さらに空ジオメトリという概念があります。"
+---
+
+<PageLinks notebook="16_missing_empty" source="https://geopandas.org/en/stable/docs/user_guide/missing_empty.html" />
+
+GeoPandasは、pandasと同じように、欠損値（NAまたはnull値）の概念をサポートしています。しかしジオメトリの値には、さらに空ジオメトリという概念があります。
+
+- **空ジオメトリ**は、実際のジオメトリオブジェクトですが、座標を持ちません（したがって、たとえば面積もありません）。たとえば、重なりのない2つのポリゴンの交差をとった場合に生じます。（GeoSeriesの単一の要素にアクセスしたときの）スカラーオブジェクトは、やはりShapelyのジオメトリオブジェクトです。
+- **欠損ジオメトリ**は、GeoSeries内の未知の値です。通常、（面積や交差の計算などの）演算では伝播し、`union_all()`のような縮約では無視されます。（GeoSeriesの単一の要素にアクセスしたときの）スカラーオブジェクトは、Pythonの`None`オブジェクトです。
+
+:::warning[警告]
+
+GeoPandas v0.6.0以降、これら2つの概念はより一貫して区別されるようになりました。以前のバージョンからの変更点の詳細は、下の「GeoPandas v0.6.0以降の変更点」を参照してください。
+
+:::
+
+ポリゴン、欠損値、空のポリゴンを1つずつ持つ、次のGeoSeriesの例を考えます。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [2]"
+from shapely.geometry import Polygon
+s = geopandas.GeoSeries([Polygon([(0, 0), (1, 1), (0, 1)]), None, Polygon([])])
+s
+```
+
+```text title="Out[2]"
+0    POLYGON ((0 0, 1 1, 0 1, 0 0))
+1                              None
+2                     POLYGON EMPTY
+dtype: geometry
+```
+
+空間演算では、欠損ジオメトリは通常伝播します（結果でも欠損になります）。一方、空ジオメトリはジオメトリとして扱われ、結果は演算によって異なります。
+
+```python title="In [3]"
+s.area
+```
+
+```text title="Out[3]"
+0    0.5
+1    NaN
+2    0.0
+dtype: float64
+```
+
+```python title="In [4]"
+s.union(Polygon([(0, 0), (0, 1), (1, 1), (1, 0)]))
+```
+
+```text title="Out[4]"
+0    POLYGON ((1 1, 1 0, 0 0, 0 1, 1 1))
+1                                   None
+2    POLYGON ((0 1, 1 1, 1 0, 0 0, 0 1))
+dtype: geometry
+```
+
+```python title="In [5]"
+s.intersection(Polygon([(0, 0), (0, 1), (1, 1), (1, 0)]))
+```
+
+```text title="Out[5]"
+0    POLYGON ((0 0, 0 1, 1 1, 0 0))
+1                              None
+2                     POLYGON EMPTY
+dtype: geometry
+```
+
+`GeoSeries.isna()`メソッドは欠損値だけを調べ、空ジオメトリは調べません。
+
+```python title="In [6]"
+s.isna()
+```
+
+```text title="Out[6]"
+0    False
+1     True
+2    False
+dtype: bool
+```
+
+一方、どの値が空ジオメトリかを知りたい場合は、`GeoSeries.is_empty`属性を使えます。
+
+```python title="In [7]"
+s.is_empty
+```
+
+```text title="Out[7]"
+0    False
+1    False
+2     True
+dtype: bool
+```
+
+欠損でも空でもない実際のジオメトリオブジェクトだけを取得するには、両方を組み合わせます。
+
+```python title="In [8]"
+s.is_empty | s.isna()
+```
+
+```text title="Out[8]"
+0    False
+1     True
+2     True
+dtype: bool
+```
+
+```python title="In [9]"
+s[~(s.is_empty | s.isna())]
+```
+
+```text title="Out[9]"
+0    POLYGON ((0 0, 1 1, 0 1, 0 0))
+dtype: geometry
+```
+
+## GeoPandas v0.6.0以降の変更点 {/* #missing_empty-1 */}
+
+GeoPandas v0.6.0では、欠損データの処理がリファクタリングされ、ライブラリ全体でより一貫したものになりました。
+
+歴史的には、GeoSeriesの欠損（「NA」）値は、`None`や`np.nan`といった標準的な表現に加えて、空のジオメトリオブジェクトでも表現できました。少なくとも、`GeoSeries.isna()`や、地理空間演算でGeoSeriesが整列される場合はそうでした。しかし、`dropna()`や`fillna()`などのほかのメソッドはこの方式に従わず、空ジオメトリを欠損とはみなしていませんでした。
+
+GeoPandas v0.6.0での最も重要な変更は、`GeoSeries.isna()`が空を欠損として扱わなくなったことです。
+
+- 上の小さな例で言うと、以前の動作では、空ジオメトリも欠損ジオメトリも「欠損」として扱われました。
+
+```python
+>>> s
+0    POLYGON ((0 0, 1 1, 0 1, 0 0))
+1                              None
+2          GEOMETRYCOLLECTION EMPTY
+dtype: object
+
+>>> s.isna()
+0    False
+1     True
+2     True
+dtype: bool
+```
+
+- GeoPandas v0.6.0以降は、実際の欠損値だけが欠損とみなされます。
+
+```python title="In [10]"
+s.isna()
+```
+
+```text title="Out[10]"
+0    False
+1     True
+2    False
+dtype: bool
+```
+
+当面の間、空ジオメトリを含むGeoSeriesに対して`isna()`を呼び出すと、動作の変更をユーザーに知らせる警告が、解決方法の案内とともに発せられます。
+
+さらに、`GeoSeries.align()`の動作も変わり、一致しないインデックスを埋めるのに、空ジオメトリではなく欠損値を使うようになりました。次の小さな例を考えます。
+
+```python title="In [11]"
+from shapely.geometry import Point
+s1 = geopandas.GeoSeries([Point(0, 0), Point(1, 1)], index=[0, 1])
+s2 = geopandas.GeoSeries([Point(1, 1), Point(2, 2)], index=[1, 2])
+s1
+```
+
+```text title="Out[11]"
+0    POINT (0 0)
+1    POINT (1 1)
+dtype: geometry
+```
+
+```python title="In [12]"
+s2
+```
+
+```text title="Out[12]"
+1    POINT (1 1)
+2    POINT (2 2)
+dtype: geometry
+```
+
+- 以前は、`align`メソッドは空ジオメトリを使って値を埋めていました。
+
+```python
+>>> s1_aligned, s2_aligned = s1.align(s2)
+
+>>> s1_aligned
+0                 POINT (0 0)
+1                 POINT (1 1)
+2    GEOMETRYCOLLECTION EMPTY
+dtype: object
+
+>>> s2_aligned
+0    GEOMETRYCOLLECTION EMPTY
+1                 POINT (1 1)
+2                 POINT (2 2)
+dtype: object
+```
+
+このメソッドは、整列していないGeoSeriesオブジェクトに対して空間演算を行う際に、内部で使われます。
+
+```python
+>>> s1.intersection(s2)
+0    GEOMETRYCOLLECTION EMPTY
+1                 POINT (1 1)
+2    GEOMETRYCOLLECTION EMPTY
+dtype: object
+```
+
+- GeoPandas v0.6.0以降、`GeoSeries.align()`は、pandasの動作と一貫するように、整列していないインデックスを欠損値で埋めます。
+
+```python title="In [13]"
+s1_aligned, s2_aligned = s1.align(s2)
+s1_aligned
+```
+
+```text title="Out[13]"
+0    POINT (0 0)
+1    POINT (1 1)
+2           None
+dtype: geometry
+```
+
+```python title="In [14]"
+s2_aligned
+```
+
+```text title="Out[14]"
+0           None
+1    POINT (1 1)
+2    POINT (2 2)
+dtype: geometry
+```
+
+その結果、空間演算でも空ジオメトリの代わりに欠損値が使われるようになり、空間演算によっては動作が異なることがあります。
+
+```python title="In [15]"
+s1.intersection(s2)
+```
+
+```text title="Out[15]"
+0           None
+1    POINT (1 1)
+2           None
+dtype: geometry
+```
+
+## 練習問題 {/* #missing_empty-2 */}
+
+:::note[訳注]
+
+原文にはない、訳者が作成した問題です。データは練習用に作った架空のものを含みます。
+
+:::
+
+先に、次の準備コードを実行してください。
+
+```python
+from shapely.geometry import Polygon, box
+
+shapes3 = geopandas.GeoSeries([box(0, 0, 2, 2), None, Polygon()])
+shapes3
+```
+
+```text title="出力"
+0    POLYGON ((2 0, 2 2, 0 2, 0 0, 2 0))
+1                                   None
+2                          POLYGON EMPTY
+dtype: geometry
+```
+
+### 問1　結果を予想する {/* #missing_empty-3 */}
+
+`shapes3.isna()`と`shapes3.is_empty`は、それぞれどの行がTrueになるでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+pd.DataFrame({"isna": shapes3.isna(), "is_empty": shapes3.is_empty})
+```
+
+<div className="dataframe">
+
+|  | isna | is\_empty |
+| ---: | ---: | ---: |
+| 0 | False | False |
+| 1 | True | False |
+| 2 | False | True |
+
+</div>
+
+`None`は`isna`だけ、空のポリゴンは`is_empty`だけがTrueです。欠損は「どんな形か分からない」、空は「形がないと分かっている」という違いです。
+
+</details>
+
+### 問2　コードを書く {/* #missing_empty-4 */}
+
+実際に形がある図形だけを残してください。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+shapes3[~(shapes3.isna() | shapes3.is_empty)]
+```
+
+```text title="出力"
+0    POLYGON ((2 0, 2 2, 0 2, 0 0, 2 0))
+dtype: geometry
+```
+
+片方だけの確認では、もう一方が残ってしまいます。両方を`|`（または）でつなぎ、`~`で反転します。
+
+</details>
+
+### 問3　間違いを見つける {/* #missing_empty-5 */}
+
+ある範囲と重なる図形だけを残そうとして、`intersection()`の結果に`dropna()`を使いました。ところが、重ならない図形も残っています。なぜでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+parcels = geopandas.GeoSeries([box(0, 0, 1, 1), box(5, 5, 6, 6)])
+result = parcels.intersection(box(0, 0, 2, 2))
+print("dropna   :", len(result.dropna()))
+print("~is_empty:", len(result[~result.is_empty]))
+```
+
+```text title="出力"
+dropna   : 2
+~is_empty: 1
+```
+
+重ならない場合の結果は、欠損ではなく**空ジオメトリ**です。`dropna()`は欠損しか取り除かないので、`is_empty`で確認します。
+
+</details>

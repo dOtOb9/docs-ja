@@ -1,0 +1,76 @@
+---
+title: "ジオコーディング"
+description: "GeoPandasは、オプションの依存パッケージであるgeopyを通じて、ジオコーディング（地名を地球上の位置に変換すること）をサポートしています。次の例では、ニューヨーク市の各区（borough）の位置を取得し、Geo"
+---
+
+<PageLinks notebook="11_geocoding" source="https://geopandas.org/en/stable/docs/user_guide/geocoding.html" />
+
+GeoPandasは、オプションの依存パッケージである[geopy](http://geopy.readthedocs.io/)を通じて、ジオコーディング（地名を地球上の位置に変換すること）をサポートしています。次の例では、ニューヨーク市の各区（borough）の位置を取得し、GeoPandasに含まれる詳細な区境界ファイルとともにプロットします。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [2]"
+import geodatasets
+
+boros = geopandas.read_file(geodatasets.get_path("nybb"))
+boros.BoroName
+```
+
+```text title="Out[2]"
+0    Staten Island
+1           Queens
+2         Brooklyn
+3        Manhattan
+4            Bronx
+Name: BoroName, dtype: str
+```
+
+```python title="In [3]"
+boro_locations = geopandas.geocode(boros.BoroName)
+boro_locations
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[3]</span>
+
+|  | geometry | address |
+| ---: | ---: | ---: |
+| 0 | POINT (-74.1496 40.58346) | Staten Island, New York, New York, United States |
+| 1 | POINT (-73.82831 40.71351) | Queens, New York, New York, United States |
+| 2 | POINT (-73.94972 40.6526) | Brooklyn, New York, New York, United States |
+| 3 | POINT (-73.9603 40.78866) | Manhattan Island, New York, New York, United S... |
+| 4 | POINT (-73.75618 41.09366) | Bronx River, Armonk, New York, United States |
+
+</div>
+
+```python title="In [4]"
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+
+boros.to_crs("EPSG:4326").plot(ax=ax, color="white", edgecolor="black");
+boro_locations.plot(ax=ax, color="red");
+```
+
+![ジオコーディング：直前のコードの出力図](./img/geocoding/01.webp)
+
+デフォルトでは、`geocode()`関数は[Photonジオコーディング API](https://photon.komoot.io)を使います。`provider`キーワードで別のジオコーディングサービスを指定することもできます。
+
+`provider`引数には、`'google'`、`'bing'`、`'yahoo'`、`'openmapquest'`のようにジオコーディングサービスを指す文字列か、`geopy`の`Geocoder`のインスタンスを指定できます。完全な一覧は`geopy.geocoders.SERVICE_TO_GEOCODER`を参照してください。多くのプロバイダーでは、APIキーなどのパラメーターを、`geocode()`の呼び出しで`**kwargs`として渡す必要があります。
+
+たとえば、OpenStreetMapのNominatimジオコーダーを使うには、ユーザーエージェントを指定する必要があります。
+
+```python title="In [ ]"
+geopandas.geocode(boros.BoroName, provider='nominatim', user_agent="my-application")
+```
+
+:::warning[注意]
+
+選択したプロバイダーの利用規約を確認してください。上の例では（デフォルトの）`'photon'`を使っています。Photonは公正な利用を求めており、大量に利用すると制限されます（[Photonの利用規約](https://photon.komoot.io)）。
+
+:::

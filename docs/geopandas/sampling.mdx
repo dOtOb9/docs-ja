@@ -1,0 +1,134 @@
+---
+title: "点のサンプリング"
+description: "GeoPandasを使ってランダムな点をサンプリングする方法を学びます。"
+---
+
+<PageLinks notebook="12_sampling" source="https://geopandas.org/en/stable/docs/user_guide/sampling.html" />
+
+GeoPandasを使ってランダムな点をサンプリングする方法を学びます。
+
+下の例は、GeoPandasのGeoDataFrameに含まれる図形からランダムな位置をサンプリングする方法を示しています。
+
+## パッケージのインポート {/* #sampling-1 */}
+
+まず、使用するパッケージをインポートする必要があります。
+
+```python title="In [1]"
+import geopandas
+import geodatasets
+```
+
+この例では、geodatasetsが提供するニューヨークの区のサンプルデータ（`nybb`）を使います。
+
+```python title="In [2]"
+nybb = geopandas.read_file(geodatasets.get_path("nybb"))
+# simplify geometry to save space when rendering many interactive maps
+nybb.geometry = nybb.simplify(200) 
+```
+
+どのようなデータかを見るために、可視化します。
+
+```python title="In [3]"
+nybb.explore()
+```
+
+![点のサンプリング：地図の静的な代替図](./img/sampling/01.webp)
+
+<span className="cap">訳注：静的な代替図です。操作できる地図は[公式ページ](https://geopandas.org/en/stable/docs/user_guide/sampling.html)で見られます。</span>
+
+## ランダムな点のサンプリング {/* #sampling-2 */}
+
+GeoDataFrameの内部から点をサンプリングするには、`sample_points()`メソッドを使います。サンプルサイズは、サンプリングする点の数を明示して指定します。たとえば、各フィーチャからランダムに200点をサンプリングできます。
+
+```python title="In [4]"
+n200_sampled_points = nybb.sample_points(200)
+m = nybb.explore()
+n200_sampled_points.explore(m=m, color='red')
+```
+
+![点のサンプリング：地図の静的な代替図](./img/sampling/02.webp)
+
+<span className="cap">訳注：静的な代替図です。操作できる地図は[公式ページ](https://geopandas.org/en/stable/docs/user_guide/sampling.html)で見られます。</span>
+
+この機能はラインのジオメトリでも使えます。たとえば、マンハッタン島の境界だけを見てみましょう。
+
+```python title="In [5]"
+manhattan_parts = nybb.iloc[[3]].explode(ignore_index=True)
+manhattan_island = manhattan_parts.iloc[[30]]
+manhattan_island.boundary.explore()
+```
+
+![点のサンプリング：地図の静的な代替図](./img/sampling/03.webp)
+
+<span className="cap">訳注：静的な代替図です。操作できる地図は[公式ページ](https://geopandas.org/en/stable/docs/user_guide/sampling.html)で見られます。</span>
+
+この境界に沿ってランダムにサンプリングするにも、同じ`sample_points()`メソッドを使えます。
+
+```python title="In [6]"
+manhattan_border_points = manhattan_island.boundary.sample_points(200)
+m = manhattan_island.explore()
+manhattan_border_points.explore(m=m, color='red')
+```
+
+![点のサンプリング：地図の静的な代替図](./img/sampling/04.webp)
+
+<span className="cap">訳注：静的な代替図です。操作できる地図は[公式ページ](https://geopandas.org/en/stable/docs/user_guide/sampling.html)で見られます。</span>
+
+サンプリングされた点は1つのマルチパートジオメトリとして返されること、また、線分上の距離は線に*沿って*計算されることに注意してください。
+
+```python title="In [7]"
+manhattan_border_points
+```
+
+```text title="Out[7]"
+30    MULTIPOINT ((990185.102 198250.668), (999113.4...
+Name: sampled_points, dtype: geometry
+```
+
+サンプリングされた個々の点を分けたい場合は、データフレームの`.explode()`メソッドを使います。
+
+```python title="In [8]"
+manhattan_border_points.explode(ignore_index=True).head()
+```
+
+```text title="Out[8]"
+0     POINT (990185.102 198250.668)
+1     POINT (999113.473 247175.143)
+2    POINT (1002911.586 228355.361)
+3      POINT (982347.145 215950.76)
+4     POINT (981469.642 210769.295)
+Name: sampled_points, dtype: geometry
+```
+
+## 可変個数の点 {/* #sampling-3 */}
+
+ジオメトリごとのサンプルサイズを指定した配列を渡すと、ジオメトリごとに異なる数の点をサンプリングすることもできます。
+
+```python title="In [9]"
+variable_size = nybb.sample_points([10, 50, 100, 200, 500])
+m = nybb.explore()
+variable_size.explore(m=m, color='red')
+```
+
+![点のサンプリング：地図の静的な代替図](./img/sampling/05.webp)
+
+<span className="cap">訳注：静的な代替図です。操作できる地図は[公式ページ](https://geopandas.org/en/stable/docs/user_guide/sampling.html)で見られます。</span>
+
+## より複雑な点パターン過程からのサンプリング {/* #sampling-4 */}
+
+最後に、`sample_points()`メソッドでは、空間点パターン分析のための`pointpats`パッケージに実装されているものであれば、上で説明した以外のサンプリング過程も使えます。たとえば「クラスターポアソン」過程は、空間的にランダムなクラスター過程です。クラスターの「種（シード）」がランダムに選ばれ、その周りの点もまたランダムに分布します。
+
+どのようなものか見るために、次の例を考えます。ニューヨーク市の各区で、5つのシードの周りに10個ずつ点が分布します。
+
+```python title="In [10]"
+sample_t = nybb.sample_points(method='cluster_poisson', size=50, n_seeds=5, cluster_radius=7500)
+```
+
+```python title="In [11]"
+m = nybb.explore()
+sample_t.explore(m=m, color='red')
+```
+
+![点のサンプリング：地図の静的な代替図](./img/sampling/06.webp)
+
+<span className="cap">訳注：静的な代替図です。操作できる地図は[公式ページ](https://geopandas.org/en/stable/docs/user_guide/sampling.html)で見られます。</span>

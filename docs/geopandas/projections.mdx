@@ -1,0 +1,492 @@
+---
+title: "投影法"
+description: "座標参照系（CRS）が重要なのは、GeoSeriesやGeoDataFrameオブジェクト内の幾何図形が、任意の空間における座標の集まりにすぎないからです。CRSは、それらの座標が地球上の場所とどう対応するかをPytho"
+---
+
+<PageLinks notebook="06_projections" source="https://geopandas.org/en/stable/docs/user_guide/projections.html" />
+
+## 座標参照系 {/* #projections-1 */}
+
+座標参照系（CRS）が重要なのは、GeoSeriesやGeoDataFrameオブジェクト内の幾何図形が、任意の空間における座標の集まりにすぎないからです。CRSは、それらの座標が地球上の場所とどう対応するかをPythonに伝えます。
+
+よく使われる投影法の参照コードは、[spatialreference.org](https://spatialreference.org/)を参照してください。
+
+同じCRSを、いくつもの方法で参照できることがよくあります。たとえば、最もよく使われるCRSの1つがWGS84緯度経度投影です。これは、機関コード`"EPSG:4326"`で参照できます。
+
+GeoPandasは、`pyproj.CRS.from_user_input()`が受け付けるものなら何でも受け付けます。
+
+- CRSのWKT文字列
+- 機関文字列（例："epsg:4326"）
+- EPSGの整数コード（例：4326）
+- `pyproj.CRS`
+- to\_wktメソッドを持つオブジェクト
+- PROJ文字列
+- PROJパラメーターの辞書
+- パラメーターを表すPROJのキーワード引数
+- PROJパラメーターを含むJSON文字列
+
+参考までに、ごく一般的な投影法とそのEPSGコードをいくつか挙げます。
+
+- WGS84緯度／経度：EPSG:4326
+- UTMゾーン（北）：EPSG:32633
+- UTMゾーン（南）：EPSG:32733
+
+## CRS情報の保存に最適な形式は？ {/* #projections-2 */}
+
+一般に、WKTやSRIDはCRSについてより多くの情報を含められるため、PROJ文字列より望ましい形式です。WKTとPROJ文字列の間で変換すると、ほとんどの場合に情報が失われ、誤った変換につながるおそれがあります。可能であればWKT2を使ってください。
+
+詳細は、[What is the best format for describing coordinate reference systems](https://proj.org/faq.html#what-is-the-best-format-for-describing-coordinate-reference-systems)を参照してください。
+
+## 投影法の設定 {/* #projections-3 */}
+
+投影法に関する操作は2つあります。投影法の設定と、再投影です。
+
+投影法の設定が必要になるのは、何らかの理由で、GeoPandasに座標データ（x-y値）はあるものの、その座標が現実世界の位置をどう指すかの情報がない場合です。投影法を設定することで、座標の解釈方法をGeoPandasに伝えます。CRSが設定されていなくてもGeoPandasのジオメトリ操作は機能しますが、座標変換はできず、エクスポートしたファイルがほかのソフトウェアで正しく解釈されない可能性があります。
+
+**ほとんどの場合**、投影法を設定する必要はないことを知っておいてください。信頼できる提供元から（`geopandas.read_file()`を使って）読み込んだデータには、投影法の情報が必ず含まれている*はず*です。オブジェクトの現在のCRSは、`GeoSeries.crs`属性で確認できます。
+
+しかし、投影法を含まないデータを受け取ることもあります。その場合は、GeoPandasが座標の解釈方法を認識できるように、CRSを設定する必要があります。
+
+たとえば、緯度と経度のスプレッドシートを手作業でGeoSeriesに変換する場合は、WGS84緯度経度のCRSを`GeoSeries.set_crs()`メソッドに渡して（または`GeoSeries.crs`属性を設定して）投影法を設定します。
+
+```python title="In [ ]"
+my_geoseries = my_geoseries.set_crs("EPSG:4326")
+my_geoseries = my_geoseries.set_crs(epsg=4326)
+```
+
+## 再投影 {/* #projections-4 */}
+
+再投影とは、位置の表現をある座標系から別の座標系に変更する処理です。地球上の位置を2次元平面に投影すると、必ず歪みが生じます。詳細は[Which projection is best](https://en.wikipedia.org/wiki/Map_projection#Which_projection_is_best.3F)を参照してください。用途に最適な投影法は、取り込んだデータに関連付けられている投影法とは異なることがあります。そのような場合は、`GeoDataFrame.to_crs()`を使ってデータを再投影できます。
+
+```python title="In [1]"
+import geodatasets
+
+# load example data
+usa = geopandas.read_file(geodatasets.get_path('geoda.natregimes'))
+
+# Check original projection
+# (it's Plate Carrée! x-y are long and lat)
+usa.crs
+```
+
+```text title="Out[1]"
+<Geographic 2D CRS: EPSG:4326>
+Name: WGS 84
+Axis Info [ellipsoidal]:
+- Lat[north]: Geodetic latitude (degree)
+- Lon[east]: Geodetic longitude (degree)
+Area of Use:
+- name: World.
+- bounds: (-180.0, -90.0, 180.0, 90.0)
+Datum: World Geodetic System 1984 ensemble
+- Ellipsoid: WGS 84
+- Prime Meridian: Greenwich
+```
+
+```python title="In [2]"
+# Visualize
+ax = usa.plot()
+ax.set_title("WGS84 (lat/lon)");
+```
+
+![投影法：直前のコードの出力図](./img/projections/01.webp)
+
+```python title="In [3]"
+# Reproject to Albers contiguous USA
+usa = usa.to_crs("ESRI:102003")
+ax = usa.plot()
+ax.set_title("NAD 1983 Albers contiguous USA");
+```
+
+![投影法：直前のコードの出力図](./img/projections/02.webp)
+
+## 複数のジオメトリ列の投影法 {/* #projections-5 */}
+
+GeoPandas 0.8では、同じGeoDataFrameの異なるジオメトリ列に、異なる投影法を割り当てられるようになりました。投影法は、列ごとにジオメトリとともに（GeometryArrayのレベルに直接）保存されるようになっています。
+
+GeometryArrayに投影法が割り当てられている場合、GeoSeriesやGeoDataFrameの作成時に、それと矛盾する別の投影法で上書きすることはできません。
+
+```python
+>>> array.crs
+<Geographic 2D CRS: EPSG:4326>
+Name: WGS 84
+Axis Info [ellipsoidal]:
+- Lat[north]: Geodetic latitude (degree)
+- Lon[east]: Geodetic longitude (degree)
+...
+>>> GeoSeries(array, crs=4326)  # crs=4326 is okay, as it matches the existing CRS
+>>> GeoSeries(array, crs=3395)  # crs=3395 is forbidden as array already has CRS
+ValueError: CRS mismatch between CRS of the passed geometries and 'crs'. Use 'GeoSeries.set_crs(crs, allow_override=True)' to overwrite CRS or 'GeoSeries.to_crs(crs)' to reproject geometries.
+    GeoSeries(array, crs=3395).crs
+```
+
+投影法を上書きしたい場合は、`GeoSeries.set_crs(epsg=3395, allow_override=True)`でGeoSeriesに手動で割り当てるか、`GeoSeries.to_crs(epsg=3395)`でジオメトリを目的の投影法に再投影します。
+
+GeometryArrayに基づく操作はすべて投影法を保持します。ただし、ジオメトリを含む列をループ処理すると、この情報が失われる可能性があります。
+
+## pyproj \> 2.2およびPROJ \> 6でのGeoPandas 0.7へのアップグレード {/* #projections-6 */}
+
+GeoPandas 0.7以降、GeoSeriesやGeoDataFrameの`.crs`属性は、CRS情報をproj4文字列や辞書ではなく`pyproj.CRS`として保存します。
+
+以前は、次のように表示されたかもしれません。
+
+```python
+>>> gdf.crs
+{'init': 'epsg:4326'}
+```
+
+現在は、次のように表示されます。
+
+```python
+>>> gdf.crs
+<Geographic 2D CRS: EPSG:4326>
+Name: WGS 84
+Axis Info [ellipsoidal]:
+- Lat[north]: Geodetic latitude (degree)
+- Lon[east]: Geodetic longitude (degree)
+...
+>>> type(gdf.crs)
+pyproj.crs.CRS
+```
+
+これによってユーザーインターフェースが向上し、pyprojとPROJ 6の改良が取り込まれますが、コードの変更が必要になることもあります。詳細は[このブログ記事](https://jorisvandenbossche.github.io/blog/2020/02/11/geopandas-pyproj-crs/)を参照してください。以下の小節では、移行時に起こりうるさまざまな問題を扱います。
+
+`pyproj.CRS`オブジェクトの詳細は、[pyprojのドキュメント](https://pyproj4.github.io/pyproj/stable/)を参照してください。
+
+### ファイルからのデータのインポート {/* #projections-7 */}
+
+`geopandas.read_file()`で地理空間ファイルを読み込む場合は、ほとんどの場合、そのまま機能するはずです。たとえば、サンプルの国データセットを読み込むと、適切なCRSが得られます。
+
+```python title="In [4]"
+df = geopandas.read_file(geodatasets.get_path('naturalearth.land'))
+df.crs
+```
+
+```text title="Out[4]"
+<Geographic 2D CRS: EPSG:4326>
+Name: WGS 84
+Axis Info [ellipsoidal]:
+- Lat[north]: Geodetic latitude (degree)
+- Lon[east]: Geodetic longitude (degree)
+Area of Use:
+- name: World.
+- bounds: (-180.0, -90.0, 180.0, 90.0)
+Datum: World Geodetic System 1984 ensemble
+- Ellipsoid: WGS 84
+- Prime Meridian: Greenwich
+```
+
+ただし、場合によっては（古いCRS形式では）、得られるCRSオブジェクトが完全には期待どおりにならないことがあります。考えられる理由と解決方法は、下の「CRSが正しく認識されないのはなぜ？」を参照してください。
+
+### CRSの手動指定 {/* #projections-8 */}
+
+（データにまだCRSがない、別のCRSに変換するなどの理由で）コード内でCRSを手動で指定している場合は、コードの変更が必要になることがあります。
+
+**「init」proj4文字列／辞書**
+
+現在、多くの人が、次のように「init」proj4文字列を使ってEPSGコードを指定しています（以前はGeoPandasのドキュメントでもそう説明していました）。
+
+```python title="In [ ]"
+## OLD
+GeoDataFrame(..., crs={'init': 'epsg:4326'})
+# or
+gdf.crs = {'init': 'epsg:4326'}
+# or
+gdf.to_crs({'init': 'epsg:4326'})
+```
+
+上のコードでは、pyprojから非推奨の警告が出るようになりました。「init」proj4文字列の代わりに、次のようにEPSGコードそのものだけを使ってください。
+
+```python title="In [ ]"
+## NEW
+GeoDataFrame(..., crs="EPSG:4326")
+# or
+gdf.crs = "EPSG:4326"
+# or
+gdf.to_crs("EPSG:4326")
+```
+
+**proj4文字列／辞書**
+
+完全なproj4文字列は（上の「init」文字列とは異なり）非推奨ではありませんが、可能であればEPSGコードに変更することをお勧めします。
+
+たとえば、使っている投影法のEPSGコードが*わかっているなら*、次のように書く代わりに、
+
+```python title="In [ ]"
+gdf.crs = "+proj=laea +lat_0=45 +lon_0=-100 +x_0=0 +y_0=0 +a=6370997 +b=6370997 +units=m +no_defs"
+```
+
+次のように書くことをお勧めします。
+
+```python title="In [ ]"
+gdf.crs = "EPSG:2163"
+```
+
+EPSGコードを調べる方法の1つは、pyprojを使うことです。
+
+```python
+>>> import pyproj
+>>> crs = pyproj.CRS("+proj=laea +lat_0=45 +lon_0=-100 +x_0=0 +y_0=0 +a=6370997 +b=6370997 +units=m +no_defs")
+>>> crs.to_epsg()
+2163
+```
+
+（完全に一致しない場合は、`to_epsg`の`min_confidence`キーワードをより低い値に設定する必要があるかもしれません）
+
+また、[Spatial Reference](https://spatialreference.org/)や[epsg.org](https://epsg.org/)などのWebサイトでは、EPSGコードやproj4文字列の定義を含む、多くのCRSの説明を見つけられます。
+
+**その他の形式**
+
+上で述べたEPSGコードのほかにも、実際の`pyproj.CRS`オブジェクト、WKT文字列、PROJ JSON文字列など、CRSを指定する方法があります。`pyproj.CRS.from_user_input()`が受け付けるものは、いずれもGeoPandasの`crs`キーワード／属性に指定できます。
+
+`rasterio`パッケージのものなど、互換性のあるCRSオブジェクトも、GeoPandasに直接渡せます。
+
+### CRSの軸順序 {/* #projections-9 */}
+
+PROJ 6 / pyproj 2以降では、公式のEPSG定義の軸順序が尊重されます。たとえば、標準のEPSG:4326で地理座標（経度と緯度の度数）を使う場合、CRSは次のように表示されます。
+
+```python
+>>> pyproj.CRS(3EPSG:4326")
+<Geographic 2D CRS: EPSG:4326>
+...
+Axis Info [ellipsoidal]:
+- Lat[north]: Geodetic latitude (degree)
+- Lon[east]: Geodetic longitude (degree)
+...
+```
+
+:::note[訳注]
+
+上のコードの`pyproj.CRS(3EPSG:4326")`は原文の誤植です。正しくは`pyproj.CRS("EPSG:4326")`です。
+
+:::
+
+EPSG:4326における公式の座標の順序に従い、ここでは順序が(lat, lon)と示されています。しかしGeoPandasでは、CRSにかかわらず、座標は常に(x, y)、つまり(lon, lat)の順序（GISで使われる「伝統的な」順序）で格納されます。再投影の際は、GeoPandasとpyprojが内部でこの軸順序の違いを処理するため、ユーザーが気にする必要はありません。
+
+### CRSが正しく認識されないのはなぜ？ {/* #projections-10 */}
+
+世の中には多くのファイル提供元やCRS定義があり、PROJ \> 6の新しい標準に完全には準拠していないCRS記述（proj4文字列、古いWKT形式など）を持つものがあります。その場合に得られる`pyproj.CRS`オブジェクトは、完全には期待どおりでない（たとえば、期待するEPSGコードと等しくない）ことがあります。以下に、考えられる事例をいくつか挙げます。
+
+#### 「Bound CRS」になる {/* #projections-11 */}
+
+一部のCRS定義には\*「towgs84」句\*が含まれており、実際のCRSの認識で問題になることがあります。
+
+たとえば、[EPSG:31370](https://spatialreference.org/ref/epsg/31370/)に掲載されているEPSG:31370（ベルギーで使われる地域の投影法）のproj4表現とWKT表現には、どちらもこの句が含まれています。このサイトの定義の1つを使ってCRSオブジェクトを作成すると、次のようになります。
+
+```python
+>>> import pyproj
+>>> crs = pyproj.CRS("+proj=lcc +lat_1=51.16666723333333 +lat_2=49.8333339 +lat_0=90 +lon_0=4.367486666666666 +x_0=150000.013 +y_0=5400088.438 +ellps=intl +towgs84=106.869,-52.2978,103.724,-0.33657,0.456955,-1.84218,1 +units=m +no_defs")
+>>> crs
+<Bound CRS: +proj=lcc +lat_1=51.16666723333333 +lat_2=49.83333 ...>
+Name: unknown
+Axis Info [cartesian]:
+- E[east]: Easting (metre)
+- N[north]: Northing (metre)
+Area of Use:
+- undefined
+Coordinate Operation:
+- name: Transformation from unknown to WGS84
+- method: Position Vector transformation (geog2D domain)
+Datum: Unknown based on International 1909 (Hayford) ellipsoid
+- Ellipsoid: International 1909 (Hayford)
+- Prime Meridian: Greenwich
+Source CRS: unknown
+```
+
+上の結果は、期待される「Projected CRS」ではなく「Bound CRS」であることがわかります。これは、WGS84への変換に「束縛（bound）」されているためです。再投影の際には、最適な変換をPROJに決めさせるのではなく、常にこの変換が使われます。
+
+基になっている実際の投影CRSを取得するには、`.source_crs`属性を使えます。
+
+```python
+>>> crs.source_crs
+<Projected CRS: PROJCRS["unknown",BASEGEOGCRS["unknown",DATUM["Unk ...>
+Name: unknown
+...
+```
+
+これで「Projected CRS」が得られ、正しいEPSG番号も認識されるようになります。
+
+```python
+>>> crs.to_epsg()
+
+>>> crs.source_crs.to_epsg()
+31370
+```
+
+#### 軸順序が異なる {/* #projections-12 */}
+
+上で述べたように、pyprojはEPSG定義の軸順序を尊重するようになりました。しかし、proj4文字列や古いバージョンのWKTはこれを正しく指定しないため、CRSオブジェクトが期待するEPSGコードと等しくならない原因になることがあります。
+
+カナダの投影CRSであるEPSG:2953の例を考えます。[EPSG:2953](https://spatialreference.org/ref/epsg/2953/)に掲載されているWKT文字列からCRSオブジェクトを作成すると、次のようになります。
+
+```python
+>>> crs = pyproj.CRS("""PROJCS["NAD83(CSRS) / New Brunswick Stereographic",
+...     GEOGCS["NAD83(CSRS)",
+...         DATUM["NAD83_Canadian_Spatial_Reference_System",
+...             SPHEROID["GRS 1980",6378137,298.257222101,
+...                 AUTHORITY["EPSG","7019"]],
+...             AUTHORITY["EPSG","6140"]],
+...         PRIMEM["Greenwich",0,
+...             AUTHORITY["EPSG","8901"]],
+...         UNIT["degree",0.0174532925199433,
+...             AUTHORITY["EPSG","9122"]],
+...         AUTHORITY["EPSG","4617"]],
+...     PROJECTION["Oblique_Stereographic"],
+...     PARAMETER["latitude_of_origin",46.5],
+...     PARAMETER["central_meridian",-66.5],
+...     PARAMETER["scale_factor",0.999912],
+...     PARAMETER["false_easting",2500000],
+...     PARAMETER["false_northing",7500000],
+...     UNIT["metre",1,
+...         AUTHORITY["EPSG","9001"]],
+...     AUTHORITY["EPSG","2953"]]""")
+
+>>> crs
+<Projected CRS: PROJCS["NAD83(CSRS) / New Brunswick Stereographic" ...>
+Name: NAD83(CSRS) / New Brunswick Stereographic
+Axis Info [cartesian]:
+- E[east]: Easting (metre)
+- N[north]: Northing (metre)
+...
+```
+
+これはオンラインで「EPSG:2953」として見つかるWKT文字列ですが、このCRSオブジェクトは、このEPSGコードと等しいとは評価されません。
+
+```python
+>>> crs == "EPSG:2953"
+False
+```
+
+EPSGコードからCRSオブジェクトを作成すると、次のようになります（出力は一部省略）。
+
+```python
+>>> pyproj.CRS("EPSG:2953")
+<Projected CRS: EPSG:2953>
+Name: NAD83(CSRS) / New Brunswick Stereographic
+Axis Info [cartesian]:
+- N[north]: Northing (metre)
+- E[east]: Easting (metre)
+...
+```
+
+WKT文字列から作成したCRSオブジェクトの軸順序は「Easting, Northing」（つまりx, y）であるのに対し、EPSGコードから作成したCRSオブジェクトの軸順序は(Northing, Easting)であることがわかります。
+
+違いがこの軸順序だけなら、GeoPandasでこのCRSを使ううえで問題はありません。GeoPandasは、CRSの定義にかかわらず、常に(x, y)の順序でデータを格納するからです。それでも、期待するEPSGコードと同等であることを確認したい場合もあるでしょう。`min_confidence`を下げると、軸順序は無視されます。
+
+```python
+>>> crs.to_epsg()
+
+>>> crs.to_epsg(min_confidence=20)
+2953
+```
+
+### `.crs`属性は辞書や文字列ではなくなった {/* #projections-13 */}
+
+`.crs`オブジェクトが辞書や文字列であることに依存していたコードは、これが`pyproj.CRS`オブジェクトになったことで動かなくなる可能性があります。しかし実際には、このオブジェクトのほうが、CRSの情報を得るための堅牢なインターフェースを提供します。
+
+たとえば、EPSGコードを取得するために次のコードを使っていた場合、
+
+```python title="In [ ]"
+gdf.crs['init']
+```
+
+これはもう機能しません。`crs`オブジェクトからEPSGコードを取得するには、`to_epsg()`メソッドを使えます。
+
+また、CRSが特定のUTMゾーンかどうかを確認する次のコードは、
+
+```python title="In [ ]"
+'+proj=utm ' in gdf.crs
+```
+
+より堅牢な次の確認方法に置き換えられます（pyproj 2.6以降が必要）。
+
+```python title="In [ ]"
+gdf.crs.utm_zone is not None
+```
+
+`pyproj.CRS`クラスには、ほかにもCRSの情報を取得するための多くのメソッドがあります。
+
+## 練習問題 {/* #projections-14 */}
+
+:::note[訳注]
+
+原文にはない、訳者が作成した問題です。データは練習用に作った架空のものを含みます。
+
+:::
+
+先に、次の準備コードを実行してください。
+
+```python
+from shapely.geometry import Point
+
+# 東京駅と大阪駅の、おおよその経度・緯度（CRSは未設定）
+stations = geopandas.GeoSeries([Point(139.767, 35.681), Point(135.495, 34.703)], index=["東京", "大阪"])
+print(stations.crs)
+```
+
+```text title="出力"
+None
+```
+
+### 問1　結果を予想する {/* #projections-15 */}
+
+`stations`を緯度経度として`EPSG:4326`に設定し、そのまま`distance()`で2駅の距離を測ると、どんな値になるでしょうか。単位は何でしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+lonlat = stations.set_crs(epsg=4326)
+lonlat["東京"].distance(lonlat["大阪"])
+```
+
+```text title="出力"
+4.382518454039859
+```
+
+約4.4です。単位は**度**なので、距離としては使えません。しかも経度1度と緯度1度では実際の長さが違うため、何倍しても正しい距離にはなりません。
+
+</details>
+
+### 問2　コードを書く {/* #projections-16 */}
+
+2駅の直線距離を、kmで求めてください。投影法はUTM 53N（EPSG:32653）を使います。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+m = stations.set_crs(epsg=4326).to_crs(epsg=32653)
+round(m["東京"].distance(m["大阪"]) / 1000)
+```
+
+```text title="出力"
+404
+```
+
+順番が大切です。まず`set_crs()`で「この数字は緯度経度だ」と教え、次に`to_crs()`でメートル単位に変換します。UTMにはわずかな歪みがあるので、値はおおよそのものです。
+
+</details>
+
+### 問3　間違いを見つける {/* #projections-17 */}
+
+メートルに変換するつもりで、次のように書きました。`lonlat.set_crs(epsg=3857, allow_override=True)`。エラーは出ませんが、結果は間違っています。何が起きているでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+wrong = lonlat.set_crs(epsg=3857, allow_override=True)
+right = lonlat.to_crs(epsg=3857)
+print("set_crs:", wrong["東京"])
+print("to_crs :", right["東京"])
+```
+
+```text title="出力"
+set_crs: POINT (139.767 35.681)
+to_crs : POINT (15558791.269703466 4256815.777264206)
+```
+
+`set_crs()`は座標の数字を変えず、**ラベルだけ**を貼り替えます。その結果、東京駅が「原点から東へ139m、北へ35mの地点」になってしまいました。座標を変換するのは`to_crs()`です。
+
+</details>

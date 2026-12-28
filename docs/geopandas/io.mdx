@@ -1,0 +1,423 @@
+---
+title: "ファイルの読み書き"
+description: "GeoPandasは、geopandas.read_file()を使って、ESRIシェープファイルやGeoJSONファイルなど、ベクター形式の空間データフォーマットのほぼすべてを読み込めます。"
+---
+
+<PageLinks notebook="02_io" source="https://geopandas.org/en/stable/docs/user_guide/io.html" />
+
+## 空間データの読み込み {/* #io-1 */}
+
+GeoPandasは、`geopandas.read_file()`を使って、ESRIシェープファイルやGeoJSONファイルなど、ベクター形式の空間データフォーマットのほぼすべてを読み込めます。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [ ]"
+geopandas.read_file(...)
+```
+
+これはGeoDataFrameオブジェクトを返します。これが可能なのは、空間データの変換を容易にするために設計された大規模なオープンソースプログラム[GDAL/OGR](http://www.gdal.org/)を、Pythonパッケージの[Pyogrio](https://pyogrio.readthedocs.io/en/stable/)または[Fiona](http://fiona.readthedocs.io/en/latest/manual.html)を通じて利用しているためです。どちらのパッケージもGDALへのバインディングを提供します。
+
+`geopandas.read_file()`でファイル名の後に渡した引数は、実際にデータを取り込む`pyogrio.read_dataframe()`または`fiona.open()`に直接渡されます。通常、`geopandas.read_file()`はかなり賢く、追加の引数なしで期待どおりに動作するはずですが、詳しいヘルプを見るには次のように入力します。
+
+```python title="In [ ]"
+import pyogrio; help(pyogrio.read_dataframe)
+import fiona; help(fiona.open)
+```
+
+:::note[注]
+
+データをより速く読み込むには、デフォルトのpyogrioエンジンを使う際に`use_arrow=True`を渡します。デフォルトの読み込み動作より2〜4倍速くなることがあり、すべてのドライバーで機能します。詳細は[pyogrio.read\_dataframe](https://pyogrio.readthedocs.io/en/latest/api.html#pyogrio.read_dataframe)を参照してください。
+
+これには、環境に依存パッケージ`pyarrow`が存在する必要があります。
+
+:::
+
+ほかにも、`driver`キーワードでドライバー（シェープファイル、GeoJSON）を明示的に設定したり、`layer`キーワードで複数レイヤーのファイルから1つのレイヤーを選んだりできます。
+
+```python title="In [ ]"
+countries_gdf = geopandas.read_file("package.gpkg", layer='countries')
+```
+
+複数のレイヤーを持つファイルでは、`geopandas.list_layers()`でレイヤーを一覧できます。各レイヤーのプロパティ（レイヤーのメタデータを含む）を読み取るには、`geopandas.read_file_info()`を使えます。これらの関数にはPyogrioが必要です。
+
+GeoPandasは、Web URLからリソースを直接読み込むこともできます。たとえば[geojson.xyz](http://geojson.xyz/)のGeoJSONファイルは次のように読み込みます。
+
+```python title="In [ ]"
+url = "http://d2ad6b4ur7yvpq.cloudfront.net/naturalearth-3.3.0/ne_110m_land.geojson"
+df = geopandas.read_file(url)
+```
+
+データを含むZIPファイルも読み込めます。
+
+```python title="In [ ]"
+zipfile = "zip:///Users/name/Downloads/cb_2017_us_state_500k.zip"
+states = geopandas.read_file(zipfile)
+```
+
+データセットがZIPファイル内のフォルダーにある場合は、そのフォルダー名を末尾に付ける必要があります。
+
+```python title="In [ ]"
+zipfile = "zip:///Users/name/Downloads/gadm36_AFG_shp.zip!data"
+```
+
+ZIPファイル内のフォルダーに複数のデータセットがある場合は、ファイル名も指定する必要があります。
+
+```python title="In [ ]"
+zipfile = "zip:///Users/name/Downloads/gadm36_AFG_shp.zip!data/gadm36_AFG_1.shp"
+```
+
+ファイルハンドラー（組み込みの`open()`関数で得られるものなど）や`StringIO`のように、`read()`メソッドを持つ任意のファイルライクオブジェクトを読み込むこともできます。
+
+```python title="In [ ]"
+filename = "test.geojson"
+file = open(filename)
+df = geopandas.read_file(file)
+```
+
+[fsspec](https://filesystem-spec.readthedocs.io/en/latest)のファイルライクオブジェクトを使ってデータを読み込むこともできます。これにより、同プロジェクトがサポートするストレージバックエンドとキャッシュを自由に組み合わせられます。
+
+```python title="In [ ]"
+path = "simplecache::http://download.geofabrik.de/antarctica-latest-free.shp.zip"
+with fsspec.open(path) as file:
+    df = geopandas.read_file(file)
+```
+
+パスオブジェクトも読み込めます。
+
+```python title="In [ ]"
+import pathlib
+path_object = pathlib.Path(filename)
+df = geopandas.read_file(path_object)
+```
+
+### Arrowを使った高速な読み込み {/* #io-2 */}
+
+データをより速く読み込むには、デフォルトのpyogrioエンジンを使う際に`use_arrow=True`を渡します。デフォルトの読み込み動作より2〜4倍速くなることがあり、すべてのドライバーで機能します。詳細は[pyogrio.read\_dataframe](https://pyogrio.readthedocs.io/en/latest/api.html#pyogrio.read_dataframe)を参照してください。
+
+環境変数`PYOGRIO_USE_ARROW=1`を設定して、これをデフォルトで有効にすることもできます（この場合、arrowを使ったデータの書き込みも有効になります）。
+
+これには、環境に依存パッケージ`pyarrow`が存在する必要があります。
+
+### データの一部だけを読み込む {/* #io-3 */}
+
+GeoPandasはGDALを基盤としているため、大きなデータセットを読み込む際に事前フィルタリングを利用できます。ジオメトリやバウンディングボックスを使って空間的に絞り込めるほか、スライスで読み込む行を絞り込むこともできます。詳しくは`geopandas.read_file()`を参照してください。
+
+#### ジオメトリフィルター {/* #io-4 */}
+
+ジオメトリフィルターは、指定したジオメトリと交差するデータだけを読み込みます。
+
+```python title="In [ ]"
+import geodatasets
+
+gdf_mask = geopandas.read_file(
+    geodatasets.get_path("geoda.nyc")
+)
+gdf = geopandas.read_file(
+    geodatasets.get_path("geoda.nyc education"),
+    mask=gdf_mask[gdf_mask.name=="Coney Island"],
+)
+```
+
+#### バウンディングボックスフィルター {/* #io-5 */}
+
+バウンディングボックスフィルターは、バウンディングボックスと交差するデータだけを読み込みます。
+
+```python title="In [ ]"
+bbox = (
+    1031051.7879884212, 224272.49231459625, 1047224.3104931959, 244317.30894023244
+)
+gdf = geopandas.read_file(
+    geodatasets.get_path("nybb"),
+    bbox=bbox,
+)
+```
+
+#### 行フィルター {/* #io-6 */}
+
+整数（先頭のn行）またはスライスオブジェクトを使って、ファイルから読み込む行を絞り込みます。
+
+```python title="In [ ]"
+gdf = geopandas.read_file(
+    geodatasets.get_path("geoda.nyc"),
+    rows=10,
+)
+gdf = geopandas.read_file(
+    geodatasets.get_path("geoda.nyc"),
+    rows=slice(10, 20),
+)
+```
+
+#### フィールド／列フィルター {/* #io-7 */}
+
+`columns`キーワードを使って、ファイルからフィールドの一部だけを読み込みます（pyogrioまたはFiona 1.9以降が必要です）。
+
+```python title="In [ ]"
+gdf = geopandas.read_file(
+    geodatasets.get_path("geoda.nyc"),
+    columns=["name", "rent2008", "kids2000"],
+)
+```
+
+ファイルからのジオメトリの読み込みを省略します。
+
+:::note[注]
+
+`pandas.DataFrame`を返します
+
+:::
+
+```python title="In [ ]"
+pdf = geopandas.read_file(
+    geodatasets.get_path("geoda.nyc"),
+    ignore_geometry=True,
+)
+```
+
+#### フィーチャID（fid）へのアクセス {/* #io-8 */}
+
+一部のフォーマット（GeoPackageなど）はフィーチャごとにフィーチャID（`fid`）を保存しますが、デフォルトではGeoDataFrameの列に含まれません。デフォルトの整数インデックスの代わりにこれをGeoDataFrameのインデックスとして使うには、`fid_as_index=True`を渡します。
+
+:::note[注]
+
+pyogrioエンジンが必要です。
+
+:::
+
+```python title="In [ ]"
+gdf = geopandas.read_file(
+    geodatasets.get_path("spdata.columbus"),
+    fid_as_index=True,
+)
+```
+
+#### SQL WHEREフィルター {/* #io-9 */}
+
+*バージョン0.12で追加。*
+
+[SQLのWHERE句](https://gdal.org/user/ogr_sql_dialect.html#where)を使って、データの一部を読み込みます。
+
+:::note[注]
+
+Fiona 1.9以降またはpyogrioエンジンが必要です。
+
+:::
+
+```python title="In [ ]"
+gdf = geopandas.read_file(
+    geodatasets.get_path("geoda.nyc"),
+    where="subborough='Coney Island'",
+)
+```
+
+### サポートされているドライバー／ファイルフォーマット {/* #io-10 */}
+
+pyogrioを使う場合、インストールされているGDALがサポートするすべてのドライバーが有効になります。次のように確認できます。
+
+```python title="In [ ]"
+import pyogrio; pyogrio.list_drivers()
+```
+
+値は、そのドライバーで読み込み、書き込み、またはその両方がサポートされているかを示します。Fionaは、デフォルトではドライバーの一部だけを公開しています。それらを表示するには、次のように入力します。
+
+```python title="In [ ]"
+import fiona; fiona.supported_drivers
+```
+
+デフォルトでは公開されていないものの、（GDALのビルドによっては）サポートされている可能性がある[利用可能なドライバーの一覧](https://github.com/Toblerity/Fiona/blob/master/fiona/drvsupport.py)があります。次のように`supported_drivers`辞書を更新すると、実行時に有効化できます。
+
+```python title="In [ ]"
+fiona.supported_drivers["NAS"] = "raw"
+```
+
+## 空間データの書き込み {/* #io-11 */}
+
+GeoDataFrameは、`geopandas.GeoDataFrame.to_file()`メソッドを使って、多くの標準フォーマットにエクスポートできます。サポートされているフォーマットの完全な一覧を見るには、`import pyogrio; pyogrio.list_drivers()`と入力します。
+
+さらに、`geopandas.GeoDataFrame.to_postgis()`メソッドを使って、GeoDataFrameを[PostGIS](https://postgis.net/)データベースにアップロードできます（GeoPandas 0.8以降）。
+
+:::note[注]
+
+データをより速く書き込むには、デフォルトのpyogrioエンジンを使う際に`use_arrow=True`を渡します。デフォルトの書き込み動作より2〜4倍速くなることがあり、すべてのドライバーで機能します。詳細は[pyogrio.write\_dataframe](https://pyogrio.readthedocs.io/en/latest/api.html#pyogrio.write_dataframe)を参照してください。
+
+これには、環境に依存パッケージ`pyarrow`が存在する必要があります。
+
+:::
+
+:::note[注]
+
+GeoDataFrameには、ほとんどのファイルフォーマットがサポートするよりも多くの種類のフィールドを含められます。たとえばタプルやリストはGeoDataFrameに簡単に格納できますが、GeoPackageやシェープファイルなどに保存しようとするとValueErrorが発生します。ファイルに保存する前に、選択したドライバーがサポートする形式に変換する必要があります。
+
+:::
+
+:::note[注]
+
+1つのGeoDataFrameには複数のジオメトリ（GeoSeries）列を含められますが、GeoPackageやESRIシェープファイルなど、標準的なGISファイルフォーマットの多くは1つのジオメトリ列しかサポートしません。複数のジオメトリ列を保存するには、ファイルに保存する前に、アクティブでないGeoSeriesをwell-known text（WKT）やwell-known binary（WKB）などの別の表現に変換する必要があります。あるいは、複数のジオメトリ列をネイティブにサポートするApache (Geo)ParquetまたはFeatherファイルとして保存することもできます。
+
+:::
+
+**シェープファイルへの書き込み**
+
+```python title="In [ ]"
+countries_gdf.to_file("countries.shp")
+```
+
+**Arrow経由でのシェープファイルへの書き込み**
+
+```python title="In [ ]"
+countries_gdf.to_file("countries.shp", use_arrow=True)
+```
+
+**GeoJSONへの書き込み**
+
+```python title="In [ ]"
+countries_gdf.to_file("countries.geojson", driver='GeoJSON')
+```
+
+**GeoPackageへの書き込み**
+
+```python title="In [ ]"
+countries_gdf.to_file("package.gpkg", layer='countries', driver="GPKG")
+cities_gdf.to_file("package.gpkg", layer='cities', driver="GPKG")
+```
+
+**複数のジオメトリ列を伴う書き込み**
+
+```python title="In [ ]"
+countries_gdf["country_center"] = countries_gdf["geometry"].centroid
+# Line below fails because GeoJSON can't contain multiple geometry columns
+# countries_gdf.to_file("countries.geojson", driver='GeoJSON')
+countries_gdf["country_center"] = countries_gdf["country_center"].to_wkt()
+countries_gdf.to_file("countries.geojson", driver='GeoJSON')
+```
+
+GeoPackageのような複数レイヤーのフォーマットでは、追加のジオメトリ列を1つのレイヤー内にWKTやWKBとして保存する代わりに、別々のレイヤーに書き込むことができます。
+
+## 空間データベース {/* #io-12 */}
+
+GeoPandasは、`geopandas.read_postgis()`を使ってPostGISデータベースからデータを取得することもできます。
+
+PostGISへの書き込み：
+
+```python title="In [ ]"
+from sqlalchemy import create_engine
+db_connection_url = "postgresql://myusername:mypassword@myhost:5432/mydatabase";
+engine = create_engine(db_connection_url)
+countries_gdf.to_postgis("countries_table", con=engine)
+```
+
+## Apache ParquetとFeatherファイルフォーマット {/* #io-13 */}
+
+*バージョン0.8.0で追加。*
+
+GeoPandasは、Apache Parquet（[GeoParquet](https://geoparquet.org/)）とFeatherファイルフォーマットの読み書きをサポートしています。
+
+[Apache Parquet](https://parquet.apache.org/)は、（Hadoopエコシステムに由来する）効率的な列指向のストレージフォーマットです。表形式データ用のバイナリファイルフォーマットとして広く使われています。Featherファイルフォーマットは、インメモリの列指向データのオープン標準である[Apache Arrow](https://arrow.apache.org/)メモリフォーマットを、ディスク上で表現したものです。
+
+`geopandas.read_parquet()`、`geopandas.read_feather()`、`geopandas.GeoDataFrame.to_parquet()`、`geopandas.GeoDataFrame.to_feather()`を使うと、空間情報を保持したまま、GeoPandasとこれらのバイナリファイルフォーマットの間を高速に往復できます。
+
+:::note[注]
+
+GeoParquet仕様は https://github.com/opengeospatial/geoparquet で開発されています。
+
+デフォルトではファイルの書き込み時に最新バージョンが使われますが、`schema_version`キーワードで古いバージョンを指定できます。GeoPandasは、どのバージョンのGeoParquetでエンコードされたファイルの読み込みもサポートしています。
+
+:::
+
+## 練習問題 {/* #io-14 */}
+
+:::note[訳注]
+
+原文にはない、訳者が作成した問題です。データは練習用に作った架空のものを含みます。
+
+:::
+
+先に、次の準備コードを実行してください。
+
+```python
+import os
+import tempfile
+from shapely.geometry import Point
+
+folder = tempfile.mkdtemp()   # 練習用の一時フォルダー
+path = os.path.join(folder, "stations.gpkg")
+geopandas.GeoDataFrame(
+    {
+        "name": ["東京", "横浜", "名古屋", "京都", "大阪"],
+        "population_2010": [10, 20, 30, 40, 50],   # 架空の値
+        "population_2020": [11, 19, 31, 39, 52],   # 架空の値
+    },
+    geometry=[Point(139.77, 35.68), Point(139.62, 35.47), Point(136.88, 35.17), Point(135.76, 34.99), Point(135.50, 34.70)],
+    crs="EPSG:4326",
+).to_file(path, driver="GPKG")
+```
+
+### 問1　結果を予想する {/* #io-15 */}
+
+`geopandas.read_file(path, rows=slice(1, 3))`で読み込まれるのは、どの都市でしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+geopandas.read_file(path, rows=slice(1, 3))["name"].tolist()
+```
+
+```text title="出力"
+['横浜', '名古屋']
+```
+
+Pythonのスライスと同じく0から数え、終わりの3は含みません。そのため2行目と3行目が読み込まれます。
+
+</details>
+
+### 問2　コードを書く {/* #io-16 */}
+
+東経135〜137度、北緯34〜36度の範囲にある都市だけを、`name`列に絞って読み込んでください。全部読んでから絞るのではなく、読み込むときに絞ります。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+geopandas.read_file(path, bbox=(135, 34, 137, 36), columns=["name"])
+```
+
+<div className="dataframe">
+
+|  | name | geometry |
+| ---: | ---: | ---: |
+| 0 | 名古屋 | POINT (136.88 35.17) |
+| 1 | 京都 | POINT (135.76 34.99) |
+| 2 | 大阪 | POINT (135.5 34.7) |
+
+</div>
+
+`bbox`は（xの最小, yの最小, xの最大, yの最大）の順です。`columns`を絞っても、ジオメトリ列は残ります。大きなファイルほど、読み込み時に絞る効果があります。
+
+</details>
+
+### 問3　間違いを見つける {/* #io-17 */}
+
+同じデータをシェープファイルに保存し、読み直して`gdf["population_2020"]`としたらKeyErrorになりました。なぜでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+gdf = geopandas.read_file(path)
+shp = os.path.join(folder, "stations.shp")
+gdf.to_file(shp)
+geopandas.read_file(shp).columns.tolist()
+```
+
+```text title="出力"
+['name', 'population', 'populati_1', 'geometry']
+```
+
+シェープファイルの列名は最大10文字なので、長い名前は切り詰められます。似た名前の列があると、どちらがどちらか分からなくなります。特別な理由がなければ、GeoPackageで保存するほうが安全です。
+
+</details>

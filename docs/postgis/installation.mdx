@@ -1,0 +1,129 @@
+---
+title: "インストール"
+---
+
+<SourceLinks source="https://postgis.net/workshops/en/postgis-intro/installation.html" ja="https://postgis.net/workshops/ja/postgis-intro/installation.html" />
+
+## Dockerを使う（おすすめ） {/* #docker */}
+
+:::info[訳者が追加した節]
+
+原文にはない節です。PostGISとワークショップのデータを入れたDockerイメージを使えばよく、この章の残りの手順と、次の2章「[空間データベースの作成](./creating_db.mdx)」「[空間データのロード](./loading_data.mdx)」のバックアップ復元は済ませた状態になります。
+
+:::
+
+[Docker Desktop](https://www.docker.com/products/docker-desktop/)（LinuxではDocker Engine）を入れてから、好きなフォルダで次を実行します。
+
+```bash
+curl -LO https://raw.githubusercontent.com/dOtOb9/docs-ja/main/docker/postgis/compose.yaml
+docker compose up -d --wait
+```
+
+:::note[Windows PowerShellの場合]
+
+Windows PowerShell 5.1では、`curl`の代わりに`curl.exe`と入力してください。
+
+:::
+
+初回は、イメージのダウンロードとデータの読み込みに時間がかかります。起動したら、次のどちらかで使えます。
+
+- **pgAdmin**：ブラウザで http://localhost:5050 を開きます。左の一覧にある「PostGIS」を開き、パスワードに`postgres`と入力します。
+- **psql**：`docker compose exec db psql -U postgres nyc`
+
+接続できたら、次のSQLで確認します。
+
+```sql
+SELECT postgis_full_version();
+SELECT count(*) FROM nyc_neighborhoods;   -- 129
+```
+
+QGISなど、手元のほかのソフトウェアからは次の設定で接続します。
+
+| 項目 | 値 |
+| --- | --- |
+| ホスト | `localhost` |
+| ポート | `5432` |
+| データベース | `nyc` |
+| ユーザ | `postgres` |
+| パスワード | `postgres` |
+
+ポート5432がすでに使われているときは、`compose.yaml`の`127.0.0.1:5432:5432`を`127.0.0.1:55432:5432`のように変え、接続先のポートも55432にします。
+
+「空間データのロード」の章で`ogr2ogr`や`shp2pgsql`を試すときは、コンテナの中で実行できます。データは`/data`にあります。
+
+```bash
+docker compose exec db bash
+find /data -name '*.shp'
+```
+
+終了するときは`docker compose down`です。データは残ります。最初の状態に戻したいときは`docker compose down -v`でデータごと削除し、もう一度起動します。
+
+:::warning
+
+パスワードが公開されている学習用の設定です。自分のパソコンからだけ接続できるようにしてあるので、このままサーバで公開しないでください。
+
+:::
+
+Dockerfileは[docker/postgis](https://github.com/dOtOb9/docs-ja/tree/main/docker/postgis)にあります。
+
+## 自分のパソコンに直接インストールする {/* #local-install */}
+
+PostgreSQL/PostGIS データベースを探索して、SQL による空間クエリの書き方を学ぶには、ローカルにインストールするか、クラウド上でリモートで使用するソフトウェアが必要です。
+
+- Windows や MacOS 上でインストールするために PostgreSQL にアクセスする方法を以下に示します。Windows 用 PostgreSQL と Mac 用 PostgreSQL とはどちらも PostGIS が含まれているか、簡単に追加できます。
+- [pgAdmin](https://www.pgadmin.org/) のインストール方法を以下で示します。pgAdmin は、グラフィカルなデータベースエクスプローラ兼 SQL エディタで、実際の処理をすべて担うデータベースエンジンに対する、ユーザ向けのインタフェースを提供します。
+
+PostgreSQLのインストールの最新の手順については、[PostgreSQL download page](https://www.postgresql.org/download/) に行き、ご使用のOSを選択して下さい。
+
+### Microsoft Windows 用 PostgreSQL {/* #postgresql-for-microsoft-windows */}
+
+Windows用のインストール:
+
+1. [Windows PostgreSQL download page](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads) に行きます。
+
+2. 最新版の PostgreSQL を選択してインストーラを保存します。
+
+3. インストーラを実行して、デフォルトを受け入れます。
+
+4. データベースと同梱の「スタックビルダ」プログラムを探して、選択します。
+
+5. "Spatial Extensions" 節を選択して、最新の "PostGIS ..Bundle" を選択します。
+
+   ![](./img/install_windows_01.png)
+
+6. デフォルトを受け入れ、インストールします。
+
+### Apple MacOS 用 PostgreSQL {/* #postgresql-for-apple-macos */}
+
+MacOS用のインストール:
+
+1. [Postgres.app](https://postgresapp.com/) サイトに行き、最新版をダウンロードします。
+
+2. ディスクイメージを開き、**Postgres** アイコンを **アプリケーション** フォルダにドラッグします。
+
+   ![](./img/install_macos_01.png)
+
+3. **アプリケーション** フォルダ内で **Postgres** アイコンをダブルクリックしてサーバを起動します。
+
+4. **初期化** ボタンをクリックして、新しい空のデータベースインスタンスを生成します。
+
+   ![](./img/install_macos_02.png)
+
+5. **アプリケーション** フォルダ内の **ユーティリティ** フォルダに行き **ターミナル** を開きます。
+
+6. 利便性のためにコマンドラインユーティリティを `PATH` に追加します。
+
+```bash
+sudo mkdir -p /etc/paths.d
+echo /Applications/Postgres.app/Contents/Versions/latest/bin | sudo tee /etc/paths.d/postgresapp
+```
+
+### Windows 用と MacOS 用の pgAdmin {/* #pgadmin-for-windows-and-macos */}
+
+pgAdmin は複数プラットフォームで利用でき、[https://www.pgadmin.org/download/](https://www.pgadmin.org/download/) にあります。
+
+1. お使いのプラットフォーム用の最新バージョンをダウンロードし、インストールします。
+
+2. pgAdmin を起動します!
+
+   ![](./img/install_pgadmin_01.png)

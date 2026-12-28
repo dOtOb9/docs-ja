@@ -1,0 +1,387 @@
+---
+title: "overlayによる集合演算"
+description: "複数の空間データセット、とりわけ複数のポリゴンやラインのデータセットを扱うとき、データセットが重なる（または重ならない）場所に基づいて新しい図形を作りたいことがよくあります。こうした操作は、交差、和、差といった集合の用語"
+---
+
+<PageLinks notebook="08_set_operations" source="https://geopandas.org/en/stable/docs/user_guide/set_operations.html" />
+
+複数の空間データセット、とりわけ複数の*ポリゴン*や*ライン*のデータセットを扱うとき、データセットが重なる（または重ならない）場所に基づいて新しい図形を作りたいことがよくあります。こうした操作は、交差、和、差といった集合の用語で呼ばれることがよくあります。GeoPandasライブラリでは、`overlay()`メソッドでこの種の操作を利用できます。
+
+基本的な考え方を下の図に示します。ただし、overlayは個々のジオメトリではなくDataFrameのレベルで動作し、両方のプロパティが保持されることに注意してください。実質的には、左側の`GeoDataFrame`のすべての図形に対して、右側の`GeoDataFrame`のほかのすべての図形との間でこの操作が実行されます。
+
+<SetOperations />
+
+<span className="cap">訳注：原文ではここにQGISドキュメントの図が入ります。この図は訳者が新しく描いたもので、左上がdf1、右下がdf2です。</span>
+
+:::note[注]
+
+*shapely*ライブラリに慣れているユーザーへ：`overlay()`は、標準的な*shapely*の集合演算に、2つの*GeoSeries*へ集合演算を適用する際の複雑さを処理する機能を持たせたものと考えられます。標準的な*shapely*の集合演算は、`GeoSeries`のメソッドとしても利用できます。
+
+:::
+
+## さまざまなoverlay操作 {/* #set_operations-1 */}
+
+まず、サンプルデータを作成します。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [2]"
+from shapely.geometry import Polygon
+polys1 = geopandas.GeoSeries([Polygon([(0,0), (2,0), (2,2), (0,2)]),
+                              Polygon([(2,2), (4,2), (4,4), (2,4)])])
+polys2 = geopandas.GeoSeries([Polygon([(1,1), (3,1), (3,3), (1,3)]),
+                              Polygon([(3,3), (5,3), (5,5), (3,5)])])
+
+df1 = geopandas.GeoDataFrame({'geometry': polys1, 'df1':[1,2]})
+df2 = geopandas.GeoDataFrame({'geometry': polys2, 'df2':[1,2]})
+```
+
+これら2つのGeoDataFrameには、重なっている領域があります。
+
+```python title="In [3]"
+ax = df1.plot(color='red');
+df2.plot(ax=ax, color='green', alpha=0.5);
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/01.webp)
+
+上の例を使って、さまざまなoverlayのモードを説明します。`overlay()`メソッドは、2つの入力GeoDataFrameを重ね合わせて得られる、個々のジオメトリすべての集合を決定します。この結果は、2つの入力GeoDataFrameが覆う領域を覆い、また、2つのGeoDataFrameを合わせた境界によって定まる固有の領域をすべて保持します。
+
+:::note[注]
+
+歴史的な理由から、overlayメソッドはトップレベル関数`overlay()`としても利用できます。関数は将来非推奨になる可能性があるため、メソッドを使うことをお勧めします。
+
+:::
+
+`how='union'`を使うと、考えられるジオメトリがすべて返されます。
+
+```python title="In [4]"
+res_union = df1.overlay(df2, how='union')
+res_union
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[4]</span>
+
+|  | df1 | df2 | geometry |
+| ---: | ---: | ---: | ---: |
+| 0 | 1.0 | 1.0 | POLYGON ((2 2, 2 1, 1 1, 1 2, 2 2)) |
+| 1 | 2.0 | 1.0 | POLYGON ((2 2, 2 3, 3 3, 3 2, 2 2)) |
+| 2 | 2.0 | 2.0 | POLYGON ((4 4, 4 3, 3 3, 3 4, 4 4)) |
+| 3 | 1.0 | NaN | POLYGON ((2 0, 0 0, 0 2, 1 2, 1 1, 2 1, 2 0)) |
+| 4 | 2.0 | NaN | MULTIPOLYGON (((3 4, 3 3, 2 3, 2 4, 3 4)), ((4... |
+| 5 | NaN | 1.0 | MULTIPOLYGON (((2 3, 2 2, 1 2, 1 3, 2 3)), ((3... |
+| 6 | NaN | 2.0 | POLYGON ((3 5, 5 5, 5 3, 4 3, 4 4, 3 4, 3 5)) |
+
+</div>
+
+```python title="In [5]"
+ax = res_union.plot(alpha=0.5, cmap='tab10')
+df1.plot(ax=ax, facecolor='none', edgecolor='k');
+df2.plot(ax=ax, facecolor='none', edgecolor='k');
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/02.webp)
+
+ほかの`how`操作は、これらのジオメトリの異なる部分集合を返します。`how='intersection'`では、両方のGeoDataFrameに含まれるジオメトリだけが返されます。
+
+```python title="In [6]"
+res_intersection = df1.overlay(df2, how='intersection')
+res_intersection
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[6]</span>
+
+|  | df1 | df2 | geometry |
+| ---: | ---: | ---: | ---: |
+| 0 | 1 | 1 | POLYGON ((2 2, 2 1, 1 1, 1 2, 2 2)) |
+| 1 | 2 | 1 | POLYGON ((2 2, 2 3, 3 3, 3 2, 2 2)) |
+| 2 | 2 | 2 | POLYGON ((4 4, 4 3, 3 3, 3 4, 4 4)) |
+
+</div>
+
+```python title="In [7]"
+ax = res_intersection.plot(cmap='tab10')
+df1.plot(ax=ax, facecolor='none', edgecolor='k');
+df2.plot(ax=ax, facecolor='none', edgecolor='k');
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/03.webp)
+
+`how='symmetric_difference'`は`'intersection'`の逆で、一方のGeoDataFrameだけに属し、両方には属さないジオメトリを返します。
+
+```python title="In [8]"
+res_symdiff = df1.overlay(df2, how='symmetric_difference')
+res_symdiff
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[8]</span>
+
+|  | df1 | df2 | geometry |
+| ---: | ---: | ---: | ---: |
+| 0 | 1.0 | NaN | POLYGON ((2 0, 0 0, 0 2, 1 2, 1 1, 2 1, 2 0)) |
+| 1 | 2.0 | NaN | MULTIPOLYGON (((3 4, 3 3, 2 3, 2 4, 3 4)), ((4... |
+| 2 | NaN | 1.0 | MULTIPOLYGON (((2 3, 2 2, 1 2, 1 3, 2 3)), ((3... |
+| 3 | NaN | 2.0 | POLYGON ((3 5, 5 5, 5 3, 4 3, 4 4, 3 4, 3 5)) |
+
+</div>
+
+```python title="In [9]"
+ax = res_symdiff.plot(cmap='tab10')
+df1.plot(ax=ax, facecolor='none', edgecolor='k');
+df2.plot(ax=ax, facecolor='none', edgecolor='k');
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/04.webp)
+
+`df1`の一部であって`df2`には含まれないジオメトリを得るには、`how='difference'`を使えます。
+
+```python title="In [10]"
+res_difference = df1.overlay(df2, how='difference')
+res_difference
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[10]</span>
+
+|  | geometry | df1 |
+| ---: | ---: | ---: |
+| 0 | POLYGON ((2 0, 0 0, 0 2, 1 2, 1 1, 2 1, 2 0)) | 1 |
+| 1 | MULTIPOLYGON (((3 4, 3 3, 2 3, 2 4, 3 4)), ((4... | 2 |
+
+</div>
+
+```python title="In [11]"
+ax = res_difference.plot(cmap='tab10')
+df1.plot(ax=ax, facecolor='none', edgecolor='k');
+df2.plot(ax=ax, facecolor='none', edgecolor='k');
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/05.webp)
+
+最後に、`how='identity'`では、結果は`df1`の面からなりますが、ジオメトリは`df1`と`df2`を重ね合わせて得られるものになります。
+
+```python title="In [12]"
+res_identity = df1.overlay(df2, how='identity')
+res_identity
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[12]</span>
+
+|  | df1 | df2 | geometry |
+| ---: | ---: | ---: | ---: |
+| 0 | 1 | 1.0 | POLYGON ((2 2, 2 1, 1 1, 1 2, 2 2)) |
+| 1 | 2 | 1.0 | POLYGON ((2 2, 2 3, 3 3, 3 2, 2 2)) |
+| 2 | 2 | 2.0 | POLYGON ((4 4, 4 3, 3 3, 3 4, 4 4)) |
+| 3 | 1 | NaN | POLYGON ((2 0, 0 0, 0 2, 1 2, 1 1, 2 1, 2 0)) |
+| 4 | 2 | NaN | MULTIPOLYGON (((3 4, 3 3, 2 3, 2 4, 3 4)), ((4... |
+
+</div>
+
+```python title="In [13]"
+ax = res_identity.plot(cmap='tab10')
+df1.plot(ax=ax, facecolor='none', edgecolor='k');
+df2.plot(ax=ax, facecolor='none', edgecolor='k');
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/06.webp)
+
+## 食料品店のoverlayの例 {/* #set_operations-2 */}
+
+まず、シカゴのコミュニティ地区と食料品店のサンプルデータセットを読み込み、選択します。
+
+```python title="In [14]"
+import geodatasets
+
+chicago = geopandas.read_file(geodatasets.get_path("geoda.chicago_commpop"))
+groceries = geopandas.read_file(geodatasets.get_path("geoda.groceries"))
+
+# Project to crs that uses meters as distance measure
+chicago = chicago.to_crs("ESRI:102003")
+groceries = groceries.to_crs("ESRI:102003")
+```
+
+`overlay()`メソッドの例として、コミュニティ地区の`GeoDataFrame`と食料品店の`GeoDataFrame`を使い、各地区のうち「サービスが行き届いている」部分（食料品店から1km以内の領域と定義します）を特定したい場合を考えます。
+
+```python title="In [15]"
+# Look at Chicago:
+chicago.plot();
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/07.webp)
+
+```python title="In [16]"
+# Now buffer groceries to find area within 1km.
+# Check CRS -- USA Contiguous Albers Equal Area, units of meters.
+groceries.crs
+```
+
+```text title="Out[16]"
+<Projected CRS: ESRI:102003>
+Name: USA_Contiguous_Albers_Equal_Area_Conic
+Axis Info [cartesian]:
+- E[east]: Easting (metre)
+- N[north]: Northing (metre)
+Area of Use:
+- name: United States (USA) - CONUS onshore - Alabama; Arizona; Arkansas; California; Colorado; Connecticut; Delaware; Florida; Georgia; Idaho; Illinois; Indiana; Iowa; Kansas; Kentucky; Louisiana; Maine; Maryland; Massachusetts; Michigan; Minnesota; Mississippi; Missouri; Montana; Nebraska; Nevada; New Hampshire; New Jersey; New Mexico; New York; North Carolina; North Dakota; Ohio; Oklahoma; Oregon; Pennsylvania; Rhode Island; South Carolina; South Dakota; Tennessee; Texas; Utah; Vermont; Virginia; Washington; West Virginia; Wisconsin; Wyoming.
+- bounds: (-124.79, 24.41, -66.91, 49.38)
+Coordinate Operation:
+- name: USA_Contiguous_Albers_Equal_Area_Conic
+- method: Albers Equal Area
+Datum: North American Datum 1983
+- Ellipsoid: GRS 1980
+- Prime Meridian: Greenwich
+```
+
+```python title="In [17]"
+# make 1km buffer
+groceries['geometry']= groceries.buffer(1000)
+groceries.plot();
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/08.webp)
+
+コミュニティ地区のうち食料品店から1km以内の部分だけを選択するには、`how`オプションに「intersect」を指定します。これにより、2つのレイヤーが重なる部分に新しいポリゴンの集合が作られます。
+
+```python title="In [18]"
+chicago_cores = chicago.overlay(groceries, how='intersection')
+chicago_cores.plot(alpha=0.5, edgecolor='k', cmap='tab10');
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/09.webp)
+
+`how`オプションを変えると、異なる種類のoverlay操作ができます。たとえば、シカゴのうち食料品店から*遠い*部分（周縁部）に関心がある場合は、両者の差を計算します。
+
+```python title="In [19]"
+chicago_peripheries = chicago.overlay(groceries, how='difference')
+chicago_peripheries.plot(alpha=0.5, edgecolor='k', cmap='tab10');
+```
+
+![overlayによる集合演算：直前のコードの出力図](./img/set_operations/10.webp)
+
+:::note[訳注]
+
+原文は「intersect」と書いていますが、実際に`how`に指定する値は、コードにあるとおり`'intersection'`です。
+
+:::
+
+## keep\_geom\_typeキーワード {/* #set_operations-3 */}
+
+デフォルトの設定では、`overlay()`は、（左側の）GeoDataFrameと同じジオメトリタイプのジオメトリだけを返します。ここで、PolygonとMultiPolygonは同じタイプとみなされます（ほかのタイプも同様です）。この動作は`keep_geom_type`オプションで制御でき、デフォルトではTrueに設定されています。Falseに設定すると、`overlay`は、選択した集合演算から生じるすべてのジオメトリタイプを返します。異なるタイプは、たとえば接しているジオメトリの交差から生じることがあります。2つのポリゴンが線や点で交差する場合です。
+
+## その他の例 {/* #set_operations-4 */}
+
+`overlay()`の使用例は、[こちら](https://nbviewer.jupyter.org/github/geopandas/geopandas/blob/main/doc/source/gallery/overlays.ipynb)にもっと多くあります。
+
+## 練習問題 {/* #set_operations-5 */}
+
+:::note[訳注]
+
+原文にはない、訳者が作成した問題です。データは練習用に作った架空のものを含みます。
+
+:::
+
+先に、次の準備コードを実行してください。
+
+```python
+from shapely.geometry import Point, box
+
+left = geopandas.GeoDataFrame({"a": [1]}, geometry=[box(0, 0, 4, 4)])
+right = geopandas.GeoDataFrame({"b": [1]}, geometry=[box(2, 2, 6, 6)])
+
+ax = left.plot(color="#93a6c9", figsize=(3.4, 3.4))
+right.plot(ax=ax, color="#dcc391", alpha=0.7);
+```
+
+![練習問題の図](./img/set_operations/11.webp)
+
+### 問1　結果を予想する {/* #set_operations-6 */}
+
+どちらの正方形も面積は16で、重なりは一辺2の正方形です。`how`を5種類に変えたとき、結果の面積の合計はそれぞれいくつでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+for how in ["intersection", "union", "symmetric_difference", "difference", "identity"]:
+    print(f"{how:21}", left.overlay(right, how=how).area.sum())
+```
+
+```text title="出力"
+intersection          4.0
+union                 28.0
+symmetric_difference  24.0
+difference            12.0
+identity              16.0
+```
+
+重なりは4です。`union`は16+16-4=28、`symmetric_difference`は28-4=24、`difference`は16-4=12になります。`identity`は`left`全体を重なりの線で切り分けるだけなので、16のままです。
+
+</details>
+
+### 問2　コードを書く {/* #set_operations-7 */}
+
+`left`のうち、点(0, 0)から半径2以内を**除いた**部分を取り出し、面積を求めてください。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+near = geopandas.GeoDataFrame(geometry=[Point(0, 0).buffer(2)])
+far = left.overlay(near, how="difference")
+print(round(far.area.sum(), 2))
+far.plot(figsize=(3.4, 3.4));
+```
+
+```text title="出力"
+12.86
+```
+
+![練習問題の図](./img/set_operations/12.webp)
+
+「〜を除く」は`difference`です。円のうち`left`に入るのは4分の1なので、16から約3.14を引いた値になります。
+
+</details>
+
+### 問3　間違いを見つける {/* #set_operations-8 */}
+
+辺で接している2つの区画の「接している部分」を調べようと、`how="intersection"`で重ねたら結果が空でした。なぜでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+p = geopandas.GeoDataFrame({"p": [1]}, geometry=[box(0, 0, 2, 2)])
+q = geopandas.GeoDataFrame({"q": [1]}, geometry=[box(2, 0, 4, 2)])
+print("default:", len(p.overlay(q, how="intersection")))
+p.overlay(q, how="intersection", keep_geom_type=False)
+```
+
+```text title="出力"
+default: 0
+```
+
+<div className="dataframe">
+
+|  | p | q | geometry |
+| ---: | ---: | ---: | ---: |
+| 0 | 1 | 1 | LINESTRING (2 0, 2 2) |
+
+</div>
+
+接している部分は面ではなく**線**です。デフォルトの`keep_geom_type=True`では、左側と同じ種類（ポリゴン）の結果だけが残るので、線は捨てられます。
+
+</details>

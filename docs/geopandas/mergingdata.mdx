@@ -1,0 +1,332 @@
+---
+title: "データの結合"
+description: "GeoPandasでデータセットを組み合わせる方法には、属性結合と空間結合の2つがあります。"
+---
+
+<PageLinks notebook="10_mergingdata" source="https://geopandas.org/en/stable/docs/user_guide/mergingdata.html" />
+
+GeoPandasでデータセットを組み合わせる方法には、属性結合と空間結合の2つがあります。
+
+属性結合では、`GeoSeries`または`GeoDataFrame`を、共通の変数に基づいて通常の`pandas.Series`または`pandas.DataFrame`と組み合わせます。これは*pandas*の通常のマージや結合に相当します。
+
+空間結合では、2つの`GeoSeries`または`GeoDataFrame`の観測を、互いの空間的な関係に基づいて組み合わせます。
+
+以降の例では、次のデータセットを使います。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [2]"
+import geodatasets
+
+chicago = geopandas.read_file(geodatasets.get_path("geoda.chicago_commpop"))
+groceries = geopandas.read_file(geodatasets.get_path("geoda.groceries"))
+
+# For attribute join
+chicago_shapes = chicago[['geometry', 'NID']]
+chicago_names = chicago[['community', 'NID']]
+
+# For spatial join
+chicago = chicago[['geometry', 'community']].to_crs(groceries.crs)
+```
+
+## 連結 {/* #mergingdata-1 */}
+
+`GeoDataFrame`と`GeoSeries`の連結には、pandasの`concat()`関数を使います。連結するジオメトリ列は同じCRSを持つ必要があることに注意してください。
+
+```python title="In [3]"
+# Appending GeoSeries
+joined = pd.concat([chicago.geometry, groceries.geometry])
+
+# Appending GeoDataFrames
+douglas = chicago[chicago.community == 'DOUGLAS']
+oakland = chicago[chicago.community == 'OAKLAND']
+douglas_oakland = pd.concat([douglas, oakland])
+```
+
+## 属性結合 {/* #mergingdata-2 */}
+
+属性結合は`merge()`メソッドで行います。一般に、空間データセットの側から`merge()`メソッドを呼び出すことをお勧めします。とはいえ、`GeoDataFrame`を`left`引数に置けば、独立した関数である`pandas.merge()`も機能します。`DataFrame`を`left`引数に、`GeoDataFrame`を`right`の位置に置くと、結果は`GeoDataFrame`ではなくなります。
+
+たとえば次のマージでは、最初は各ジオメトリの地域IDしか持たない`GeoDataFrame`を`DataFrame`とマージして、完全な名前を追加します。
+
+```python title="In [4]"
+# `chicago_shapes` is GeoDataFrame with community shapes and area IDs
+chicago_shapes.head()
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[4]</span>
+
+|  | geometry | NID |
+| ---: | ---: | ---: |
+| 0 | MULTIPOLYGON (((-87.60914 41.84469, -87.60915 ... | 35 |
+| 1 | MULTIPOLYGON (((-87.59215 41.81693, -87.59231 ... | 36 |
+| 2 | MULTIPOLYGON (((-87.6288 41.80189, -87.62879 4... | 37 |
+| 3 | MULTIPOLYGON (((-87.60671 41.81681, -87.6067 4... | 38 |
+| 4 | MULTIPOLYGON (((-87.59215 41.81693, -87.59215 ... | 39 |
+
+</div>
+
+```python title="In [5]"
+# `chicago_names` is DataFrame with community names and area ID
+chicago_names.head()
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[5]</span>
+
+|  | community | NID |
+| ---: | ---: | ---: |
+| 0 | DOUGLAS | 35 |
+| 1 | OAKLAND | 36 |
+| 2 | FULLER PARK | 37 |
+| 3 | GRAND BOULEVARD | 38 |
+| 4 | KENWOOD | 39 |
+
+</div>
+
+```python title="In [6]"
+# Merge with `merge` method on shared variable (area ID):
+chicago_shapes = chicago_shapes.merge(chicago_names, on='NID')
+chicago_shapes.head()
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[6]</span>
+
+|  | geometry | NID | community |
+| ---: | ---: | ---: | ---: |
+| 0 | MULTIPOLYGON (((-87.60914 41.84469, -87.60915 ... | 35 | DOUGLAS |
+| 1 | MULTIPOLYGON (((-87.59215 41.81693, -87.59231 ... | 36 | OAKLAND |
+| 2 | MULTIPOLYGON (((-87.6288 41.80189, -87.62879 4... | 37 | FULLER PARK |
+| 3 | MULTIPOLYGON (((-87.60671 41.81681, -87.6067 4... | 38 | GRAND BOULEVARD |
+| 4 | MULTIPOLYGON (((-87.59215 41.81693, -87.59215 ... | 39 | KENWOOD |
+
+</div>
+
+## 空間結合 {/* #mergingdata-3 */}
+
+空間結合では、2つのジオメトリオブジェクトを、互いの空間的な関係に基づいてマージします。
+
+```python title="In [7]"
+# One GeoDataFrame of communities, one of grocery stores.
+# Want to merge to get each grocery's community.
+chicago.head()
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[7]</span>
+
+|  | geometry | community |
+| ---: | ---: | ---: |
+| 0 | MULTIPOLYGON (((1181573.25 1886828.039, 118157... | DOUGLAS |
+| 1 | MULTIPOLYGON (((1186289.356 1876750.733, 11862... | OAKLAND |
+| 2 | MULTIPOLYGON (((1176344.998 1871187.546, 11763... | FULLER PARK |
+| 3 | MULTIPOLYGON (((1182322.043 1876674.73, 118232... | GRAND BOULEVARD |
+| 4 | MULTIPOLYGON (((1186289.356 1876750.733, 11862... | KENWOOD |
+
+</div>
+
+```python title="In [8]"
+groceries.head()
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[8]</span>
+
+|  | OBJECTID | Ycoord | Xcoord | Status | Address | Chain | Category | geometry |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 16 | 41.973266 | -87.657073 | OPEN | 1051 W ARGYLE ST, CHICAGO, IL. 60640 | VIET HOA PLAZA | NaN | MULTIPOINT ((1168268.672 1933554.35)) |
+| 1 | 18 | 41.696367 | -87.681315 | OPEN | 10800 S WESTERN AVE, CHICAGO, IL. 60643-3226 | COUNTY FAIR FOODS | NaN | MULTIPOINT ((1162302.618 1832900.224)) |
+| 2 | 22 | 41.868634 | -87.638638 | OPEN | 1101 S CANAL ST, CHICAGO, IL. 60607-4932 | WHOLE FOODS MARKET | NaN | MULTIPOINT ((1173317.042 1895425.426)) |
+| 3 | 23 | 41.877590 | -87.654953 | OPEN | 1101 W JACKSON BLVD, CHICAGO, IL. 60607-2905 | TARGET/SUPER | new | MULTIPOINT ((1168996.475 1898801.406)) |
+| 4 | 27 | 41.737696 | -87.625795 | OPEN | 112 W 87TH ST, CHICAGO, IL. 60620-1318 | FOOD 4 LESS | NaN | MULTIPOINT ((1176991.989 1847262.423)) |
+
+</div>
+
+```python title="In [9]"
+# Execute spatial join
+
+groceries_with_community = groceries.sjoin(chicago, how="inner", predicate='intersects')
+groceries_with_community.head()
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[9]</span>
+
+|  | OBJECTID | Ycoord | Xcoord | Status | Address | Chain | Category | geometry | index\_right | community |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 16 | 41.973266 | -87.657073 | OPEN | 1051 W ARGYLE ST, CHICAGO, IL. 60640 | VIET HOA PLAZA | NaN | MULTIPOINT ((1168268.672 1933554.35)) | 30 | UPTOWN |
+| 1 | 18 | 41.696367 | -87.681315 | OPEN | 10800 S WESTERN AVE, CHICAGO, IL. 60643-3226 | COUNTY FAIR FOODS | NaN | MULTIPOINT ((1162302.618 1832900.224)) | 73 | MORGAN PARK |
+| 2 | 22 | 41.868634 | -87.638638 | OPEN | 1101 S CANAL ST, CHICAGO, IL. 60607-4932 | WHOLE FOODS MARKET | NaN | MULTIPOINT ((1173317.042 1895425.426)) | 28 | NEAR WEST SIDE |
+| 3 | 23 | 41.877590 | -87.654953 | OPEN | 1101 W JACKSON BLVD, CHICAGO, IL. 60607-2905 | TARGET/SUPER | new | MULTIPOINT ((1168996.475 1898801.406)) | 28 | NEAR WEST SIDE |
+| 4 | 27 | 41.737696 | -87.625795 | OPEN | 112 W 87TH ST, CHICAGO, IL. 60620-1318 | FOOD 4 LESS | NaN | MULTIPOINT ((1176991.989 1847262.423)) | 39 | CHATHAM |
+
+</div>
+
+GeoPandasには、空間結合の関数が2つあります。
+
+- `GeoDataFrame.sjoin()`：二項述語（intersects、containsなど）に基づいて結合します
+- `GeoDataFrame.sjoin_nearest()`：近接性に基づいて結合します。最大検索半径を設定できます。
+
+:::note[注]
+
+歴史的な理由から、どちらのメソッドもトップレベル関数`sjoin()`と`sjoin_nearest()`としても利用できます。関数は将来非推奨になる可能性があるため、メソッドを使うことをお勧めします。
+
+:::
+
+### 二項述語による結合 {/* #mergingdata-4 */}
+
+二項述語による結合は、`GeoDataFrame.sjoin()`で利用できます。
+
+`GeoDataFrame.sjoin()`には、`how`と`predicate`という2つの中心的な引数があります。
+
+**predicate**
+
+`predicate`引数は、一方のオブジェクトの属性を他方に結合するかどうかを、GeoPandasが幾何学的な関係に基づいてどのように決めるかを指定します。
+
+`predicate`の値は幾何学的な二項述語の名前に対応し、空間インデックスの実装に依存します。
+
+GeoPandasのデフォルトの空間インデックスは現在、[Shapelyのドキュメント](http://shapely.readthedocs.io/en/latest/manual.html#binary-predicates)で定義されている次の`predicate`の値をサポートしています。
+
+- `intersects`
+- `contains`
+- `within`
+- `touches`
+- `crosses`
+- `overlaps`
+
+**how**
+
+`how`引数は、行われる結合の種類と、結果の`GeoDataFrame`にどちらのジオメトリを残すかを指定します。次のオプションを受け付けます。
+
+- `left`：`GeoDataFrame.sjoin()`に渡した1つ目の`GeoDataFrame`（`left_df`）のインデックスを使い、`left_df`のジオメトリ列だけを残します
+- `right`：2つ目（`right_df`）のインデックスを使い、`right_df`のジオメトリ列だけを残します
+- `inner`：両方の`GeoDataFrame`のインデックス値の共通部分を使い、`left_df`のジオメトリ列だけを残します
+
+ジオメトリ操作と空間結合を組み合わせると、より複雑な空間的関係を調べられます。たとえば、ある点から一定の距離内にあるすべてのポリゴンを見つけるには、まず`buffer()`メソッドで各点を適切な半径の円に広げ、その円と対象のポリゴンを交差させます。
+
+### 最近傍結合 {/* #mergingdata-5 */}
+
+近接性に基づく結合は、`GeoDataFrame.sjoin_nearest()`で行えます。
+
+`GeoDataFrame.sjoin_nearest()`は、`GeoDataFrame.sjoin()`と共通の`how`引数に加えて、`max_distance`と`distance_col`という2つの引数を持ちます。
+
+**max\_distance**
+
+`max_distance`引数は、一致するジオメトリを探す最大検索半径を指定します。場合によっては、性能に大きく影響します。可能であれば、このパラメーターを使うことを強くお勧めします。
+
+**distance\_col**
+
+設定すると、入力ジオメトリと最近傍ジオメトリの間の計算された距離を格納した、この名前の列が、結果のGeoDataFrameに含まれます。
+
+## 練習問題 {/* #mergingdata-6 */}
+
+:::note[訳注]
+
+原文にはない、訳者が作成した問題です。データは練習用に作った架空のものを含みます。
+
+:::
+
+先に、次の準備コードを実行してください。
+
+```python
+from shapely.geometry import Point, box
+
+zones = geopandas.GeoDataFrame({"zone": ["西", "東"]}, geometry=[box(0, 0, 4, 4), box(4, 0, 8, 4)])
+pop = pd.DataFrame({"zone": ["西", "東"], "pop": [1200, 800]})   # 架空の人口
+shops = geopandas.GeoDataFrame(
+    {"shop": ["P", "Q", "R", "S"]},
+    geometry=[Point(1, 1), Point(6, 2), Point(4, 2), Point(9, 3)],
+)
+
+ax = zones.plot(color="white", edgecolor="black", figsize=(5, 2.6))
+shops.plot(ax=ax, color="red")
+for name, p in zip(shops["shop"], shops.geometry):
+    ax.annotate(name, (p.x, p.y), xytext=(5, 5), textcoords="offset points")
+```
+
+![練習問題の図](./img/mergingdata/01.webp)
+
+### 問1　結果を予想する {/* #mergingdata-7 */}
+
+`shops.sjoin(zones)`の結果は何行になるでしょうか。Rは2つの区域の境界線上に、Sは区域の外にあります。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+shops.sjoin(zones)[["shop", "zone"]]
+```
+
+<div className="dataframe">
+
+|  | shop | zone |
+| ---: | ---: | ---: |
+| 0 | P | 西 |
+| 1 | Q | 東 |
+| 2 | R | 西 |
+| 2 | R | 東 |
+
+</div>
+
+4行です。元と同じ行数ですが、中身は違います。境界上のRは両方の区域と交差するので**2行に増え**、外にあるSは`how="inner"`なので**消えます**。行数だけを見て安心しないことが大切です。
+
+</details>
+
+### 問2　コードを書く {/* #mergingdata-8 */}
+
+区域ごとの店の数と人口を、1つのGeoDataFrameにまとめてください。境界上の店は、両方の区域で数えて構いません。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+counts = shops.sjoin(zones).groupby("zone").size().rename("shops").reset_index()
+zones.merge(pop, on="zone").merge(counts, on="zone", how="left")
+```
+
+<div className="dataframe">
+
+|  | zone | geometry | pop | shops |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 西 | POLYGON ((4 0, 4 4, 0 4, 0 0, 4 0)) | 1200 | 2 |
+| 1 | 東 | POLYGON ((8 0, 8 4, 4 4, 4 0, 8 0)) | 800 | 2 |
+
+</div>
+
+店と区域は共通の列がないので、位置で結ぶ**空間結合**を使います。人口には`zone`という共通の列があるので、**属性結合**です。`how="left"`にすると、店が1つもない区域も残ります。
+
+</details>
+
+### 問3　間違いを見つける {/* #mergingdata-9 */}
+
+`pop.merge(zones, on="zone")`で人口と図形を結合したら、`.plot(column="pop")`で地図が描けませんでした。なぜでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+print(type(pop.merge(zones, on="zone")).__name__)
+print(type(zones.merge(pop, on="zone")).__name__)
+```
+
+```text title="出力"
+DataFrame
+GeoDataFrame
+```
+
+`merge()`の結果の型は、呼び出した側（左側）で決まります。普通のDataFrameから呼び出すと、結果も普通のDataFrameになります。GeoDataFrameのほうから呼び出してください。
+
+</details>

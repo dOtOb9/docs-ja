@@ -1,0 +1,141 @@
+---
+title: "カテゴリ別地図"
+description: "カテゴリ別地図は、個々の観測に結び付いた別個のカテゴリを可視化します。そのため、通常は異なるカラーマップが使われ、その動作に対するユーザーの期待も異なります。GeoPandasでは、値を含む列をplot()メソッドのco"
+---
+
+<PageLinks notebook="15_categorical" source="https://geopandas.org/en/stable/docs/user_guide/categorical.html" />
+
+カテゴリ別地図は、個々の観測に結び付いた別個のカテゴリを可視化します。そのため、通常は異なるカラーマップが使われ、その動作に対するユーザーの期待も異なります。GeoPandasでは、値を含む列を`plot()`メソッドの`column`引数に渡すことで、カテゴリ別地図をネイティブに作成できます。このメソッドは、値がカテゴリカルかどうかをdtypeに基づいて推測します。あるいは、`categorical=True`を渡して、数値列を強制的にカテゴリカルとして扱わせることもできます。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [2]"
+import geodatasets
+
+guerry = geopandas.read_file(
+    geodatasets.get_path("geoda.guerry")
+)
+```
+
+## デフォルトの動作 {/* #categorical-1 */}
+
+GeoPandasがカテゴリカルデータを検出すると、クラスをより区別しやすくするために、デフォルトのカラーマップが`"tab10"`（固有のカテゴリが10を超える場合は`"tab20"`）に切り替わります。
+
+```python title="In [3]"
+guerry.plot("Region");
+```
+
+![カテゴリ別地図：直前のコードの出力図](./img/categorical/01.webp)
+
+凡例は`legend=True`で表示できます。固有のカテゴリごとに1つの凡例項目が表示され、そのクラスにマッピングされたスタイルを反映したラベルが付きます。凡例を調整するための追加のキーワードは、`legend_kwds`辞書で渡せます。
+
+```python title="In [4]"
+guerry.plot("Region", legend=True, legend_kwds={"loc": "lower left"});
+```
+
+![カテゴリ別地図：直前のコードの出力図](./img/categorical/02.webp)
+
+あるいは、Matplotlibの機能である`matplotlib.pyplot.legend()`を使って、figureから凡例を生成することもできます。
+
+```python title="In [5]"
+guerry.plot("Region")
+plt.legend(loc="lower left");
+```
+
+![カテゴリ別地図：直前のコードの出力図](./img/categorical/03.webp)
+
+## カラーマップの扱い {/* #categorical-2 */}
+
+GeoPandasはデフォルトでカテゴリカルなカラーマップを使いますが、Matplotlibが解釈できるカラーマップなら何でも使えます。GeoPandasは、カラーマップがカテゴリカルか連続的かを検出しようとし、それに応じてカテゴリから色へのマッピングを調整します。カテゴリカルなカラーマップ（固有の色が32色未満のもの）では、色を順番に使います。連続的なカラーマップでは、最適なコントラストになるように、カラーマップの全範囲から比例的に色を取り出します。
+
+```python title="In [6]"
+fig, axs = plt.subplots(1, 2)
+
+cmaps = [
+    "Set2",  # categorical
+    "Reds",  # continuous
+]
+
+for cmap, ax in zip(cmaps, axs):
+    guerry.plot("Region", cmap=cmap, ax=ax, legend=True)
+    ax.set_title(cmap)
+    ax.set_axis_off()
+```
+
+![カテゴリ別地図：直前のコードの出力図](./img/categorical/04.webp)
+
+## カテゴリへのスタイルのマッピング {/* #categorical-3 */}
+
+一方、独自の色を個々のカテゴリにマッピングすることもよくあります。これは、固有のカテゴリをキー、色を値とする辞書を使って行えます。色は、matplotlibが解釈できる任意の方法で指定できます。
+
+```python title="In [7]"
+colors = {
+    'C': '#f8da20',
+    'E': '#924b4e',
+    'N': '#99cfba',
+    'S': '#332737',
+    'W': '#aaa08c',
+}
+
+guerry.plot("Region", cmap=colors, legend=True, legend_kwds={"loc": "lower left"});
+```
+
+![カテゴリ別地図：直前のコードの出力図](./img/categorical/05.webp)
+
+ほかのスタイルも、同じようにマッピングできます。
+
+```python title="In [8]"
+hatches = {
+    'C': '//',
+    'E': r'\\',
+    'N': '||',
+    'S': 'O',
+    'W': 'o',
+}
+
+edgecolors = {
+    'C': 'black',
+    'E': 'black',
+    'N': 'white',
+    'S': 'white',
+    'W': 'white',
+}
+
+guerry.plot(
+    "Region",
+    cmap=colors,
+    hatch=hatches,
+    edgecolor=edgecolors,
+    linewidth=0,
+    legend=True,
+    legend_kwds={"loc": "lower left"},
+);
+```
+
+![カテゴリ別地図：直前のコードの出力図](./img/categorical/06.webp)
+
+もう1つの方法は、GeoDataFrameと同じ長さの配列を渡して、個々のジオメトリにマッピングすることです。
+
+## 複数のレイヤーを持つ地図 {/* #categorical-4 */}
+
+複数のレイヤーを持つ地図を作成すると、同じAxesにプロットされたすべてのデータの凡例項目が統合されます。また、見分けやすいように、凡例のハンドルがジオメトリタイプとその固有の記号表現を反映していることもわかります。
+
+```python title="In [9]"
+ax = guerry.plot("Region", cmap=colors)
+ax = guerry.set_geometry(guerry.centroid).iloc[:10].plot(
+    "Dprtmnt",
+    ax=ax,
+    cmap="tab10",
+    edgecolor="k",
+    markersize="Wealth",
+    marker="X",
+)
+ax.legend(bbox_to_anchor=(1.45, 1), frameon=False);
+```
+
+![カテゴリ別地図：直前のコードの出力図](./img/categorical/07.webp)

@@ -1,0 +1,66 @@
+---
+title: "空間データベースの作成"
+---
+
+<SourceLinks source="https://postgis.net/workshops/en/postgis-intro/creating_db.html" ja="https://postgis.net/workshops/ja/postgis-intro/creating_db.html" />
+
+## PgAdmin {/* #pgadmin */}
+
+PostgreSQL はいくつかの管理フロントエンドがあります。主要なものとしては、SQL クエリを入力するコマンドラインツールの [psql](https://www.postgresql.jp/document/current/html/app-psql.html) があります。他の人気のある PostgreSQL フロントエンドとしては、フリーでオープンソースの GUI ツール [pgAdmin](http://www.pgadmin.org/) があります。pgAdmin で実行された全てのクエリーは、`psql` でコマンドラインから実行することもできます。pgAdminはジオメトリビューアを持っていて、PostGIS クエリーの空間ビューに使うことができます。
+
+1. pgAdmin を見つけて、起動します。
+
+   ![](./img/pgadmin_01.png)
+
+2. pgAdmin の実行が初めての場合には、設定済みのサーバを持っていない可能性があります。ブラウザパネル内の `Servers` を右クリックします。
+
+   **PostGIS** という名前を付けておきます。Connection タブの `Host name/address` に入ります。ローカルにインストールした PostgreSQL で作業している場合には `localhost` を使うことができます。クラウドサービスを使っている場合には、アカウントからホスト名を取得できるはずです。
+
+   **Port** は `5432` のままとし、**Maintenance database** と **Username** は `postgres` のままにしておきます。**Password** はローカルにインストールした時に指定した、あるいは、クラウドサービスで指定したパスワードを入れます。
+
+   ![](./img/pgadmin_02a.png)
+
+## データベースの作成 {/* #creating-a-database */}
+
+1. データベースのツリーを開いて、現在有効なデータベースを確認します。`postgres` データベースは、デフォルトユーザの postgres のデータベースですが、これは気にしません。
+
+2. `Databases` を右クリックし、`New Database` を選択します。
+
+   ![](./img/pgadmin_02.png)
+
+3. `Create Database` フォームに次に示すことを記入して **OK** をクリックします。
+
+   |  |  |
+   | --- | --- |
+   | **名前** | `nyc` |
+   | **所有者** | `postgres` |
+
+   ![](./img/pgadmin_03.png)
+
+4. `nyc`データベースを選択して開くと、オブジェクトのツリーが表示されます。`public` スキーマが表示されます。
+
+   ![](./img/pgadmin_04.png)
+
+5. 次に示すSQLクエリボタンをクリックします (もしくは *Tools \> Query Tool* に移動します)。
+
+   ![](./img/pgadmin_05.png)
+
+6. 次のクエリをクエリテキストフィールドに入力して PostGIS エクステンションをロードします。
+
+   ```sql
+   CREATE EXTENSION postgis;
+   ```
+
+7. 「クエリの実行」にはツールバーの **Play** ボタンをクリックします (もしくは **F5** キーを押します)。
+
+8. PostGIS がインストールされているか確認するには次の関数を実行します:
+
+   ```sql
+   SELECT postgis_full_version();
+   ```
+
+これで PostGIS 空間データベースの生成に成功しました!!
+
+## 関数リスト {/* #function-list */}
+
+[PostGIS\_Full\_Version](http://postgis.net/docs/PostGIS_Full_Version.html): 完全な PostGIS のバージョン情報とコンフィギュレーション情報を報告します。

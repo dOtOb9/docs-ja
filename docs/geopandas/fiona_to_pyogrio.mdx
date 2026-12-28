@@ -1,0 +1,52 @@
+---
+title: "読み書きエンジンのFionaからPyogrioへの移行"
+description: "バージョン0.11以降、GeoPandasはファイルの読み書きのために、FionaとPyogrioという2つのエンジンをサポートするようになりました。"
+---
+
+<PageLinks notebook="19_fiona_to_pyogrio" source="https://geopandas.org/en/stable/docs/user_guide/fiona_to_pyogrio.html" />
+
+バージョン0.11以降、GeoPandasはファイルの読み書きのために、[Fiona](https://fiona.readthedocs.io)と[Pyogrio](https://pyogrio.readthedocs.io)という2つのエンジンをサポートするようになりました。
+
+`geopandas.read_file()`と`geopandas.GeoDataFrame.to_file()`の`engine=`パラメーターを使って、エンジンを選択できるようになりました。また、次のようにしてデフォルトのエンジンをグローバルに変更することもできるようになりました。
+
+```python title="In [ ]"
+geopandas.options.io_engine = "pyogrio"
+```
+
+バージョン1.0より前のGeoPandasは、デフォルトでFionaを使っていました。GeoPandasバージョン1.0から、グローバルなデフォルトがFionaからPyogrioに変わりました。
+
+この変更の主な理由は性能です。Pyogrioは、GeoPandasに関係する用途、つまり一括での読み書きに最適化されています。そのため、多くの場合、5〜20倍を超える高速化が見られます。
+
+このガイドでは、Pyogrioに切り替える際に考慮できるように、両者の（既知の）機能的な違いを概説します。
+
+## 属性テーブルをファイルに書き込む {/* #fiona_to_pyogrio-1 */}
+
+Fionaエンジンでは、`schema`パラメーターを使って、GeoDataFrameの「geometry」列を無視するように指定することで、属性テーブル（ジオメトリ列のないテーブル）をファイルに書き込むことができました。
+
+Pyogrioでは、`pyogrio.write_dataframe()`にpandasのDataFrameを渡して、属性テーブルを書き込めます。
+
+```python
+>>> import pyogrio
+>>> df = pd.DataFrame({"data_column": [1, 2, 3]})
+>>> pyogrio.write_dataframe(df, "test_attribute_table.gpkg")
+```
+
+## ファイル書き込み時の`schema`パラメーターは非サポート {/* #fiona_to_pyogrio-2 */}
+
+Pyogrioは、ファイルの書き込みで`schema`パラメーターを指定することをサポートしていません。つまり、書き込む属性の型を明示的に指定することはできません。
+
+## EMPTYジオメトリの書き込み {/* #fiona_to_pyogrio-3 */}
+
+Pyogrioは、GPKGファイルなどに、EMPTYジオメトリとNoneジオメトリをそれぞれそのまま書き込みます。Fionaは、どちらもNoneとして書き込みます。
+
+```python title="In [ ]"
+import shapely
+
+gdf = geopandas.GeoDataFrame(geometry=[shapely.Polygon(), None], crs=31370)
+gdf.to_file("test_fiona.gpkg", engine="fiona")
+gdf.to_file("test_pyogrio.gpkg", engine="pyogrio")
+geopandas.read_file("test_fiona.gpkg").head()
+geopandas.read_file("test_pyogrio.gpkg").head()
+```
+
+<span className="cap">訳注：翻訳環境ではFionaを利用できなかったため、最後のコードの実行結果は省略しています。</span>

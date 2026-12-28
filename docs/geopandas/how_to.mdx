@@ -1,0 +1,29 @@
+---
+title: "ハウツー"
+description: "ジオメトリ列に対してpandas標準のdrop_duplicates()関数を使うと、状況によっては、重複したジオメトリの一部が削除されないことがあります。ジオメトリ列に使った場合、このpandasの関数は各ジオメトリオ"
+---
+
+<PageLinks notebook="13_how_to" source="https://geopandas.org/en/stable/docs/user_guide/how_to.html" />
+
+## あらゆる状況で重複したジオメトリを削除する {/* #how_to-1 */}
+
+ジオメトリ列に対してpandas標準の`drop_duplicates()`関数を使うと、状況によっては、重複したジオメトリの一部が削除されないことがあります。ジオメトリ列に使った場合、このpandasの関数は各ジオメトリオブジェクトのWKBを比較します。この比較は、ジオメトリのさまざまな構成要素の順序に影響されます。たとえば、座標が左から右の順に並ぶラインは、同じ座標が右から左の順に並ぶラインと等しいはずですが、WKB表現は異なります。ポリゴンのリングの順序や、マルチパートジオメトリのパートの順序についても同じことが言えます。
+
+この問題に対処するには、まず`normalize()`メソッドを使って座標を正準形に並べ替え、それから標準の`drop_duplicates()`メソッドを使います。
+
+```python title="In [ ]"
+gdf["geometry"] = gdf.normalize()
+gdf.drop_duplicates()
+```
+
+`normalize()`メソッドの効果は、次の例で確認できます。
+
+```python
+>>> geopandas.GeoSeries([
+...     shapely.LineString([(0, 0), (1, 0), (2, 0)]),
+...     shapely.LineString([(2, 0), (1, 0), (0, 0)]),
+... ]).normalize().to_wkt()
+0    LINESTRING (0 0, 1 0, 2 0)
+1    LINESTRING (0 0, 1 0, 2 0)
+dtype: object
+```

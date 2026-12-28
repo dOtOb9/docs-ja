@@ -1,0 +1,53 @@
+# PostGISワークショップの学習環境（自分のパソコンからだけ接続できる）
+name: postgis-workshop
+
+services:
+  db:
+    image: ghcr.io/dotob9/postgis-workshop:latest
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # 初期化中の一時サーバーはTCPで待ち受けないので、-h で完了を判定できる
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d nyc"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+
+  pgadmin:
+    image: dpage/pgadmin4:9
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: postgres
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    configs:
+      - source: servers
+        target: /pgadmin4/servers.json
+
+configs:
+  servers:
+    content: |
+      {
+        "Servers": {
+          "1": {
+            "Name": "PostGIS",
+            "Group": "Servers",
+            "Host": "db",
+            "Port": 5432,
+            "MaintenanceDB": "nyc",
+            "Username": "postgres",
+            "SSLMode": "prefer"
+          }
+        }
+      }
+
+volumes:
+  pgdata:

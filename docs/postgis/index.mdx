@@ -1,0 +1,42 @@
+---
+title: "PostGISワークショップ"
+slug: /postgis
+sidebar_label: はじめに
+---
+
+<SourceLinks source="https://postgis.net/workshops/en/postgis-intro/" ja="https://postgis.net/workshops/ja/postgis-intro/" />
+
+PostgreSQLの空間データベース拡張であるPostGISを、ニューヨーク市のデータを使って手を動かしながら学ぶ入門教材です。SQLでの空間検索から、空間結合、投影法、ラスタ、トポロジまでを順に扱います。
+
+## 始め方 {/* #getting-started */}
+
+[インストールの章](./installation.mdx#docker)にあるDockerイメージを使うと、PostGIS、pgAdmin、ワークショップのデータがそろった状態からすぐに始められます。
+
+- 自分でデータを用意する場合は、[データバンドル](https://s3.amazonaws.com/s3.cleverelephant.ca/postgis-workshop-2020.zip)をダウンロードし、適当な場所に展開してください。
+- このワークショップに付属する**プレゼンテーション資料**は、[Googleスライド](https://docs.google.com/presentation/d/1qYXdeCIymLl32uoAHvAPrp1r-hK-_4Z8InG7sHEo6vc/edit)にあります（英語）。
+- このワークショップで実行するSQLコマンドの一覧は、[原文サイトのworkshop-sql.txt](https://postgis.net/workshops/en/postgis-intro/workshop-sql.txt)にあります。
+
+## データバンドルの中身 {/* #data-bundle */}
+
+- `data/`：これから読み込むデータファイルのディレクトリ
+- `printing/`：練習問題とデータモデルのページのディレクトリ
+
+## 手元に置いておきたいリンク {/* #links */}
+
+- PostGIS：[公式サイト](https://postgis.net/)、[マニュアル日本語版](https://postgis.net/docs/manual-3.5/ja/)
+- PostgreSQL：[公式サイト](https://www.postgresql.org/)、[日本語文書](https://www.postgresql.jp/document/)
+- 接続ドライバ：[JDBC](https://jdbc.postgresql.org/)、[.NET](https://www.npgsql.org/)、[Python](http://www.pygresql.org/)、[C/C++](https://www.postgresql.org/docs/current/static/libpq.html)
+- [pgAdmin](https://www.pgadmin.org/)
+- デスクトップGIS：[QGIS](https://qgis.org/)、[OpenJUMP](http://openjump.org/)、[uDig](https://udig.github.io/)
+- ブラウザで試せる環境：[PostgreSQL](https://sqlize.online/s/4Q)、[PostGIS（ワークショップのデータ入り）](https://sqlize.online/s/pQ)
+
+## この翻訳について {/* #about */}
+
+原文は[Introduction to PostGIS](https://postgis.net/workshops/en/postgis-intro/)（© 2012-2023 Paul Ramsey、Mark Leslie、PostGIS contributors）です。本文は、[PostGISワークショップの公式日本語訳](https://postgis.net/workshops/ja/postgis-intro/)（[postgis/postgis-workshops](https://github.com/postgis/postgis-workshops) コミット `41785c5`、OSGeo Weblateの翻訳者による）をもとにしています。このサイトでは次の変更を加えました。
+
+- 誤字と壊れた書式の修正、未訳だった箇所の翻訳
+- 「はじめに」の再構成と、Dockerを使った環境構築の節の追加
+- Docusaurus向けのレイアウト変更
+
+原文、公式日本語訳と同じく、このPostGISワークショップの部分は[クリエイティブ・コモンズ 表示 - 継承 3.0 米国](https://creativecommons.org/licenses/by-sa/3.0/us/)のもとで利用できます。PostGIS公式プロジェクトによる承認や推奨を受けたものではありません。
+

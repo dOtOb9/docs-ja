@@ -1,0 +1,265 @@
+---
+title: "コロプレス図"
+description: "コロプレス図は、各ジオメトリに割り当てた色を使って、連続変数または順序変数を表します。GeoPandasでは、値を含む列をplot()メソッドのcolumn引数に渡すことで、コロプレス図をネイティブに作成できます。"
+---
+
+<PageLinks notebook="14_choropleth" source="https://geopandas.org/en/stable/docs/user_guide/choropleth.html" />
+
+コロプレス図は、各ジオメトリに割り当てた色を使って、連続変数または順序変数を表します。GeoPandasでは、値を含む列を`plot()`メソッドの`column`引数に渡すことで、コロプレス図をネイティブに作成できます。
+
+サンプルデータを読み込みます。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [2]"
+import geodatasets
+
+south = geopandas.read_file(
+    geodatasets.get_path("geoda.south")
+)
+```
+
+## デフォルトの動作 {/* #choropleth-1 */}
+
+このデータセットには、米国南部の州の郡と、各郡に関連付けられた社会人口統計データが含まれています。1990年の女性世帯主世帯の割合をプロットするには、その列名`"FH90"`を`column`に渡します。
+
+```python title="In [3]"
+south.plot(column='FH90');
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/01.webp)
+
+凡例を表示したい場合は、`legend=True`を渡します。デフォルトではカラーバーが作成されます。
+
+```python title="In [4]"
+south.plot(column='FH90', legend=True);
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/02.webp)
+
+デフォルトのカラーマッピングは、観測値の最小値から最大値まで色を引き伸ばします。この範囲は、それぞれ最小値と最大値を指定する`vmin`キーワードと`vmax`キーワードでカスタマイズできます。その場合、カラーバーは、一部の値が両端を超えていることを示します。
+
+```python title="In [5]"
+south.plot(column='FH90', legend=True, vmax=30);
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/03.webp)
+
+## 分類方式 {/* #choropleth-2 */}
+
+値から色へのデフォルトのマッピングは連続的かつ線形であり、データの地図表現として最適でない場合があります。マッピングは、分類方式を指定する`scheme`キーワードで調整できます。たとえば、色を分位数にマッピングすると、各色のビンに同じ数のジオメトリが含まれるようになります。`scheme`を使うには、オプションの依存パッケージ`mapclassify`が必要です。
+
+```python title="In [6]"
+south.plot(column='FH90', legend=True, scheme='quantiles');
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/04.webp)
+
+これは色のマッピングを変えますが、デフォルトでは凡例のスタイルも変えます。このデフォルトは過去との互換性のために存在するもので、それ自体が役立つこともあります。しかし、カラーバーを維持するほうが適していることも多く、その場合は`legend_kwds`で指定できます。
+
+```python title="In [7]"
+south.plot(
+    column='FH90',
+    legend=True,
+    scheme='quantiles',
+    legend_kwds={"colorbar": True},
+);
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/05.webp)
+
+カラーバー内の色の間隔には、2つのオプションがあります。デフォルトは比例間隔で、各ビンには、それが表す値の範囲に比例した部分がカラーバー上で割り当てられます。ビンの境界が同じような値の周りに密集していると、最適な結果にならないことがあります。その場合は、均等間隔を使うほうが便利かもしれません。各ビンにカラーバーの等しい部分が割り当てられ、どの色にも十分な幅が確保されます。
+
+```python title="In [8]"
+south.plot(
+    column='FH90',
+    legend=True,
+    scheme='quantiles',
+    legend_kwds={"colorbar": True, "spacing": "uniform"},
+);
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/06.webp)
+
+ほとんどの方式は、使用するビンの数を示す`k`引数をサポートしています。カラーバーの凡例を使う場合は、大きめの値をお勧めします。
+
+```python title="In [9]"
+south.plot(
+    column='FH90',
+    legend=True,
+    scheme='quantiles',
+    k=10,
+    legend_kwds={"colorbar": True},
+);
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/07.webp)
+
+分類方式は[mapclassify](https://pysal.org/mapclassify)パッケージが提供しており、同パッケージがサポートする方式はどれもここで使えます。現在の選択肢は次のとおりです。
+
+- `"BoxPlot"`
+- `"EqualInterval"`
+- `"FisherJenks"`
+- `"FisherJenksSampled"`
+- `"HeadTailBreaks"`
+- `"JenksCaspall"`
+- `"JenksCaspallForced"`
+- `"JenksCaspallSampled"`
+- `"MaxP"`
+- `"MaximumBreaks"`
+- `"NaturalBreaks"`
+- `"Percentiles"`
+- `"PrettyBreaks"`
+- `"Quantiles"`
+- `"StdMean"`
+- `"UserDefined"`
+
+分類方式が異なれば、同じデータでも異なるパターンが強調されることがあります。
+
+```python title="In [10]"
+fig, axs = plt.subplots(2, 2)
+
+schemes = ["EqualInterval", "Quantiles", "NaturalBreaks", "FisherJenks"]
+
+for scheme, ax in zip(schemes, axs.flat):
+    south.plot(
+        column="FH90",
+        scheme=scheme,
+        legend=True,
+        legend_kwds={"colorbar": True},
+        ax=ax)
+    ax.set_title(scheme)
+    ax.set_axis_off()
+plt.tight_layout()
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/08.webp)
+
+GeoPandasは`scheme="greedy"`もサポートしています。これは`mapclassify.greedy()`を使って、隣り合うジオメトリが同じ色にならないトポロジカルな彩色を導き出します。この方式は属性値を分類しないため、`column`と一緒には使えません。
+
+```python title="In [11]"
+south.plot(scheme="greedy", cmap="Set3");
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/09.webp)
+
+分類方式の引数は、`classification_kwds`に辞書として渡せます。利用できる方式とそのパラメーターの詳細は、[mapclassifyのドキュメント](https://pysal.org/mapclassify/)を参照してください。
+
+```python title="In [12]"
+south.plot(
+    column="FH90",
+    legend=True,
+    scheme="UserDefined",
+    classification_kwds={
+        "bins": [10, 20, 30],
+        "lowest": 0
+    },
+    legend_kwds={"colorbar": True},
+);
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/10.webp)
+
+## カラーマップ {/* #choropleth-3 */}
+
+コロプレス図で使うカラーマップには、Matplotlibが認識する任意の文字列、または任意の`matplotlib.colors.Colormap`オブジェクトを指定できます。
+
+```python title="In [13]"
+fig, axs = plt.subplots(2, 2, sharex=True, sharey=True)
+
+cmaps = ["viridis", "cividis", "plasma", "managua"]
+
+for cmap, ax in zip(cmaps, axs.flat):
+    south.plot(column='FH90', cmap=cmap, ax=ax)
+    ax.set_title(cmap)
+plt.tight_layout()
+```
+
+![コロプレス図：直前のコードの出力図](./img/choropleth/11.webp)
+
+## 練習問題 {/* #choropleth-4 */}
+
+:::note[訳注]
+
+原文にはない、訳者が作成した問題です。データは練習用に作った架空のものを含みます。
+
+:::
+
+先に、次の準備コードを実行してください。
+
+```python
+from shapely.geometry import box
+
+cells = geopandas.GeoDataFrame(
+    {"value": [1, 2, 3, 4, 5, 6, 7, 8, 9, 100]},
+    geometry=[box(i, 0, i + 1, 1) for i in range(10)],
+)
+wards = geopandas.GeoDataFrame(
+    {"ward": ["小さい区", "大きい区"], "pop": [100, 160]},   # 架空の人口
+    geometry=[box(0, 0, 1, 1), box(1, 0, 5, 1)],
+)
+```
+
+### 問1　結果を予想する {/* #choropleth-5 */}
+
+`cells.plot(column="value")`とすると、10個のマスはどんな色分けに見えるでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+cells.plot(column="value", edgecolor="white", figsize=(7, 1.4)).set_axis_off();
+```
+
+![練習問題の図](./img/choropleth/12.webp)
+
+100だけが目立ち、1〜9はほぼ同じ色になります。色は最小値から最大値までに均等に割り振られるので、1つの外れ値がほかの違いを消してしまいます。
+
+</details>
+
+### 問2　コードを書く {/* #choropleth-6 */}
+
+1〜9の違いも見えるように、5段階に分けて、どの色にも同じ数のマスが入るように描いてください。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+cells.plot(column="value", scheme="quantiles", k=5, edgecolor="white", figsize=(7, 1.4)).set_axis_off();
+```
+
+![練習問題の図](./img/choropleth/13.webp)
+
+`scheme="quantiles"`は、各段階に同じ数の図形が入るように分けます。10マスを5段階なので、2マスずつです。ただし9と100が同じ色になるので、外れ値の大きさは読み取れなくなります。
+
+</details>
+
+### 問3　間違いを見つける {/* #choropleth-7 */}
+
+「どちらの区が混み合っているか」を示すために、`wards.plot(column="pop")`で人口を塗り分けました。この地図の問題は何でしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+wards["density"] = wards["pop"] / wards.area
+wards[["ward", "pop", "density"]]
+```
+
+<div className="dataframe">
+
+|  | ward | pop | density |
+| ---: | ---: | ---: | ---: |
+| 0 | 小さい区 | 100 | 100.0 |
+| 1 | 大きい区 | 160 | 40.0 |
+
+</div>
+
+広い区は、それだけで人口が多くなりがちです。人口では大きい区が上ですが、混み具合を表す**人口密度**では小さい区が上になります。コロプレス図では、面積や人口で割った値を塗るのが基本です。
+
+</details>

@@ -1,0 +1,130 @@
+---
+title: "単純な SQL の練習"
+---
+
+<SourceLinks source="https://postgis.net/workshops/en/postgis-intro/simple_sql_exercises.html" ja="https://postgis.net/workshops/ja/postgis-intro/simple_sql_exercises.html" />
+
+`nyc_census_blocks` テーブルを使って、次の問に答えます (回答を覗かないで下さい!)。
+
+始めるのに助けになる情報を示します。[About Our Data](./about_data.mdx#nyc-census-sociodata) セクションの `nyc_census_blocks` テーブル定義を思い出して下さい。
+
+|  |  |
+| --- | --- |
+| **blkid** | **block**を一意に識別する15桁のコードです。例: 360050001009000 |
+| **popn\_total** | ブロック内の人の合計 |
+| **popn\_white** | ブロック内で「白人」を自認する人の数 |
+| **popn\_black** | ブロック内で「黒人」を自認する人の数 |
+| **popn\_nativ** | ブロック内で「ネイティブアメリカン」と自認する人の数 |
+| **popn\_asian** | ブロック内で「アジア人」と自認する人の数 |
+| **popn\_other** | ブロック内で他のカテゴリーを自認する人の数 |
+| **hous\_total** | ブロック内の住宅戸数 |
+| **hous\_own** | ブロック内の持ち家の戸数 |
+| **hous\_rent** | ブロック内の賃貸住宅の戸数 |
+| **boroname** | ニューヨーク市の行政区名。マンハッタン区、ブロンクス区、ブルックリン区、スタテンアイランド区、クイーンズ区 |
+| **geom** | block の境界ポリゴン |
+
+また、便利と思う可能性がありそうな、一般的な SQL 集約関数をここで示します:
+
+- avg() - レコードの集合の平均値
+- sum() - レコードの集合の合計値
+- count() - レコードの集合のレコード数
+
+では問題です:
+
+- **nyc\_streets テーブルのレコード数はいくつでしょうか?**
+
+  ```sql
+  SELECT Count(*)
+  FROM nyc_streets;
+  ```
+
+  ```text
+  19091
+  ```
+
+- **ニューヨーク市のストリート数はいくつでしょうか?**
+
+  ```sql
+  SELECT Count(*)
+    FROM nyc_streets
+    WHERE name LIKE 'B%';
+  ```
+
+  ```text
+  1282
+  ```
+
+- **ニューヨーク市の人口はいくらでしょうか?**
+
+  ```sql
+  SELECT Sum(popn_total) AS population
+    FROM nyc_census_blocks;
+  ```
+
+  ```text
+  8175032
+  ```
+
+  :::note
+
+  この"AS"とは何でしょう? テーブルまたはカラムに、エイリアスを使って他の名前を与えることができます。エイリアスは読み書きともにクエリを簡単にしてくれます。`sum` という出力カラム名の代わりに、カラム名が読みやすい `population` にするために **AS** を書きます。
+
+  :::
+
+- **ブロンクスの人口はいくらでしょうか?**
+
+  ```sql
+  SELECT Sum(popn_total) AS population
+    FROM nyc_census_blocks
+    WHERE boroname = 'The Bronx';
+  ```
+
+  ```text
+  1385108
+  ```
+
+- **各行政区にはそれぞれどれだけの地区があるでしょうか?**
+
+  ```sql
+  SELECT boroname, count(*)
+    FROM nyc_neighborhoods
+    GROUP BY boroname;
+  ```
+
+  ```text
+     boroname    | count
+  ---------------+-------
+   Queens        |    30
+   Brooklyn      |    23
+   Staten Island |    24
+   The Bronx     |    24
+   Manhattan     |    28
+  ```
+
+- **それぞれの行政区で、白人の人口比率は何パーセントでしょうか?**
+
+  ```sql
+  SELECT
+    boroname,
+    100.0 * Sum(popn_white)/Sum(popn_total) AS white_pct
+  FROM nyc_census_blocks
+  GROUP BY boroname;
+  ```
+
+  ```text
+     boroname    |    white_pct
+  ---------------+------------------
+   Brooklyn      | 42.8011737932687
+   Manhattan     | 57.4493039480463
+   The Bronx     | 27.9037446899448
+   Queens        |  39.722077394591
+   Staten Island | 72.8942034860154
+  ```
+
+## 関数リスト {/* #function-list */}
+
+[avg(expression)](https://www.postgresql.jp/document/current/html/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE): 数値カラムの値の平均を返す PostgreSQL 集約関数。
+
+[count(expression)](https://www.postgresql.jp/document/current/html/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE): レコードの集合のレコード数を返す PostgreSQL 集約関数。
+
+[sum(expression)](https://www.postgresql.jp/document/current/html/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE): レコード集合のレコードの合計を返すPostgreSQL 集約関数です。

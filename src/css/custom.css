@@ -1,0 +1,162 @@
+:root {
+  --ifm-color-primary: #4a5a7a;
+  --ifm-color-primary-dark: #43516e;
+  --ifm-color-primary-darker: #3f4d68;
+  --ifm-color-primary-darkest: #343f55;
+  --ifm-color-primary-light: #516386;
+  --ifm-color-primary-lighter: #55678c;
+  --ifm-color-primary-lightest: #60759f;
+  --ifm-font-family-base: Inter, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', Meiryo, sans-serif;
+  --ifm-font-family-monospace: 'JetBrains Mono', Consolas, Menlo, 'BIZ UDGothic', monospace;
+  --ifm-line-height-base: 1.8;
+  --ifm-code-font-size: 90%;
+  --ifm-h1-font-size: 2.3rem;
+  --ifm-h2-font-size: 1.65rem;
+  --ifm-h3-font-size: 1.3rem;
+  --muted: #525a6b;
+  --docusaurus-highlighted-code-line-bg: #dff3e4;
+}
+[data-theme='dark'] {
+  --ifm-color-primary: #a9b8d8;
+  --ifm-color-primary-dark: #8fa3cb;
+  --ifm-color-primary-darker: #8298c5;
+  --ifm-color-primary-darkest: #5b78b2;
+  --ifm-color-primary-light: #c3cde5;
+  --ifm-color-primary-lighter: #d0d8eb;
+  --ifm-color-primary-lightest: #f6f8fc;
+  --muted: #a3abc0;
+  --docusaurus-highlighted-code-line-bg: #22402c;
+}
+
+.pageLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin-bottom: 1.5rem;
+  font-size: 0.875rem;
+}
+.cap {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* 図は白地で描かれているので、ダークモードでも白を敷く */
+.markdown img {
+  background: #fff;
+  border-radius: 4px;
+}
+
+.dataframe {
+  margin-bottom: var(--ifm-leading);
+}
+.dataframe .cap {
+  font-family: var(--ifm-font-family-monospace);
+}
+.dataframe table {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.dataframe :is(th, td) {
+  padding: 0.35rem 0.6rem;
+  white-space: nowrap;
+}
+.dataframe td:first-child {
+  font-weight: 600;
+}
+
+.setOperations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  padding: 1.25rem;
+  border-radius: 6px;
+  background: var(--ifm-color-emphasis-100);
+}
+.setOperations figure {
+  margin: 0;
+}
+.setOperations figcaption {
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.setOperations .onlyA {
+  fill: #93a6c9;
+}
+.setOperations .onlyB {
+  fill: #dcc391;
+}
+.setOperations .both {
+  fill: #b57f90;
+}
+.setOperations .outline {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+
+.home {
+  max-width: 46rem;
+  padding-block: 3rem;
+}
+.home ul {
+  margin-top: 2rem;
+  padding: 0;
+  list-style: none;
+}
+.home li {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--ifm-color-emphasis-300);
+}
+.home li a {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.home li p {
+  margin: 0.25rem 0 0;
+}
+
+/* 見出し行のない表は、空の見出しを隠す */
+.markdown table:not(:has(thead th:not(:empty))) thead {
+  display: none;
+}
+
+.code-removed {
+  display: block;
+  margin: 0 calc(-1 * var(--ifm-pre-padding));
+  padding: 0 var(--ifm-pre-padding);
+  background: #fbe9e7;
+  text-decoration: line-through;
+}
+
+.liveExample,
+.liveDiagram {
+  margin: 0 0 1.5rem;
+}
+.liveExample iframe,
+.liveDiagram iframe {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 6px;
+}
+.liveExample iframe {
+  height: 480px;
+}
+.liveDiagram iframe {
+  margin-inline: auto;
+}
+.liveExample figcaption,
+.liveDiagram figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.875rem;
+  text-align: center;
+}
+.originalFigure {
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--ifm-color-emphasis-400);
+  border-radius: 6px;
+}
+[data-theme='dark'] .code-removed {
+  background: #4a2525;
+}

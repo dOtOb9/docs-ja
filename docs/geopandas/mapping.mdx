@@ -1,0 +1,469 @@
+---
+title: "地図作成とプロットのツール"
+description: "GeoPandasは、地図を作成するための、matplotlibライブラリへの高水準インターフェースを提供します。図形を地図にするには、GeoSeriesまたはGeoDataFrameのplot()メソッドを使うだけです"
+---
+
+<PageLinks notebook="04_mapping" source="https://geopandas.org/en/stable/docs/user_guide/mapping.html" />
+
+GeoPandasは、地図を作成するための、[matplotlib](https://matplotlib.org/stable/)ライブラリへの高水準インターフェースを提供します。図形を地図にするには、`GeoSeries`または`GeoDataFrame`の`plot()`メソッドを使うだけです。
+
+このページは、プロットの最も重要な側面を扱うクイックスタートガイドです。さらに詳しくは、[コロプレス図](./choropleth.mdx)と[カテゴリ別地図](./categorical.mdx)の専用ガイドを参照してください。
+
+サンプルデータを読み込みます。
+
+```python title="In [1]"
+# 訳注：原文では非表示の準備コード
+import geopandas
+import pandas as pd
+import matplotlib.pyplot as plt
+```
+
+```python title="In [2]"
+import geodatasets
+
+chicago = geopandas.read_file(
+    geodatasets.get_path("geoda.chicago_commpop")
+)
+groceries = geopandas.read_file(
+    geodatasets.get_path("geoda.groceries")
+)
+```
+
+これでGeoDataFrameをプロットできます。
+
+```python title="In [3]"
+# Examine the chicago GeoDataFrame
+chicago.head()
+```
+
+<div className="dataframe">
+
+<span className="cap">Out[3]</span>
+
+|  | community | NID | POP2010 | POP2000 | POPCH | POPPERCH | popplus | popneg | geometry |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | DOUGLAS | 35 | 18238 | 26470 | -8232 | -31.099358 | 0 | 1 | MULTIPOLYGON (((-87.60914 41.84469, -87.60915 ... |
+| 1 | OAKLAND | 36 | 5918 | 6110 | -192 | -3.142390 | 0 | 1 | MULTIPOLYGON (((-87.59215 41.81693, -87.59231 ... |
+| 2 | FULLER PARK | 37 | 2876 | 3420 | -544 | -15.906433 | 0 | 1 | MULTIPOLYGON (((-87.6288 41.80189, -87.62879 4... |
+| 3 | GRAND BOULEVARD | 38 | 21929 | 28006 | -6077 | -21.698922 | 0 | 1 | MULTIPOLYGON (((-87.60671 41.81681, -87.6067 4... |
+| 4 | KENWOOD | 39 | 17841 | 18363 | -522 | -2.842673 | 0 | 1 | MULTIPOLYGON (((-87.59215 41.81693, -87.59215 ... |
+
+</div>
+
+```python title="In [4]"
+# Basic plot, single color
+chicago.plot();
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/01.webp)
+
+一般に、[matplotlib](https://matplotlib.org/stable/)の[pyplot](http://matplotlib.org/api/pyplot_api.html)に渡せるオプション（または[線に使えるスタイルオプション](http://matplotlib.org/api/lines_api.html)）は、いずれも`plot()`メソッドに渡せます。
+
+## コロプレス図 {/* #mapping-1 */}
+
+GeoPandasでは、コロプレス図（各図形の色が、関連する変数の値に基づいて決まる地図）を簡単に作成できます。色の割り当てに使いたい値を持つ列を`column`引数に設定して、plotコマンドを使うだけです。
+
+```python title="In [5]"
+# Plot by population
+chicago.plot(column="POP2010");
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/02.webp)
+
+### 凡例の作成 {/* #mapping-2 */}
+
+地図をプロットするとき、`legend`引数を使って凡例を有効にできます。
+
+```python title="In [6]"
+# Plot population estimates with an accurate legend
+chicago.plot(column='POP2010', legend=True);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/03.webp)
+
+次の例では、`legend_kwds`を使って、カラーバーを地図の下に描き、ラベルを追加します。
+
+```python title="In [7]"
+# Plot population estimates with an accurate legend
+chicago.plot(
+    column="POP2010",
+    legend=True,
+    legend_kwds={"label": "Population in 2010", "orientation": "horizontal"},
+);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/04.webp)
+
+しかし、凡例とプロットの軸のデフォルトの見た目が望ましくない場合もあります。その場合は、プロットの軸（`ax`）と凡例の軸（`cax`）を定義し、`plot()`の呼び出しに渡せます。次の例では、`mpl_toolkits`を使ってプロットの軸と凡例の軸を水平方向に揃え、幅を変更しています。
+
+```python title="In [8]"
+# Plot population estimates with an accurate legend
+import matplotlib.pyplot as plt
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+fig, ax = plt.subplots(1, 1)
+divider = make_axes_locatable(ax)
+cax = divider.append_axes("bottom", size="5%", pad=0.5)
+chicago.plot(
+    column="POP2010",
+    ax=ax,
+    legend=True,
+    cax=cax,
+    legend_kwds={"label": "Population in 2010", "orientation": "horizontal"},
+);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/05.webp)
+
+カラーバーをプロット自体と正確に揃えたい場合は、compressedレイアウトを使えます。
+
+```python title="In [9]"
+# Plot population estimates with an accurate legend
+fig, ax = plt.subplots(layout="compressed")
+chicago.plot(
+    column="POP2010",
+    ax=ax,
+    legend=True,
+    legend_kwds={"label": "Population in 2010", "orientation": "horizontal"},
+);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/06.webp)
+
+### 色の選択 {/* #mapping-3 */}
+
+`plot()`で使う色は、`cmap`オプションで変更することもできます。カラーマップの完全な一覧は、[Choosing Colormaps in Matplotlib](https://matplotlib.org/stable/tutorials/colors/colormaps.html)を参照してください。
+
+```python title="In [10]"
+chicago.plot(column='POP2010', cmap='OrRd');
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/07.webp)
+
+境界だけを表示したい場合に色を透明にするには、2つの方法があります。1つは`chicago.plot(facecolor="none", edgecolor="black")`とする方法です。ただし、`facecolor`に使う場合、`"none"`と`None`は意味が異なり、逆の働きをするため、大きな混乱を招くことがあります。`None`はmatplotlibに基づく「デフォルトの動作」をするので、`facecolor`に使うと実際には色が付きます。もう1つは`chicago.boundary.plot()`を使う方法です。こちらのほうが明示的でわかりやすい方法です。
+
+```python title="In [11]"
+chicago.boundary.plot();
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/08.webp)
+
+カラーマップのスケーリング方法は、`scheme`オプションでも操作できます（`mapclassify`がインストールされている場合。`conda install -c conda-forge mapclassify`でインストールできます）。`scheme`オプションには、mapclassifyが提供する任意の分類方式を設定できます（`'box_plot'`、`'equal_interval'`、`'fisher_jenks'`、`'fisher_jenks_sampled'`、`'headtail_breaks'`、`'jenks_caspall'`、`'jenks_caspall_forced'`、`'jenks_caspall_sampled'`、`'max_p_classifier'`、`'maximum_breaks'`、`'natural_breaks'`、`'quantiles'`、`'percentiles'`、`'std_mean'`、`'user_defined'`など）。引数は`classification_kwds`辞書で渡せます。これらの地図分類方式の詳細は、[mapclassifyのドキュメント](https://pysal.org/mapclassify)を参照してください。
+
+```python title="In [12]"
+chicago.plot(column='POP2010', cmap='OrRd', scheme='quantiles');
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/09.webp)
+
+### 欠損データ {/* #mapping-4 */}
+
+欠損値を含むデータをプロットしたい場合があります。一部のフィーチャについて、値が単にわからないという場合です。GeoPandasは、デフォルトではそのようなフィーチャを無視します。
+
+```python title="In [13]"
+import numpy as np
+chicago.loc[np.random.choice(chicago.index, 30), 'POP2010'] = np.nan
+chicago.plot(column='POP2010');
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/10.webp)
+
+ただし、`missing_kwds`を渡すと、NoneやNaNを含むフィーチャのスタイルとラベルを指定できます。
+
+```python title="In [14]"
+chicago.plot(column='POP2010', missing_kwds={'color': 'lightgrey'});
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/11.webp)
+
+```python title="In [15]"
+chicago.plot(
+    column="POP2010",
+    legend=True,
+    scheme="quantiles",
+    figsize=(15, 10),
+    missing_kwds={
+        "color": "lightgrey",
+        "edgecolor": "red",
+        "hatch": "///",
+        "label": "Missing values",
+    },
+);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/12.webp)
+
+## 背景タイル {/* #mapping-5 */}
+
+背景タイルは、プロットしたジオメトリの下に、文脈を示すWeb（またはローカル）の地図画像を追加します。デフォルトのプロバイダー（`OpenStreetMap.HOT`）を使うには、`tiles=True`を渡します。これには[contextily](https://contextily.readthedocs.io/en/latest/)パッケージのインストールが必要です。
+
+```python title="In [16]"
+groceries.plot(tiles=True);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/13.webp)
+
+あるいは、[xyzservices](https://xyzservices.readthedocs.io/en/latest/)で利用できる任意のプロバイダーの名前や、`contextily`がサポートするその他のものを渡せます。
+
+```python title="In [17]"
+groceries.plot(tiles="OpenStreetMap DE");
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/14.webp)
+
+タイルプロバイダーは通常、帰属表示を求めています。GeoPandasは、利用できる場合はデフォルトでプロバイダーの帰属表示を追加しますが、`attr`でカスタマイズしたり、帰属表示がない場合に独自のものを追加したりできます。たとえば、各サブプロットにではなく、一度だけ表示したい場合は次のようにします。
+
+```python title="In [18]"
+tiles = [
+    "OpenStreetMap CAT",
+    "OpenStreetMap DE",
+]
+
+fig, axs = plt.subplots(1, 2)
+for ax, t in zip(axs, tiles):
+    groceries.plot(tiles=t, attr="", ax=ax)
+    ax.set_title(t)
+    ax.set_axis_off()
+fig.suptitle("(C) OpenStreetMap contributors, Tiles courtesy of Breton OpenStreetMap Team", y=0.05);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/15.webp)
+
+デフォルトでは、GeoPandasは画像をデータのCRSに合わせて変形するよう`contextily`に強制します。そのため、地図がぼやけることがあります。これを避けるには、先にデータをWebメルカトル（EPSG:3857）に再投影します。
+
+```python title="In [19]"
+groceries.to_crs(epsg=3857).plot(tiles=True);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/16.webp)
+
+背景タイルのその他のカスタマイズは、[専用の例](https://geopandas.org/en/stable/gallery/plotting_basemap_background.html)で示しているように、`contextily`で直接行ってください。
+
+## 地図のその他のカスタマイズ {/* #mapping-6 */}
+
+上で見たように、GeoPandasは、座標参照系に保存されている各軸の単位の情報を使い、それをラベルとして表示します。これは`add_labels`キーワードで無効にできます。
+
+```python title="In [20]"
+ax = chicago.plot(add_labels=False);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/17.webp)
+
+しかし、地図には通常、座標の表示も必要ありません。軸のメソッド`set_axis_off()`または`axis("off")`を使って、軸全体を非表示にできます。
+
+```python title="In [21]"
+ax = chicago.plot()
+ax.set_axis_off();
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/18.webp)
+
+## レイヤーを重ねた地図 {/* #mapping-7 */}
+
+複数のレイヤーを持つ地図を作る方法は2つあります。1つはより簡潔な方法、もう1つはもう少し柔軟な方法です。
+
+ただし、地図を組み合わせる前に、必ずすべてが共通のCRSを共有している（つまり位置が揃う）ことを確認してください。
+
+```python title="In [22]"
+# Look at groceries
+# Note use of standard `pyplot` line style options
+groceries.plot(marker='*', color='green', markersize=5);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/19.webp)
+
+```python title="In [23]"
+# Check crs
+groceries = groceries.to_crs(chicago.crs)
+
+# Now you can overlay over the outlines
+```
+
+### 方法1：matplotlibのfigureをGeoPandasに作成させる {/* #mapping-8 */}
+
+簡単な方法は、最初の`plot`の呼び出しに`Axes`を定義させ、後続の`plot`の呼び出しで`ax`キーワードを介してそれを使うことです。
+
+```python title="In [24]"
+base = chicago.plot(color='white', edgecolor='black')
+groceries.plot(ax=base, marker='o', color='red', markersize=5);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/20.webp)
+
+### 方法2：matplotlibのfigureを手動で作成する {/* #mapping-9 */}
+
+もう1つの方法は、先に`Axes`オブジェクトを定義し、両方に渡すことです。
+
+```python title="In [25]"
+fig, ax = plt.subplots()
+
+chicago.plot(ax=ax, color='white', edgecolor='black')
+groceries.plot(ax=ax, marker='o', color='red', markersize=5)
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/21.webp)
+
+### レイヤーの凡例 {/* #mapping-10 */}
+
+各レイヤーの`label`を定義し、それを使ってmatplotlibで各レイヤーの凡例を生成できます。
+
+```python title="In [26]"
+base = chicago.plot(color='white', edgecolor='black', label="Community")
+groceries.plot(ax=base, marker='o', color='red', markersize=5, label="Grocery")
+plt.legend();
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/22.webp)
+
+### プロット内の複数レイヤーの順序を制御する {/* #mapping-11 */}
+
+複数のレイヤーをプロットする場合は、`zorder`を使ってレイヤーを描画する順序を制御します。`zorder`が小さいほどレイヤーは地図の下側になり、大きいほど上側になります。
+
+`zorder`を指定しないと、ジオメトリタイプに基づくデフォルトの順序に従い、cities（ポイント）はworld（ポリゴン）の下にプロットされます。
+
+```python title="In [27]"
+ax = groceries.plot(color='k')
+chicago.plot(ax=ax);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/23.webp)
+
+citiesの`zorder`をworldより大きく設定すると、上に移動できます。
+
+```python title="In [28]"
+ax = groceries.plot(color='k', zorder=2)
+chicago.plot(ax=ax, zorder=1);
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/24.webp)
+
+:::note[訳注]
+
+原文はcities／worldと書いていますが、コードではそれぞれ`groceries`と`chicago`に当たります。
+
+:::
+
+## pandasのプロット {/* #mapping-12 */}
+
+プロットメソッドでは、デフォルトの`geo`プロットに加えて、pandasのさまざまなプロットスタイルも使えます。これらには`plot()`の`kind`キーワード引数でアクセスでき、次のものがあります。
+
+- `geo`：地図
+- `line`：折れ線グラフ
+- `bar`または`barh`：棒グラフ
+- `hist`：ヒストグラム
+- `box`：箱ひげ図
+- `kde`または`density`：密度プロット
+- `area`：面グラフ
+- `scatter`：散布図
+- `hexbin`：六角形ビンプロット
+- `pie`：円グラフ
+
+```python title="In [29]"
+chicago.plot(kind="scatter", x="POP2010", y="POP2000")
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/25.webp)
+
+`kind`キーワード引数を指定する代わりに、`GeoDataFrame.plot.<kind>`アクセサーメソッドを使ってこれらのプロットを作成することもできます。たとえば`hist`を使うと、シカゴのデータセットから、異なる2つの年の人口のヒストグラムをプロットできます。
+
+```python title="In [30]"
+chicago[["POP2000", "POP2010", "geometry"]].plot.hist(alpha=.4)
+```
+
+![地図作成とプロットのツール：直前のコードの出力図](./img/mapping/26.webp)
+
+詳細は、pandasのドキュメントの[Chart visualization](https://pandas.pydata.org/pandas-docs/stable/user_guide/visualization.html)を参照してください。
+
+## その他の資料 {/* #mapping-13 */}
+
+- [コロプレス図](./choropleth.mdx)
+- [カテゴリ別地図](./categorical.mdx)
+
+## 練習問題 {/* #mapping-14 */}
+
+:::note[訳注]
+
+原文にはない、訳者が作成した問題です。データは練習用に作った架空のものを含みます。
+
+:::
+
+先に、次の準備コードを実行してください。
+
+```python
+from shapely.geometry import Point, box
+
+areas = geopandas.GeoDataFrame(
+    {"name": ["A", "B", "C"], "pop": [100, None, 300]},
+    geometry=[box(139.0, 35.0, 139.4, 35.4), box(139.4, 35.0, 139.8, 35.4), box(139.8, 35.0, 140.2, 35.4)],
+    crs="EPSG:4326",
+)
+stores = geopandas.GeoDataFrame(
+    geometry=[Point(139.2, 35.2), Point(139.6, 35.1), Point(140.0, 35.3)], crs="EPSG:4326"
+)
+```
+
+### 問1　結果を予想する {/* #mapping-15 */}
+
+`areas.plot(column="pop")`とすると、値が欠けているBはどう描かれるでしょうか。Bを灰色で示すにはどうしますか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+fig, axs = plt.subplots(1, 2, figsize=(9, 2.6))
+areas.plot(column="pop", ax=axs[0])
+areas.plot(column="pop", ax=axs[1], missing_kwds={"color": "lightgrey"})
+axs[0].set_title("default")
+axs[1].set_title("missing_kwds");
+```
+
+![練習問題の図](./img/mapping/27.webp)
+
+デフォルトでは欠損値の図形は描かれず、左の図のように空白になります。「値がない」のか「地域がない」のか区別できないので、`missing_kwds`で示すほうが親切です。
+
+</details>
+
+### 問2　コードを書く {/* #mapping-16 */}
+
+`areas`を白地に黒の枠線で描き、その上に`stores`を赤い点で重ねてください。軸は消します。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+ax = areas.plot(color="white", edgecolor="black", figsize=(6, 2.6))
+stores.plot(ax=ax, color="red", markersize=40)
+ax.set_axis_off();
+```
+
+![練習問題の図](./img/mapping/28.webp)
+
+1回目の`plot()`が返す`ax`を、2回目に渡すのがポイントです。`ax`を渡さないと、別々の図になります。
+
+</details>
+
+### 問3　間違いを見つける {/* #mapping-17 */}
+
+`stores_m = stores.to_crs(epsg=3857)`を`areas`に重ねたら、地図が潰れて何も見えなくなりました。エラーは出ていません。なぜでしょうか。
+
+<details>
+<summary>答えを見る</summary>
+
+```python
+stores_m = stores.to_crs(epsg=3857)
+print("areas :", areas.total_bounds)
+print("stores:", stores_m.total_bounds.round())
+
+ax = areas.plot(color="white", edgecolor="black", figsize=(6, 2.6))
+stores_m.to_crs(areas.crs).plot(ax=ax, color="red", markersize=40);
+```
+
+```text title="出力"
+areas : [139.   35.  140.2  35.4]
+stores: [15495673.  4177479. 15584729.  4204725.]
+```
+
+![練習問題の図](./img/mapping/29.webp)
+
+`areas`は度、`stores_m`はメートルで、数字の大きさがまったく違います。`plot()`はCRSを自動では揃えないので、重ねる前に`to_crs(areas.crs)`で揃えます。
+
+</details>

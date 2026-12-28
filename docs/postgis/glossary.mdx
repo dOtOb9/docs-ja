@@ -1,0 +1,89 @@
+---
+title: "付録 B: 用語集"
+---
+
+<SourceLinks source="https://postgis.net/workshops/en/postgis-intro/glossary.html" ja="https://postgis.net/workshops/ja/postgis-intro/glossary.html" />
+
+### CRS {/* #term-CRS */}
+
+"coordinate reference system" の略で、日本語では「空間参照系」です。地理座標系と投影座標系からなります。
+
+### GDAL {/* #term-GDAL */}
+
+[Geospatial Data Abstraction Library](http://gdal.org), で "GOO-duhl" と発音します。非常に多数のフォーマットに対応したオープンソースのラスタアクセスライブラリで、オープンソースソフトウェアでもプロプライエタリソフトウェアでも幅広く使われています。
+
+### GeoJSON {/* #term-GeoJSON */}
+
+JSONは "Javascript Object Notation"、すなわちJavaScript処理系が非常に高速に読み取れるテキストフォーマットです。空間データでは拡張仕様である [GeoJSON](http://geojson.org) が一般的に使われています。
+
+### GIS {/* #term-GIS */}
+
+[Geographic information system](http://en.wikipedia.org/wiki/Geographic_information_system) の略で、日本語では [「地理情報システム」](https://ja.wikipedia.org/wiki/%E5%9C%B0%E7%90%86%E6%83%85%E5%A0%B1%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0) と言われます。位置と連携するデータを取得し、格納し、解析し、管理し、表示するシステムです。
+
+### GML {/* #term-GML */}
+
+[Geography Markup Language](http://www.opengeospatial.org/standards/gml). の略です。GMLは、空間地物情報を表現するための [OGC](#term-OGC) 標準のXMLフォーマットです。
+
+### JSON {/* #term-JSON */}
+
+"[Javascript Object Notation](http://en.wikipedia.org/wiki/JSON)" の略で、JavaScript処理系が非常に高速に読み取れるテキストフォーマットです。空間データでは拡張仕様である [GeoJSON](http://geojson.org) が一般的に使われています。
+
+### JSTL {/* #term-JSTL */}
+
+"JavaServer Page Template Library" の略で、[JSP](#term-JSP) のタグライブラリで、JSPで処理される多数の標準関数 (データベースクエリ、反復、条件) を簡単な構文にカプセル化します。
+
+### JSP {/* #term-JSP */}
+
+"JavaServer Pages" の略で、マークアップとJava手続きコードの混ぜ込みを可能にするJavaサーバアプリケーション用スクリプトシステムです。
+
+### KML {/* #term-KML */}
+
+"Keyhole Markup Language" の略で、Google Earth で使われる空間データの XML フォーマットです。Google Earth はもともとは "Keyhole" という名前の会社が開発していたので、名前に (今となっては知られていない) 参照があります。
+
+### OGC {/* #term-OGC */}
+
+[Open Geospatial Consortium](http://opengeospatial.org/) の略で、地理サービスの仕様を開発する標準団体です。
+
+### OSGeo {/* #term-OSGeo */}
+
+[Open Source Geospatial Foundation](http://osgeo.org) の略で、専らオープンソース地理空間ソフトウェアの促進とサポートを行う非営利財団です。
+
+### SFSQL {/* #term-SFSQL */}
+
+[Simple Features for SQL](http://www.opengeospatial.org/standards/sfs) の略で、[OGC](#term-OGC) が標準の空間データベースを構成する型や関数を定義して得られた仕様です。
+
+### SLD {/* #term-SLD */}
+
+[Styled Layer Descriptor](http://www.opengeospatial.org/standards/sld) の略で、[OGC](#term-OGC) がベクタの地物の地図レンダリングを記述するためのフォーマットを定義することで得られた仕様です。
+
+### SRID {/* #term-SRID */}
+
+"Spatial reference ID" (空間参照識別子) の略で、特定の「座標参照系」に割り当てられた一意の番号です。PostGIS の **spatial\_ref\_sys** テーブルには Well-Known の SRID 値と座標参照系のテキスト表現の巨大なコレクションがあります。
+
+### SQL {/* #term-SQL */}
+
+"[Structured query language](http://en.wikipedia.org/wiki/SQL)" の略で、リレーショナルデータベースの問い合わせに使われる標準の手段です。
+
+### SQL/MM {/* #term-SQL-MM */}
+
+[SQL Multimedia](http://www.fer.hr/_download/repository/SQLMM_Spatial-_The_Standard_to_Manage_Spatial_Data_in_Relational_Database_Systems.pdf) の意味です。拡張タイプに関する節が複数に分かれていて、空間タイプの充実した節があります。
+
+### SVG {/* #term-SVG */}
+
+"[Scalable vector graphics](http://en.wikipedia.org/wiki/Scalable_Vector_Graphics)" の略で、2次元ベクタグラフィックを記述するXMLベースのファイルフォーマットの仕様のファミリです。静的と動的 (インタラクティブやアニメーションなど) の両方に対応します。
+
+### WFS {/* #term-WFS */}
+
+[Web Feature Service](http://www.opengeospatial.org/standards/wfs) の略で、[OGC](#term-OGC) が、ウェブ横断的に地理的地物の読み書きを行うインタフェースを定義することで得られた仕様です。
+
+### WMS {/* #term-WMS */}
+
+[Web Map Service](http://www.opengeospatial.org/standards/wms) の略で、[OGC](#term-OGC) がウェブ横断的に地図画像描画の要求のためのインタフェースを定義することで得られた仕様です。
+
+### WKB {/* #term-WKB */}
+
+"Well-known binary" の略です。Simple Features for SQL 仕様 ([SFSQL](#term-SFSQL)) で記述されている、ジオメトリのバイナリ表現を参照します。
+
+### WKT {/* #term-WKT */}
+
+"[Well-known text](http://en.wikipedia.org/wiki/Well-known_text)" の略です。"POINT", "LINESTRING", "POLYGON" 等で始まるジオメトリのテキスト表現のいずれかを参照します。または、"PROJCS", "GEOGCS" 等で始まる [CRS](#term-CRS) のテキスト表現を参照します。Well-Known テキスト表現は [OGC](#term-OGC) 標準ですが、自身による仕様書がありません。(ジオメトリ用とCRS用の) WKT の最初の記述は [SFSQL](#term-SFSQL) 1.0 仕様書に見られます。

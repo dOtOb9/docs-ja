@@ -1,0 +1,19 @@
+import MDXComponents from '@theme-original/MDXComponents';
+import Anchor from '@site/src/components/Anchor';
+import LiveDiagram from '@site/src/components/LiveDiagram';
+import LiveExample from '@site/src/components/LiveExample';
+import OriginalFigure from '@site/src/components/OriginalFigure';
+import PageLinks from '@site/src/components/PageLinks';
+import SetOperations from '@site/src/components/SetOperations';
+import SourceLinks from '@site/src/components/SourceLinks';
+
+export default {
+  ...MDXComponents,
+  Anchor,
+  LiveDiagram,
+  LiveExample,
+  OriginalFigure,
+  PageLinks,
+  SetOperations,
+  SourceLinks,
+};

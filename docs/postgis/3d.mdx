@@ -1,0 +1,135 @@
+---
+title: "3次元"
+---
+
+<SourceLinks source="https://postgis.net/workshops/en/postgis-intro/3d.html" ja="https://postgis.net/workshops/ja/postgis-intro/3d.html" />
+
+## 3次元ジオメトリー {/* #d-geometries */}
+
+ここまで X, Y 座標だけを持つ 2次元ジオメトリーで作業をしてきていました。しかし PostGIS は全てのジオメトリータイプでさらなる次元に対応しています。"Z" 座標で高さ情報を追加できますし、"M" 座標値で付加的な次元情報 (一般的には時間、道路距離、河川距離)を追加できます。
+
+3次元と 4次元のジオメトリーでは、座標次元は頂点の座標値として追加され、追加次元をどう解釈するかを示すようにジオメトリータイプが拡張されます。追加次元によってプリミティブなジオメトリーから三つずつの拡張ジオメトリータイプが作られます。
+
+- Point (2次元) は PointZ, PointM, PointZM タイプに変化します。
+- Linestring (2次元) はLinestringZ, LinestringM, LinestringZM タイプに変化します。
+- Polygon (2次元) はPolygonZ, PolygonM, PolygonZM タイプに変化します。
+- 他も同じようになります。
+
+Well-Known Text ([WKT](./glossary.mdx#term-WKT)) では、高次元ジオメトリーのフォーマットは ISO SQL/MM 仕様で与えられています。高次元情報は、タイプ名の後に文字列を追加するだけです。高次元座標値は X/Y 情報の後に追加されます。次のようになります。
+
+- POINT ZM (1 2 3 4)
+- LINESTRING M (1 1 0, 1 2 0, 1 3 1, 2 2 0)
+- POLYGON Z ((0 0 0, 0 1 0, 1 1 0, 1 0 0, 0 0 0))
+
+ST\_AsText() 関数は 3次元や 4次元を扱う時には上のような表現を返します。
+
+Well-Known Binary ([WKB](./glossary.mdx#term-WKB)) では、高次元ジオメトリーのフォーマットは ISO SQL/MM 仕様で与えられています。BNF 形式のフォーマットについては [https://git.osgeo.org/gitea/postgis/postgis/src/branch/master/doc/bnf-wkb.txt](https://git.osgeo.org/gitea/postgis/postgis/src/branch/master/doc/bnf-wkb.txt) にあります。
+
+標準タイプの高次元形式だけでなく、PostGIS には 3次元空間で意味を持つ新タイプは次の通りです。
+
+- TIN は三角網のメッシュをデータベース内の行として作る時に使います。
+- POLYHEDRALSURFACE はデータベースで立体オブジェクトを作る時に使います。
+
+これらのタイプは 3次元オブジェクトのモデルのためのものですので Z 形式を使うことで意味が出ます。POLYHEDRALSURFACE Z の例として 1単位の立方体を次に示します。
+
+```text
+POLYHEDRALSURFACE Z (
+  ((0 0 0, 0 1 0, 1 1 0, 1 0 0, 0 0 0)),
+  ((0 0 0, 0 1 0, 0 1 1, 0 0 1, 0 0 0)),
+  ((0 0 0, 1 0 0, 1 0 1, 0 0 1, 0 0 0)),
+  ((1 1 1, 1 0 1, 0 0 1, 0 1 1, 1 1 1)),
+  ((1 1 1, 1 0 1, 1 0 0, 1 1 0, 1 1 1)),
+  ((1 1 1, 1 1 0, 0 1 0, 0 1 1, 1 1 1))
+)
+```
+
+## 3次元関数 {/* #d-functions */}
+
+3次元オブジェクト間の関係を計算するために作られた関数が次の通り多数あります:
+
+- ST\_3DClosestPoint — g1 上の g2 に最も近い 3次元ポイントを返します。これは 3次元最短線の始点です。
+- ST\_3DDistance — ジオメトリー型に対しては、二つのジオメトリーの 3次元デカルト距離 (空間参照系に基づく) の最小値を投影参照系の単位で返します。
+- ST\_3DDWithin — 3次元 (XYZ) ジオメトリタイプに対して、二つのジオメトリが 3次元距離が指定した距離以内なら true を返します。
+- ST\_3DDFullyWithin — 全ての 3次元ジオメトリの互いの距離が指定した距離以内なら true を返します。
+- ST\_3DIntersects — ジオメトリが 3次元空間で「空間的にインタセクトする」場合には TRUE を返します。ポイントとラインストリングのみ有効です。
+- ST\_3DLongestLine — 二つのジオメトリーの間の 3次元最長距離を返します。
+- ST\_3DMaxDistance — ジオメトリー型に対しては、二つのジオメトリーの 3次元デカルト距離 (空間参照系に基づく) の最大値を投影参照系の単位で返します。
+- ST\_3DShortestLine — 二つのジオメトリの 3次元最短ラインを返します。
+
+ST\_3DDistance 関数を使って単位立方体とポイントとの間の距離の計算は次のようにできます。
+
+```sql
+-- This is really the distance between the top corner
+-- and the point.
+SELECT ST_3DDistance(
+  'POLYHEDRALSURFACE Z (
+    ((0 0 0, 0 1 0, 1 1 0, 1 0 0, 0 0 0)),
+    ((0 0 0, 0 1 0, 0 1 1, 0 0 1, 0 0 0)),
+    ((0 0 0, 1 0 0, 1 0 1, 0 0 1, 0 0 0)),
+    ((1 1 1, 1 0 1, 0 0 1, 0 1 1, 1 1 1)),
+    ((1 1 1, 1 0 1, 1 0 0, 1 1 0, 1 1 1)),
+    ((1 1 1, 1 1 0, 0 1 0, 0 1 1, 1 1 1))
+  )'::geometry,
+  'POINT Z (2 2 2)'::geometry
+);
+
+-- So here's a shorter form.
+SELECT ST_3DDistance(
+  'POINT Z (1 1 1)'::geometry,
+  'POINT Z (2 2 2)'::geometry
+);
+
+-- Both return 1.73205080756888 == sqrt(3) as expected
+```
+
+## N次元インデックス {/* #n-d-indexes */}
+
+高次元データを持つと、インデックスを有効にすることになるかも知れません。しかしながら、多次元インデックスを適用する前に全ての次元内でのデータの分布について十分に検討するべきです。
+
+インデックスはデータベースが WHERE 条件の結果として返す行を大幅に削減する場合に限って使えます。高次元インデックスを有効に使用するには、ユーザが作ろうとするクエリーに対してデータが次元の広い範囲にわたっていなければなりません。
+
+- DEM ポイント集合は 3次元インデックスの「不十分な」候補になるかも知れません。クエリーがポイントの2次元ボックスを抽出することになり、ポイント集合を Z 値で薄切りにしようとすることはほぼありません。
+- X/Y/T 空間での GPS トラックは、GPS トラックが互いに周期的に全ての次元に及ぶ (たとえば同じ道程を違う時刻に何度も通る) 場合には、3次元インデックスの「良い」候補になるかも知れません。データセットの全ての次元で大きなばらつきが出るためです。
+
+多次元インデックスを任意次元のデータに作ることができます (混合次元であっても)。たとえば `nyc_streets` テーブル上に多次元インデックスを作るには次のようにします。
+
+```sql
+CREATE INDEX nyc_streets_gix_nd ON nyc_streets
+USING GIST (geom gist_geometry_ops_nd);
+```
+
+`gist_geometry_ops_nd` パラメーターで、PostGISに標準の 2次元インデックスでなく N次元インデックスを使うようになります。
+
+インデックスを構築すると、クエリー内でインデックス演算子`&&&`によってインデックスを使えるようになります。`&&&`は「バウンディングボックスの相互作用」としては `&&` と同じ意味ですが、入力ジオメトリの次元の全てを使うという意味が適用されます。次元が合致しないジオメトリは相互作用しません。
+
+```sql
+-- Returns true (both 3-D on the zero plane)
+SELECT 'POINT Z (1 1 0)'::geometry &&&
+       'POLYGON ((0 0 0, 0 2 0, 2 2 0, 2 0 0, 0 0 0))'::geometry;
+
+-- Returns false (one 2-D one 3-D)
+SELECT 'POINT Z (3 3 3)'::geometry &&&
+       'POLYGON ((0 0, 0 2, 2 2, 2 0, 0 0))'::geometry;
+
+-- Returns true (the volume around the linestring interacts with the point)
+SELECT 'LINESTRING Z(0 0 0, 1 1 1)'::geometry &&&
+       'POINT(0 1 1)'::geometry;
+```
+
+N次元インデックスを使って `nyc_streets` テーブル内を探索するには、2次元インデックス演算子 `&&` から `&&&` 演算子に変更するだけです。
+
+```sql
+-- N-D index operator
+SELECT gid, name
+FROM nyc_streets
+WHERE geom &&&
+      ST_SetSRID('LINESTRING(586785 4492901,587561 4493037)'::geometry,26918);
+
+-- 2-D index operator
+SELECT gid, name
+FROM nyc_streets
+WHERE geom &&
+      ST_SetSRID('LINESTRING(586785 4492901,587561 4493037)'::geometry,26918);
+```
+
+結果は同じなはずです。一般に N次元インデックスは 2次元インデックスと比べて少し遅いです。N次元インデックスの使用は、N次元クエリで実行するクエリーの選択性が向上すると確信できる場合だけにしてください。

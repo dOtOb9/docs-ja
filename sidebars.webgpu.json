@@ -1,0 +1,180 @@
+[
+  "webgpu/index",
+  {
+    "type": "category",
+    "label": "基本",
+    "items": [
+      "webgpu/webgpu-fundamentals",
+      {
+        "type": "category",
+        "label": "シェーダへのデータ渡し",
+        "items": [
+          "webgpu/webgpu-inter-stage-variables",
+          "webgpu/webgpu-uniforms",
+          "webgpu/webgpu-storage-buffers",
+          "webgpu/webgpu-vertex-buffers",
+          {
+            "type": "category",
+            "label": "テクスチャ",
+            "items": [
+              "webgpu/webgpu-textures",
+              "webgpu/webgpu-importing-textures",
+              "webgpu/webgpu-textures-external-video",
+              "webgpu/webgpu-cube-maps",
+              "webgpu/webgpu-storage-textures",
+              "webgpu/webgpu-multisampling"
+            ]
+          },
+          {
+            "type": "link",
+            "label": "Immediates（英語）",
+            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-immediates.html"
+          },
+          "webgpu/webgpu-constants",
+          {
+            "type": "link",
+            "label": "Miscellaneous Shader Input（英語）",
+            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-miscellaneous-input.html"
+          }
+        ]
+      },
+      "webgpu/webgpu-memory-layout",
+      "webgpu/webgpu-transparency",
+      "webgpu/webgpu-bind-group-layouts",
+      "webgpu/webgpu-copying-data",
+      "webgpu/webgpu-limits-and-features",
+      "webgpu/webgpu-timing",
+      "webgpu/webgpu-wgsl",
+      "webgpu/webgpu-how-it-works",
+      "webgpu/webgpu-compatibility-mode"
+    ]
+  },
+  {
+    "type": "category",
+    "label": "3Dの数学",
+    "items": [
+      "webgpu/webgpu-translation",
+      "webgpu/webgpu-rotation",
+      "webgpu/webgpu-scale",
+      "webgpu/webgpu-matrix-math",
+      "webgpu/webgpu-orthographic-projection",
+      "webgpu/webgpu-perspective-projection",
+      "webgpu/webgpu-cameras",
+      "webgpu/webgpu-matrix-stacks",
+      "webgpu/webgpu-scene-graphs"
+    ]
+  },
+  {
+    "type": "category",
+    "label": "ライト",
+    "items": [
+      "webgpu/webgpu-lighting-directional",
+      "webgpu/webgpu-lighting-point",
+      "webgpu/webgpu-lighting-spot"
+    ]
+  },
+  {
+    "type": "category",
+    "label": "テクニック",
+    "items": [
+      {
+        "type": "category",
+        "label": "2D",
+        "items": [
+          "webgpu/webgpu-large-triangle-to-cover-clip-space"
+        ]
+      },
+      {
+        "type": "category",
+        "label": "3D",
+        "items": [
+          "webgpu/webgpu-environment-maps",
+          "webgpu/webgpu-skybox"
+        ]
+      },
+      {
+        "type": "category",
+        "label": "ポストプロセッシング",
+        "items": [
+          "webgpu/webgpu-post-processing",
+          {
+            "type": "link",
+            "label": "Image Adjustments（英語）",
+            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-image-adjustments.html"
+          },
+          {
+            "type": "link",
+            "label": "1D Lookup Table (LUT)（英語）",
+            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-1dlut.html"
+          },
+          {
+            "type": "link",
+            "label": "3D Lookup Table (LUT)（英語）",
+            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-3dlut.html"
+          }
+        ]
+      },
+      {
+        "type": "category",
+        "label": "エディタの部品",
+        "items": [
+          {
+            "type": "link",
+            "label": "Highlighting（英語）",
+            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-highlighting.html"
+          },
+          {
+            "type": "link",
+            "label": "Camera Controls（英語）",
+            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-camera-controls.html"
+          },
+          {
+            "type": "link",
+            "label": "Picking（英語）",
+            "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-picking.html"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "コンピュートシェーダ",
+    "items": [
+      "webgpu/webgpu-compute-shaders",
+      "webgpu/webgpu-compute-shaders-histogram",
+      "webgpu/webgpu-compute-shaders-histogram-part-2"
+    ]
+  },
+  {
+    "type": "category",
+    "label": "その他のトピック",
+    "items": [
+      {
+        "type": "link",
+        "label": "Resizing the Canvas（英語）",
+        "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-resizing-the-canvas.html"
+      },
+      "webgpu/webgpu-multiple-canvases",
+      "webgpu/webgpu-points",
+      "webgpu/webgpu-from-webgl",
+      "webgpu/webgpu-optimization",
+      "webgpu/webgpu-debugging",
+      "webgpu/webgpu-resources",
+      "webgpu/webgpu-wgsl-function-reference",
+      {
+        "type": "link",
+        "label": "WGSL Offset Computer（英語）",
+        "href": "https://webgpufundamentals.org/webgpu/lessons/webgpu-wgsl-offset-computer.html"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "補足",
+    "items": [
+      "webgpu/webgpu-utils",
+      "webgpu/webgpu-rasterization"
+    ]
+  }
+]
