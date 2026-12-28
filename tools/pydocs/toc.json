@@ -1,0 +1,801 @@
+{
+ "numpy": {
+  "repo": "numpy",
+  "base": "https://numpy.org/doc/stable/",
+  "toc": [
+   {
+    "label": "入門",
+    "items": [
+     {
+      "id": "whatisnumpy",
+      "title": "What is NumPy?",
+      "src": "doc/source/user/whatisnumpy.rst",
+      "url": "user/whatisnumpy.html"
+     },
+     {
+      "id": "quickstart",
+      "title": "NumPy quickstart",
+      "src": "doc/source/user/quickstart.rst",
+      "url": "user/quickstart.html"
+     },
+     {
+      "id": "absolute_beginners",
+      "title": "NumPy: the absolute basics for beginners",
+      "src": "doc/source/user/absolute_beginners.rst",
+      "url": "user/absolute_beginners.html"
+     }
+    ]
+   },
+   {
+    "label": "基礎",
+    "items": [
+     {
+      "id": "basics_creation",
+      "title": "Array creation",
+      "src": "doc/source/user/basics.creation.rst",
+      "url": "user/basics.creation.html"
+     },
+     {
+      "id": "basics_indexing",
+      "title": "Indexing on ndarrays",
+      "src": "doc/source/user/basics.indexing.rst",
+      "url": "user/basics.indexing.html"
+     },
+     {
+      "id": "basics_io_genfromtxt",
+      "title": "Importing data with numpy.genfromtxt",
+      "src": "doc/source/user/basics.io.genfromtxt.rst",
+      "url": "user/basics.io.genfromtxt.html"
+     },
+     {
+      "id": "basics_types",
+      "title": "Data types",
+      "src": "doc/source/user/basics.types.rst",
+      "url": "user/basics.types.html"
+     },
+     {
+      "id": "basics_broadcasting",
+      "title": "Broadcasting",
+      "src": "doc/source/user/basics.broadcasting.rst",
+      "url": "user/basics.broadcasting.html"
+     },
+     {
+      "id": "basics_copies",
+      "title": "Copies and views",
+      "src": "doc/source/user/basics.copies.rst",
+      "url": "user/basics.copies.html"
+     },
+     {
+      "id": "basics_strings",
+      "title": "Working with Arrays of Strings And Bytes",
+      "src": "doc/source/user/basics.strings.rst",
+      "url": "user/basics.strings.html"
+     },
+     {
+      "id": "basics_rec",
+      "title": "Structured arrays",
+      "src": "doc/source/user/basics.rec.rst",
+      "url": "user/basics.rec.html"
+     },
+     {
+      "id": "basics_ufuncs",
+      "title": "Universal functions (.ufunc) basics",
+      "src": "doc/source/user/basics.ufuncs.rst",
+      "url": "user/basics.ufuncs.html"
+     }
+    ]
+   },
+   {
+    "label": "ハウツー",
+    "items": [
+     {
+      "id": "how-to-io",
+      "title": "Reading and writing files",
+      "src": "doc/source/user/how-to-io.rst",
+      "url": "user/how-to-io.html"
+     },
+     {
+      "id": "how-to-index",
+      "title": "How to index ndarrays",
+      "src": "doc/source/user/how-to-index.rst",
+      "url": "user/how-to-index.html"
+     },
+     {
+      "id": "how-to-verify-bug",
+      "title": "Verifying bugs and bug fixes in NumPy",
+      "src": "doc/source/user/how-to-verify-bug.rst",
+      "url": "user/how-to-verify-bug.html"
+     },
+     {
+      "id": "how-to-partition",
+      "title": "How to create arrays with regularly-spaced values",
+      "src": "doc/source/user/how-to-partition.rst",
+      "url": "user/how-to-partition.html"
+     },
+     {
+      "id": "how-to-print",
+      "title": "Printing NumPy Arrays",
+      "src": "doc/source/user/how-to-print.rst",
+      "url": "user/how-to-print.html"
+     },
+     {
+      "id": "how-to-how-to",
+      "title": "How to write a NumPy how-to",
+      "src": "doc/source/user/how-to-how-to.rst",
+      "url": "user/how-to-how-to.html"
+     }
+    ]
+   },
+   {
+    "label": "発展的な使い方と相互運用",
+    "items": [
+     {
+      "id": "basics_subclassing",
+      "title": "Subclassing ndarray",
+      "src": "doc/source/user/basics.subclassing.rst",
+      "url": "user/basics.subclassing.html"
+     },
+     {
+      "id": "basics_interoperability",
+      "title": "Interoperability with NumPy",
+      "src": "doc/source/user/basics.interoperability.rst",
+      "url": "user/basics.interoperability.html"
+     },
+     {
+      "id": "basics_dispatch",
+      "title": "Writing custom array containers",
+      "src": "doc/source/user/basics.dispatch.rst",
+      "url": "user/basics.dispatch.html"
+     },
+     {
+      "id": "byteswapping",
+      "title": "Byte-swapping",
+      "src": "doc/source/user/byteswapping.rst",
+      "url": "user/byteswapping.html"
+     },
+     {
+      "id": "misc",
+      "title": "Miscellaneous",
+      "src": "doc/source/user/misc.rst",
+      "url": "user/misc.html"
+     },
+     {
+      "id": "basics_performant_code",
+      "title": "Writing Performant NumPy Code with Multi-Core CPUs",
+      "src": "doc/source/user/basics.performant_code.rst",
+      "url": "user/basics.performant_code.html"
+     }
+    ]
+   },
+   {
+    "label": "NumPyの拡張",
+    "items": [
+     {
+      "id": "c-info_how-to-extend",
+      "title": "How to extend NumPy",
+      "src": "doc/source/user/c-info.how-to-extend.rst",
+      "url": "user/c-info.how-to-extend.html"
+     },
+     {
+      "id": "c-info_python-as-glue",
+      "title": "Using Python as glue",
+      "src": "doc/source/user/c-info.python-as-glue.rst",
+      "url": "user/c-info.python-as-glue.html"
+     },
+     {
+      "id": "c-info_ufunc-tutorial",
+      "title": "Writing your own ufunc",
+      "src": "doc/source/user/c-info.ufunc-tutorial.rst",
+      "url": "user/c-info.ufunc-tutorial.html"
+     },
+     {
+      "id": "c-info_beyond-basics",
+      "title": "Beyond the basics",
+      "src": "doc/source/user/c-info.beyond-basics.rst",
+      "url": "user/c-info.beyond-basics.html"
+     }
+    ]
+   },
+   {
+    "id": "troubleshooting-importerror",
+    "title": "Troubleshooting",
+    "src": "doc/source/user/troubleshooting-importerror.rst",
+    "url": "user/troubleshooting-importerror.html"
+   }
+  ]
+ },
+ "pandas": {
+  "repo": "pandas",
+  "base": "https://pandas.pydata.org/docs/",
+  "alias": {
+   "DataFrameGroupBy.sum": "api.typing.DataFrameGroupBy.sum",
+   "offsets.BusinessDay": "tseries.offsets.BusinessDay"
+  },
+  "toc": [
+   {
+    "id": "10min",
+    "title": "10 minutes to pandas",
+    "src": "doc/source/user_guide/10min.rst",
+    "url": "user_guide/10min.html"
+   },
+   {
+    "label": "はじめてのチュートリアル",
+    "items": [
+     {
+      "id": "01_table_oriented",
+      "title": "What kind of data does pandas handle?",
+      "src": "doc/source/getting_started/intro_tutorials/01_table_oriented.rst",
+      "url": "getting_started/intro_tutorials/01_table_oriented.html"
+     },
+     {
+      "id": "02_read_write",
+      "title": "How do I read and write tabular data?",
+      "src": "doc/source/getting_started/intro_tutorials/02_read_write.rst",
+      "url": "getting_started/intro_tutorials/02_read_write.html"
+     },
+     {
+      "id": "03_subset_data",
+      "title": "How do I select a subset of a DataFrame?",
+      "src": "doc/source/getting_started/intro_tutorials/03_subset_data.rst",
+      "url": "getting_started/intro_tutorials/03_subset_data.html"
+     },
+     {
+      "id": "04_plotting",
+      "title": "How do I create plots in pandas?",
+      "src": "doc/source/getting_started/intro_tutorials/04_plotting.rst",
+      "url": "getting_started/intro_tutorials/04_plotting.html"
+     },
+     {
+      "id": "05_add_columns",
+      "title": "How to create new columns derived from existing columns",
+      "src": "doc/source/getting_started/intro_tutorials/05_add_columns.rst",
+      "url": "getting_started/intro_tutorials/05_add_columns.html"
+     },
+     {
+      "id": "06_calculate_statistics",
+      "title": "How to calculate summary statistics",
+      "src": "doc/source/getting_started/intro_tutorials/06_calculate_statistics.rst",
+      "url": "getting_started/intro_tutorials/06_calculate_statistics.html"
+     },
+     {
+      "id": "07_reshape_table_layout",
+      "title": "How to reshape the layout of tables",
+      "src": "doc/source/getting_started/intro_tutorials/07_reshape_table_layout.rst",
+      "url": "getting_started/intro_tutorials/07_reshape_table_layout.html"
+     },
+     {
+      "id": "08_combine_dataframes",
+      "title": "How to combine data from multiple tables",
+      "src": "doc/source/getting_started/intro_tutorials/08_combine_dataframes.rst",
+      "url": "getting_started/intro_tutorials/08_combine_dataframes.html"
+     },
+     {
+      "id": "09_timeseries",
+      "title": "How to handle time series data with ease",
+      "src": "doc/source/getting_started/intro_tutorials/09_timeseries.rst",
+      "url": "getting_started/intro_tutorials/09_timeseries.html"
+     },
+     {
+      "id": "10_text_data",
+      "title": "How to manipulate textual data",
+      "src": "doc/source/getting_started/intro_tutorials/10_text_data.rst",
+      "url": "getting_started/intro_tutorials/10_text_data.html"
+     }
+    ]
+   },
+   {
+    "label": "ユーザーガイド",
+    "items": [
+     {
+      "id": "dsintro",
+      "title": "Intro to data structures",
+      "src": "doc/source/user_guide/dsintro.rst",
+      "url": "user_guide/dsintro.html"
+     },
+     {
+      "id": "basics",
+      "title": "Essential basic functionality",
+      "src": "doc/source/user_guide/basics.rst",
+      "url": "user_guide/basics.html"
+     },
+     {
+      "id": "io",
+      "title": "IO tools (text, CSV, HDF5, ...)",
+      "src": "doc/source/user_guide/io.rst",
+      "url": "user_guide/io.html"
+     },
+     {
+      "id": "pyarrow",
+      "title": "PyArrow Functionality",
+      "src": "doc/source/user_guide/pyarrow.rst",
+      "url": "user_guide/pyarrow.html"
+     },
+     {
+      "id": "indexing",
+      "title": "Indexing and selecting data",
+      "src": "doc/source/user_guide/indexing.rst",
+      "url": "user_guide/indexing.html"
+     },
+     {
+      "id": "advanced",
+      "title": "MultiIndex / advanced indexing",
+      "src": "doc/source/user_guide/advanced.rst",
+      "url": "user_guide/advanced.html"
+     },
+     {
+      "id": "merging",
+      "title": "Merge, join, concatenate and compare",
+      "src": "doc/source/user_guide/merging.rst",
+      "url": "user_guide/merging.html"
+     },
+     {
+      "id": "reshaping",
+      "title": "Reshaping and pivot tables",
+      "src": "doc/source/user_guide/reshaping.rst",
+      "url": "user_guide/reshaping.html"
+     },
+     {
+      "id": "text",
+      "title": "Working with text data",
+      "src": "doc/source/user_guide/text.rst",
+      "url": "user_guide/text.html"
+     },
+     {
+      "id": "missing_data",
+      "title": "Working with missing data",
+      "src": "doc/source/user_guide/missing_data.rst",
+      "url": "user_guide/missing_data.html"
+     },
+     {
+      "id": "duplicates",
+      "title": "Duplicate Labels",
+      "src": "doc/source/user_guide/duplicates.rst",
+      "url": "user_guide/duplicates.html"
+     },
+     {
+      "id": "categorical",
+      "title": "Categorical data",
+      "src": "doc/source/user_guide/categorical.rst",
+      "url": "user_guide/categorical.html"
+     },
+     {
+      "id": "integer_na",
+      "title": "Nullable integer data type",
+      "src": "doc/source/user_guide/integer_na.rst",
+      "url": "user_guide/integer_na.html"
+     },
+     {
+      "id": "boolean",
+      "title": "Nullable Boolean data type",
+      "src": "doc/source/user_guide/boolean.rst",
+      "url": "user_guide/boolean.html"
+     },
+     {
+      "id": "visualization",
+      "title": "Chart visualization",
+      "src": "doc/source/user_guide/visualization.rst",
+      "url": "user_guide/visualization.html"
+     },
+     {
+      "id": "style",
+      "title": "Table Visualization",
+      "src": "doc/source/user_guide/style.ipynb",
+      "url": "user_guide/style.html"
+     },
+     {
+      "id": "user_defined_functions",
+      "title": "User-Defined Functions (UDFs)",
+      "src": "doc/source/user_guide/user_defined_functions.rst",
+      "url": "user_guide/user_defined_functions.html"
+     },
+     {
+      "id": "groupby",
+      "title": "Group by: split-apply-combine",
+      "src": "doc/source/user_guide/groupby.rst",
+      "url": "user_guide/groupby.html"
+     },
+     {
+      "id": "window",
+      "title": "Windowing operations",
+      "src": "doc/source/user_guide/window.rst",
+      "url": "user_guide/window.html"
+     },
+     {
+      "id": "timeseries",
+      "title": "Time series / date functionality",
+      "src": "doc/source/user_guide/timeseries.rst",
+      "url": "user_guide/timeseries.html"
+     },
+     {
+      "id": "timedeltas",
+      "title": "Time deltas",
+      "src": "doc/source/user_guide/timedeltas.rst",
+      "url": "user_guide/timedeltas.html"
+     },
+     {
+      "id": "options",
+      "title": "Options and settings",
+      "src": "doc/source/user_guide/options.rst",
+      "url": "user_guide/options.html"
+     },
+     {
+      "id": "enhancingperf",
+      "title": "Enhancing performance",
+      "src": "doc/source/user_guide/enhancingperf.rst",
+      "url": "user_guide/enhancingperf.html"
+     },
+     {
+      "id": "scale",
+      "title": "Scaling to large datasets",
+      "src": "doc/source/user_guide/scale.rst",
+      "url": "user_guide/scale.html"
+     },
+     {
+      "id": "sparse",
+      "title": "Sparse data structures",
+      "src": "doc/source/user_guide/sparse.rst",
+      "url": "user_guide/sparse.html"
+     },
+     {
+      "id": "migration",
+      "title": "Migration Guides",
+      "src": "doc/source/user_guide/migration.rst",
+      "url": "user_guide/migration.html"
+     },
+     {
+      "id": "gotchas",
+      "title": "Frequently Asked Questions (FAQ)",
+      "src": "doc/source/user_guide/gotchas.rst",
+      "url": "user_guide/gotchas.html"
+     },
+     {
+      "id": "cookbook",
+      "title": "Cookbook",
+      "src": "doc/source/user_guide/cookbook.rst",
+      "url": "user_guide/cookbook.html"
+     }
+    ]
+   }
+  ]
+ },
+ "matplotlib": {
+  "repo": "matplotlib",
+  "base": "https://matplotlib.org/stable/",
+  "toc": [
+   {
+    "id": "quick_start",
+    "title": "Quick start guide",
+    "src": "galleries/users_explain/quick_start.py",
+    "url": "users/explain/quick_start.html"
+   },
+   {
+    "label": "チュートリアル",
+    "items": [
+     {
+      "id": "pyplot",
+      "title": "Pyplot tutorial",
+      "src": "galleries/tutorials/pyplot.py",
+      "url": "tutorials/pyplot.html"
+     },
+     {
+      "id": "images",
+      "title": "Image tutorial",
+      "src": "galleries/tutorials/images.py",
+      "url": "tutorials/images.html"
+     },
+     {
+      "id": "lifecycle",
+      "title": "The Lifecycle of a Plot",
+      "src": "galleries/tutorials/lifecycle.py",
+      "url": "tutorials/lifecycle.html"
+     },
+     {
+      "id": "artists",
+      "title": "Artist tutorial",
+      "src": "galleries/tutorials/artists.py",
+      "url": "tutorials/artists.html"
+     },
+     {
+      "id": "coding_shortcuts",
+      "title": "Coding shortcuts",
+      "src": "galleries/tutorials/coding_shortcuts.py",
+      "url": "tutorials/coding_shortcuts.html"
+     }
+    ]
+   },
+   {
+    "label": "Figureとバックエンド",
+    "items": [
+     {
+      "id": "figure_intro",
+      "title": "Viewing Figures",
+      "src": "galleries/users_explain/figure/figure_intro.rst",
+      "url": "users/explain/figure/figure_intro.html"
+     },
+     {
+      "id": "backends",
+      "title": "Backends",
+      "src": "galleries/users_explain/figure/backends.rst",
+      "url": "users/explain/figure/backends.html"
+     },
+     {
+      "id": "api_interfaces",
+      "title": "Matplotlib Application Interfaces (APIs)",
+      "src": "galleries/users_explain/figure/api_interfaces.rst",
+      "url": "users/explain/figure/api_interfaces.html"
+     },
+     {
+      "id": "interactive",
+      "title": "Interactive figures",
+      "src": "galleries/users_explain/figure/interactive.rst",
+      "url": "users/explain/figure/interactive.html"
+     },
+     {
+      "id": "interactive_guide",
+      "title": "Interactive figures and asynchronous programming",
+      "src": "galleries/users_explain/figure/interactive_guide.rst",
+      "url": "users/explain/figure/interactive_guide.html"
+     },
+     {
+      "id": "event_handling",
+      "title": "Event handling and picking",
+      "src": "galleries/users_explain/figure/event_handling.rst",
+      "url": "users/explain/figure/event_handling.html"
+     },
+     {
+      "id": "writing_a_backend_pyplot_interface",
+      "title": "Writing a backend -- the pyplot interface",
+      "src": "galleries/users_explain/figure/writing_a_backend_pyplot_interface.rst",
+      "url": "users/explain/figure/writing_a_backend_pyplot_interface.html"
+     }
+    ]
+   },
+   {
+    "label": "Axesとサブプロット",
+    "items": [
+     {
+      "id": "axes_intro",
+      "title": "Introduction to Axes (or Subplots)",
+      "src": "galleries/users_explain/axes/axes_intro.rst",
+      "url": "users/explain/axes/axes_intro.html"
+     },
+     {
+      "id": "arranging_axes",
+      "title": "Arranging multiple Axes in a Figure",
+      "src": "galleries/users_explain/axes/arranging_axes.py",
+      "url": "users/explain/axes/arranging_axes.html"
+     },
+     {
+      "id": "mosaic",
+      "title": "Complex and semantic figure composition (subplot_mosaic)",
+      "src": "galleries/users_explain/axes/mosaic.py",
+      "url": "users/explain/axes/mosaic.html"
+     },
+     {
+      "id": "constrainedlayout_guide",
+      "title": "Constrained layout guide",
+      "src": "galleries/users_explain/axes/constrainedlayout_guide.py",
+      "url": "users/explain/axes/constrainedlayout_guide.html"
+     },
+     {
+      "id": "tight_layout_guide",
+      "title": "Tight layout guide",
+      "src": "galleries/users_explain/axes/tight_layout_guide.py",
+      "url": "users/explain/axes/tight_layout_guide.html"
+     },
+     {
+      "id": "colorbar_placement",
+      "title": "Placing colorbars",
+      "src": "galleries/users_explain/axes/colorbar_placement.py",
+      "url": "users/explain/axes/colorbar_placement.html"
+     },
+     {
+      "id": "autoscale",
+      "title": "Axis autoscaling",
+      "src": "galleries/users_explain/axes/autoscale.py",
+      "url": "users/explain/axes/autoscale.html"
+     },
+     {
+      "id": "axes_scales",
+      "title": "Axis scales",
+      "src": "galleries/users_explain/axes/axes_scales.py",
+      "url": "users/explain/axes/axes_scales.html"
+     },
+     {
+      "id": "axes_ticks",
+      "title": "Axis ticks",
+      "src": "galleries/users_explain/axes/axes_ticks.py",
+      "url": "users/explain/axes/axes_ticks.html"
+     },
+     {
+      "id": "axes_units",
+      "title": "Plotting dates and strings",
+      "src": "galleries/users_explain/axes/axes_units.py",
+      "url": "users/explain/axes/axes_units.html"
+     },
+     {
+      "id": "legend_guide",
+      "title": "Legend guide",
+      "src": "galleries/users_explain/axes/legend_guide.py",
+      "url": "users/explain/axes/legend_guide.html"
+     }
+    ]
+   },
+   {
+    "label": "Artist",
+    "items": [
+     {
+      "id": "artist_intro",
+      "title": "Introduction to Artists",
+      "src": "galleries/users_explain/artists/artist_intro.rst",
+      "url": "users/explain/artists/artist_intro.html"
+     },
+     {
+      "id": "imshow_extent",
+      "title": "Positioning and orientation of ~.Axes.imshow images",
+      "src": "galleries/users_explain/artists/imshow_extent.py",
+      "url": "users/explain/artists/imshow_extent.html"
+     },
+     {
+      "id": "performance",
+      "title": "Performance",
+      "src": "galleries/users_explain/artists/performance.rst",
+      "url": "users/explain/artists/performance.html"
+     },
+     {
+      "id": "paths",
+      "title": "Path Tutorial",
+      "src": "galleries/users_explain/artists/paths.py",
+      "url": "users/explain/artists/paths.html"
+     },
+     {
+      "id": "patheffects_guide",
+      "title": "Path effects guide",
+      "src": "galleries/users_explain/artists/patheffects_guide.py",
+      "url": "users/explain/artists/patheffects_guide.html"
+     },
+     {
+      "id": "transforms_tutorial",
+      "title": "Transformations Tutorial",
+      "src": "galleries/users_explain/artists/transforms_tutorial.py",
+      "url": "users/explain/artists/transforms_tutorial.html"
+     },
+     {
+      "id": "color_cycle",
+      "title": "Styling with cycler",
+      "src": "galleries/users_explain/artists/color_cycle.py",
+      "url": "users/explain/artists/color_cycle.html"
+     }
+    ]
+   },
+   {
+    "label": "色",
+    "items": [
+     {
+      "id": "colors",
+      "title": "Specifying colors",
+      "src": "galleries/users_explain/colors/colors.py",
+      "url": "users/explain/colors/colors.html"
+     },
+     {
+      "id": "colorbar_only",
+      "title": "Customized Colorbars Tutorial",
+      "src": "galleries/users_explain/colors/colorbar_only.py",
+      "url": "users/explain/colors/colorbar_only.html"
+     },
+     {
+      "id": "colormaps",
+      "title": "Choosing Colormaps in Matplotlib",
+      "src": "galleries/users_explain/colors/colormaps.py",
+      "url": "users/explain/colors/colormaps.html"
+     },
+     {
+      "id": "colormap-manipulation",
+      "title": "Creating Colormaps in Matplotlib",
+      "src": "galleries/users_explain/colors/colormap-manipulation.py",
+      "url": "users/explain/colors/colormap-manipulation.html"
+     },
+     {
+      "id": "colormapnorms",
+      "title": "Colormap normalization",
+      "src": "galleries/users_explain/colors/colormapnorms.py",
+      "url": "users/explain/colors/colormapnorms.html"
+     }
+    ]
+   },
+   {
+    "label": "テキスト",
+    "items": [
+     {
+      "id": "text_intro",
+      "title": "Text in Matplotlib",
+      "src": "galleries/users_explain/text/text_intro.py",
+      "url": "users/explain/text/text_intro.html"
+     },
+     {
+      "id": "text_props",
+      "title": "Text properties and layout",
+      "src": "galleries/users_explain/text/text_props.py",
+      "url": "users/explain/text/text_props.html"
+     },
+     {
+      "id": "annotations",
+      "title": "Annotations",
+      "src": "galleries/users_explain/text/annotations.py",
+      "url": "users/explain/text/annotations.html"
+     },
+     {
+      "id": "fonts",
+      "title": "Fonts in Matplotlib",
+      "src": "galleries/users_explain/text/fonts.py",
+      "url": "users/explain/text/fonts.html"
+     },
+     {
+      "id": "mathtext",
+      "title": "Writing mathematical expressions",
+      "src": "galleries/users_explain/text/mathtext.py",
+      "url": "users/explain/text/mathtext.html"
+     },
+     {
+      "id": "pgf",
+      "title": "Text rendering with XeLaTeX/LuaLaTeX via the pgf backend",
+      "src": "galleries/users_explain/text/pgf.py",
+      "url": "users/explain/text/pgf.html"
+     },
+     {
+      "id": "usetex",
+      "title": "Text rendering with LaTeX",
+      "src": "galleries/users_explain/text/usetex.py",
+      "url": "users/explain/text/usetex.html"
+     }
+    ]
+   },
+   {
+    "label": "アニメーション",
+    "items": [
+     {
+      "id": "animations",
+      "title": "Animations using Matplotlib",
+      "src": "galleries/users_explain/animations/animations.py",
+      "url": "users/explain/animations/animations.html"
+     },
+     {
+      "id": "blitting",
+      "title": "Faster rendering by using blitting",
+      "src": "galleries/users_explain/animations/blitting.py",
+      "url": "users/explain/animations/blitting.html"
+     }
+    ]
+   },
+   {
+    "label": "ツールキット",
+    "items": [
+     {
+      "id": "mplot3d",
+      "title": "The mplot3d toolkit",
+      "src": "galleries/users_explain/toolkits/mplot3d.rst",
+      "url": "users/explain/toolkits/mplot3d.html"
+     },
+     {
+      "id": "axes_grid",
+      "title": "The axes_grid1 toolkit",
+      "src": "galleries/users_explain/toolkits/axes_grid.rst",
+      "url": "users/explain/toolkits/axes_grid.html"
+     },
+     {
+      "id": "axisartist",
+      "title": "The axisartist toolkit",
+      "src": "galleries/users_explain/toolkits/axisartist.rst",
+      "url": "users/explain/toolkits/axisartist.html"
+     }
+    ]
+   },
+   {
+    "id": "customizing",
+    "title": "Customizing Matplotlib with style sheets and rcParams",
+    "src": "galleries/users_explain/customizing.py",
+    "url": "users/explain/customizing.html"
+   }
+  ]
+ }
+}

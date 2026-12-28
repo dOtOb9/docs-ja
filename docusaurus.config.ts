@@ -54,6 +54,9 @@ const config: Config = {
     navbar: {
       title: '技術ドキュメント日本語訳',
       items: [
+        {type: 'docSidebar', sidebarId: 'numpy', label: 'NumPy', position: 'left'},
+        {type: 'docSidebar', sidebarId: 'pandas', label: 'pandas', position: 'left'},
+        {type: 'docSidebar', sidebarId: 'matplotlib', label: 'Matplotlib', position: 'left'},
         {type: 'docSidebar', sidebarId: 'geopandas', label: 'GeoPandas', position: 'left'},
         {type: 'docSidebar', sidebarId: 'postgis', label: 'PostGIS', position: 'left'},
         {type: 'docSidebar', sidebarId: 'webgpu', label: 'WebGPU', position: 'left'},

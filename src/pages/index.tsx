@@ -5,6 +5,21 @@ import Layout from '@theme/Layout';
 
 const GUIDES = [
   {
+    to: '/numpy',
+    title: 'NumPyユーザーガイド',
+    body: '翻訳中。クイックスタートを公開。配列の作成、演算、インデックス指定、ブロードキャストまで。',
+  },
+  {
+    to: '/pandas',
+    title: 'pandasユーザーガイド',
+    body: '翻訳中。10分間入門を公開。選択、集約、結合、時系列、ファイルの読み書きまで。',
+  },
+  {
+    to: '/matplotlib',
+    title: 'Matplotlibユーザーガイド',
+    body: '翻訳中。クイックスタートガイドを公開。FigureとAxes、スタイル、軸、カラーマップまで。',
+  },
+  {
     to: '/geopandas',
     title: 'GeoPandasユーザーガイド',
     body: '全21ページ。データ構造、地図作成、投影法、空間結合など。練習問題とノートブック版つき。',

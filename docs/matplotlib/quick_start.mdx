@@ -1,0 +1,454 @@
+---
+title: "クイックスタートガイド"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/quick_start.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/quick_start.html" />
+
+このチュートリアルでは、Matplotlibを使い始めるのに役立つ、基本的な使い方とおすすめの書き方を説明します。
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+```
+
+## 簡単な例 {/* #a-simple-example */}
+
+Matplotlibは、データを[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html)（ウィンドウやJupyterウィジェットなど）の上にグラフとして描きます。それぞれのFigureには、1つ以上の[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html)を含められます。Axesは、x-y座標（極座標プロットではθ-r、3Dプロットではx-y-zなど）で点を指定できる領域です。Axesを持つFigureを作る最も簡単な方法は、[`pyplot.subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html)を使うことです。そのあと、[`Axes.plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html)でAxesにデータを描き、[`show`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html)でFigureを表示します。
+
+```python
+fig, ax = plt.subplots()             # Create a figure containing a single Axes.
+ax.plot([1, 2, 3, 4], [1, 4, 2, 3])  # Plot some data on the Axes.
+plt.show()                           # Show the figure.
+```
+
+![Quick start guide：図1](./img/quick_start-01.png)
+
+作業環境によっては、`plt.show()`を省略できます。たとえばJupyterノートブックでは、コードセルで作ったFigureがすべて自動的に表示されます。
+
+## Figureの構成要素 {/* #parts-of-a-figure */}
+
+MatplotlibのFigureは、次の要素でできています。
+
+![Figureの構成要素：タイトル、凡例、軸ラベル、目盛り、グリッド、スパインなどの名前を示した図](./img/anatomy.png)
+
+### [`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html) {/* #figure */}
+
+図**全体**です。Figureは、子となるすべての[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html)、いくつかの「特別な」Artist（タイトル、図の凡例、カラーバーなど）、さらに入れ子になったサブ図までを管理します。
+
+通常は、次の関数のどれかで新しいFigureを作ります。
+
+```python
+fig = plt.figure()             # an empty figure with no Axes
+fig, ax = plt.subplots()       # a figure with a single Axes
+fig, axs = plt.subplots(2, 2)  # a figure with a 2x2 grid of Axes
+# a figure with one Axes on the left, and two on the right:
+fig, axs = plt.subplot_mosaic([['left', 'right_top'],
+                               ['left', 'right_bottom']])
+```
+
+[`subplots()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html)と[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html)は、Figureの中にAxesオブジェクトも一緒に作る便利な関数ですが、あとから手動でAxesを追加することもできます。
+
+パンやズームなど、Figureについて詳しくは[Figure入門](https://matplotlib.org/stable/users/explain/figure/figure_intro.html)を参照してください。
+
+### [`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html) {/* #axes */}
+
+Axesは、Figureに付属するArtistで、データを描く領域を含みます。通常は2つ（3Dの場合は3つ）の[`Axis`](https://matplotlib.org/stable/api/axis_api.html#matplotlib.axis.Axis)オブジェクトを持ちます（**Axes**と**Axis**の違いに注意してください）。Axisは、Axes内のデータに尺度を与える目盛りと目盛りラベルを提供します。各[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html)は、タイトル（[`set_title()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_title.html)で設定）、xラベル（[`set_xlabel()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlabel.html)で設定）、yラベル（[`set_ylabel()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylabel.html)で設定）も持ちます。
+
+データの追加、軸のスケールや範囲の制御、ラベルの追加など、プロットのほとんどの部分は、主に[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html)のメソッドで設定します。
+
+### [`Axis`](https://matplotlib.org/stable/api/axis_api.html#matplotlib.axis.Axis) {/* #axis */}
+
+このオブジェクトは、スケールと範囲を設定し、目盛り（Axis上の印）と目盛りラベル（目盛りに付ける文字列）を生成します。目盛りの位置は[`Locator`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.Locator)オブジェクトが決め、目盛りラベルの文字列は[`Formatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.Formatter)が整形します。適切な[`Locator`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.Locator)と[`Formatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.Formatter)を組み合わせると、目盛りの位置とラベルを非常に細かく制御できます。
+
+### [`Artist`](https://matplotlib.org/stable/api/artist_api.html#matplotlib.artist.Artist) {/* #artist */}
+
+基本的に、Figure上に見えるものはすべてArtistです（[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html)、[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html)、[`Axis`](https://matplotlib.org/stable/api/axis_api.html#matplotlib.axis.Axis)オブジェクトも含みます）。[`Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)オブジェクト、[`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html)オブジェクト、[collections](https://matplotlib.org/stable/api/collections_api.html)のオブジェクト、[`Patch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Patch.html)オブジェクトなども、すべてArtistです。Figureをレンダリングすると、すべてのArtistが**キャンバス**に描かれます。ほとんどのArtistは1つのAxesに結び付いていて、複数のAxesで共有したり、別のAxesに移したりすることはできません。
+
+## プロット関数に渡すデータの型 {/* #types-of-inputs-to-plotting-functions */}
+
+プロット関数は、入力として[`numpy.array`](https://numpy.org/doc/stable/reference/generated/numpy.array.html)や`numpy.ma.masked_array`、または[`numpy.asarray`](https://numpy.org/doc/stable/reference/generated/numpy.asarray.html)に渡せるオブジェクトを想定しています。`pandas`のデータオブジェクトや`numpy.matrix`のように配列に似たクラス（「array-like」）は、意図どおりに動かないことがあります。プロットの前に`numpy.array`オブジェクトへ変換するのが一般的な慣例です。たとえば、`numpy.matrix`は次のように変換します。
+
+```python
+b = np.matrix([[1, 2], [3, 4]])
+b_asarray = np.asarray(b)
+```
+
+ほとんどのメソッドは、*dict*、[NumPyの構造化配列](https://numpy.org/doc/stable/user/basics.rec.html#structured-arrays)、[`pandas.DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)のように、文字列でインデックス指定できるオブジェクトも解釈します。Matplotlibでは、キーワード引数`data`を指定し、*x*と*y*の変数に対応する文字列を渡してプロットを生成できます。
+
+```python
+np.random.seed(19680801)  # seed the random number generator.
+data = {'a': np.arange(50),
+        'c': np.random.randint(0, 50, 50),
+        'd': np.random.randn(50)}
+data['b'] = data['a'] + 10 * np.random.randn(50)
+data['d'] = np.abs(data['d']) * 100
+
+fig, ax = plt.subplots(figsize=(5, 2.7), layout='constrained')
+ax.scatter('a', 'b', c='c', s='d', data=data)
+ax.set_xlabel('entry a')
+ax.set_ylabel('entry b')
+```
+
+![Quick start guide：図2](./img/quick_start-02.png)
+
+## コーディングスタイル {/* #coding-styles */}
+
+### 明示的なインターフェースと暗黙的なインターフェース {/* #the-explicit-and-the-implicit-interfaces */}
+
+上で述べたように、Matplotlibの使い方は大きく分けて2つあります。
+
+- FigureとAxesを明示的に作り、そのメソッドを呼び出す（「オブジェクト指向（OO）スタイル」）。
+- FigureとAxesの作成と管理をpyplotに暗黙的に任せ、pyplotの関数でプロットする。
+
+暗黙的なインターフェースと明示的なインターフェースの長所と短所は、[Matplotlibのアプリケーションインターフェース](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html)で説明しています。
+
+OOスタイルでは次のように書きます。
+
+```python
+x = np.linspace(0, 2, 100)  # Sample data.
+
+# Note that even in the OO-style, we use `.pyplot.figure` to create the Figure.
+fig, ax = plt.subplots(figsize=(5, 2.7), layout='constrained')
+ax.plot(x, x, label='linear')  # Plot some data on the Axes.
+ax.plot(x, x**2, label='quadratic')  # Plot more data on the Axes...
+ax.plot(x, x**3, label='cubic')  # ... and some more.
+ax.set_xlabel('x label')  # Add an x-label to the Axes.
+ax.set_ylabel('y label')  # Add a y-label to the Axes.
+ax.set_title("Simple Plot")  # Add a title to the Axes.
+ax.legend()  # Add a legend.
+```
+
+![Quick start guide：図3](./img/quick_start-03.png)
+
+pyplotスタイルでは次のように書きます。
+
+```python
+x = np.linspace(0, 2, 100)  # Sample data.
+
+plt.figure(figsize=(5, 2.7), layout='constrained')
+plt.plot(x, x, label='linear')  # Plot some data on the (implicit) Axes.
+plt.plot(x, x**2, label='quadratic')  # etc.
+plt.plot(x, x**3, label='cubic')
+plt.xlabel('x label')
+plt.ylabel('y label')
+plt.title("Simple Plot")
+plt.legend()
+```
+
+![Quick start guide：図4](./img/quick_start-04.png)
+
+（このほかに3つ目の方法もあります。MatplotlibをGUIアプリケーションに組み込む場合の方法で、Figureの作成も含めてpyplotをまったく使いません。詳しくは、ギャラリーの[GUIアプリケーションへの組み込み](https://matplotlib.org/stable/gallery/user_interfaces/index.html)を参照してください。）
+
+Matplotlibのドキュメントと例では、OOスタイルとpyplotスタイルの両方を使っています。一般には、OOスタイルをおすすめします。複雑なプロットや、大きなプロジェクトの一部として再利用する関数やスクリプトには、特に適しています。一方pyplotスタイルは、手早く対話的に作業するときにとても便利です。
+
+:::note
+
+古い例では、`from pylab import *`によって`pylab`インターフェースを使っていることがあります。この方法は強く非推奨とされています。
+
+:::
+
+### ヘルパー関数を作る {/* #making-a-helper-functions */}
+
+データセットを変えながら同じプロットを何度も作る場合や、Matplotlibのメソッドを簡単にラップしたい場合は、次の形の関数がおすすめです。
+
+```python
+def my_plotter(ax, data1, data2, param_dict):
+    """
+    A helper function to make a graph.
+    """
+    out = ax.plot(data1, data2, **param_dict)
+    return out
+```
+
+この関数を2回使って、2つのサブプロットを描きます。
+
+```python
+data1, data2, data3, data4 = np.random.randn(4, 100)  # make 4 random data sets
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(5, 2.7))
+my_plotter(ax1, data1, data2, {'marker': 'x'})
+my_plotter(ax2, data3, data4, {'marker': 'o'})
+```
+
+![Quick start guide：図5](./img/quick_start-05.png)
+
+こうした関数やそのほかのカスタマイズをPythonパッケージとしてインストールしたい場合は、ウェブ上にある多くのテンプレートのどれかを使えます。Matplotlibも[mpl-cookiecutter](https://github.com/matplotlib/matplotlib-extension-cookiecutter)を用意しています。
+
+## Artistのスタイル設定 {/* #styling-artists */}
+
+ほとんどのプロットメソッドには、Artistのスタイルを設定するオプションがあります。プロットメソッドを呼び出すときに指定するか、Artistの「セッター」で指定します。次のプロットでは、[`plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html)が作るArtistの*color*、*linewidth*、*linestyle*を手動で設定し、2本目の線の線種は、あとから[`set_linestyle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html)で設定しています。
+
+```python
+fig, ax = plt.subplots(figsize=(5, 2.7))
+x = np.arange(len(data1))
+ax.plot(x, np.cumsum(data1), color='blue', linewidth=3, linestyle='--')
+l, = ax.plot(x, np.cumsum(data2), color='orange', linewidth=2)
+l.set_linestyle(':')
+```
+
+![Quick start guide：図6](./img/quick_start-06.png)
+
+### 色 {/* #colors */}
+
+Matplotlibでは、ほとんどのArtistに対して、とても柔軟に色を指定できます。指定方法の一覧は[使用できる色の定義](https://matplotlib.org/stable/users/explain/colors/colors.html)を参照してください。複数の色を受け取るArtistもあります。たとえば[`scatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.scatter.html)プロットでは、マーカーの縁の色を内側と違う色にできます。
+
+```python
+fig, ax = plt.subplots(figsize=(5, 2.7))
+ax.scatter(data1, data2, s=50, facecolor='C0', edgecolor='k')
+```
+
+![Quick start guide：図7](./img/quick_start-07.png)
+
+### 線の太さ、線種、マーカーのサイズ {/* #linewidths-linestyles-and-markersizes */}
+
+線の太さは通常、タイポグラフィのポイント（1 pt = 1/72インチ）で指定し、線を描くArtistで使えます。同様に、線には線種も指定できます。[線種の例](https://matplotlib.org/stable/gallery/lines_bars_and_markers/linestyles.html)を参照してください。
+
+マーカーのサイズの意味は、使うメソッドによって異なります。[`plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html)では、マーカーのサイズをポイントで指定し、一般にマーカーの「直径」または幅を表します。[`scatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.scatter.html)では、マーカーの見た目の面積におおよそ比例する値を指定します。文字列コードで指定できるマーカーのスタイルが多数用意されています（[markers](https://matplotlib.org/stable/api/markers_api.html)を参照）。独自の[`MarkerStyle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.markers.MarkerStyle.html)を定義することもできます（[マーカーのリファレンス](https://matplotlib.org/stable/gallery/lines_bars_and_markers/marker_reference.html)を参照）。
+
+```python
+fig, ax = plt.subplots(figsize=(5, 2.7))
+ax.plot(data1, 'o', label='data1')
+ax.plot(data2, 'd', label='data2')
+ax.plot(data3, 'v', label='data3')
+ax.plot(data4, 's', label='data4')
+ax.legend()
+```
+
+![Quick start guide：図8](./img/quick_start-08.png)
+
+## プロットのラベル付け {/* #labelling-plots */}
+
+### 軸ラベルとテキスト {/* #axes-labels-and-text */}
+
+[`set_xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlabel.html)、[`set_ylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylabel.html)、[`set_title`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_title.html)は、それぞれ決まった位置にテキストを追加します（詳しくは[Matplotlibのテキスト](https://matplotlib.org/stable/users/explain/text/text_intro.html)を参照）。[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html)を使うと、プロットに直接テキストを追加できます。
+
+```python
+mu, sigma = 115, 15
+x = mu + sigma * np.random.randn(10000)
+fig, ax = plt.subplots(figsize=(5, 2.7), layout='constrained')
+# the histogram of the data
+n, bins, patches = ax.hist(x, 50, density=True, facecolor='C0', alpha=0.75)
+
+ax.set_xlabel('Length [cm]')
+ax.set_ylabel('Probability')
+ax.set_title('Aardvark lengths\n (not really)')
+ax.text(75, .025, r'$\mu=115,\ \sigma=15$')
+ax.axis([55, 175, 0, 0.03])
+ax.grid(True)
+```
+
+![Quick start guide：図9](./img/quick_start-09.png)
+
+[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html)系の関数は、どれも[`matplotlib.text.Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)のインスタンスを返します。上の線の例と同じように、テキスト関数にキーワード引数を渡して属性をカスタマイズできます。
+
+```python
+t = ax.set_xlabel('my data', fontsize=14, color='red')
+```
+
+これらの属性は、[テキストの属性とレイアウト](https://matplotlib.org/stable/users/explain/text/text_props.html)で詳しく説明しています。
+
+### テキストで数式を使う {/* #using-mathematical-expressions-in-text */}
+
+Matplotlibでは、どのテキストでもTeXの数式を使えます。たとえば、タイトルに*σ*<sub>*i*</sub> = 15という式を書くには、TeXの式をドル記号で囲みます。
+
+```python
+ax.set_title(r'$\sigma_i=15$')
+```
+
+タイトルの文字列の前にある`r`は、これが*raw*文字列であり、バックスラッシュをPythonのエスケープとして扱わないことを示します。Matplotlibには、TeXの数式のパーサーとレイアウトエンジンが組み込まれていて、独自の数式フォントも付属しています。詳しくは[数式の記述](https://matplotlib.org/stable/users/explain/text/mathtext.html)を参照してください。LaTeXを直接使ってテキストを整形し、その出力を画面上の図や保存したPostScriptに取り込むこともできます。[LaTeXによるテキストのレンダリング](https://matplotlib.org/stable/users/explain/text/usetex.html)を参照してください。
+
+### 注釈 {/* #annotations */}
+
+プロット上の点に注釈を付けることもできます。多くの場合、*xy*を指す矢印を、*xytext*に置いたテキストとつなぎます。
+
+```python
+fig, ax = plt.subplots(figsize=(5, 2.7))
+
+t = np.arange(0.0, 5.0, 0.01)
+s = np.cos(2 * np.pi * t)
+line, = ax.plot(t, s, lw=2)
+
+ax.annotate('local max', xy=(2, 1), xytext=(3, 1.5),
+            arrowprops=dict(facecolor='black', shrink=0.05))
+
+ax.set_ylim(-2, 2)
+```
+
+![Quick start guide：図10](./img/quick_start-10.png)
+
+この基本的な例では、*xy*も*xytext*もデータ座標で指定しています。ほかにもさまざまな座標系を選べます。詳しくは[注釈のチュートリアル](https://matplotlib.org/stable/users/explain/text/annotations.html)を参照してください。そのほかの例は[注釈のデモ](https://matplotlib.org/stable/gallery/text_labels_and_annotations/annotation_demo.html)にあります。
+
+### 凡例 {/* #legends */}
+
+線やマーカーが何を表すかを示したいときは、[`Axes.legend`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html)を使います。
+
+```python
+fig, ax = plt.subplots(figsize=(5, 2.7))
+ax.plot(np.arange(len(data1)), data1, label='data1')
+ax.plot(np.arange(len(data2)), data2, label='data2')
+ax.plot(np.arange(len(data3)), data3, 'd', label='data3')
+ax.legend()
+```
+
+![Quick start guide：図11](./img/quick_start-11.png)
+
+Matplotlibの凡例は、レイアウト、配置、表せるArtistの種類の面で、とても柔軟です。詳しくは[凡例ガイド](https://matplotlib.org/stable/users/explain/axes/legend_guide.html)で説明しています。
+
+## 軸のスケールと目盛り {/* #axis-scales-and-ticks */}
+
+各Axesには、x軸とy軸を表す2つ（または3つ）の[`Axis`](https://matplotlib.org/stable/api/axis_api.html#matplotlib.axis.Axis)オブジェクトがあります。Axisは、軸の*スケール*、目盛りの*ロケーター*、目盛りの*フォーマッター*を制御します。Axesを追加して、さらに別のAxisオブジェクトを表示することもできます。
+
+### スケール {/* #scales */}
+
+Matplotlibには、線形スケールのほかに、対数スケールなどの非線形スケールがあります。対数スケールは特によく使われるため、[`loglog`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.loglog.html)、[`semilogx`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.semilogx.html)、[`semilogy`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.semilogy.html)のような専用のメソッドも用意されています。スケールにはいくつもの種類があります（ほかの例は[スケール](https://matplotlib.org/stable/gallery/scales/scales.html)を参照）。ここではスケールを手動で設定します。
+
+```python
+fig, axs = plt.subplots(1, 2, figsize=(5, 2.7), layout='constrained')
+xdata = np.arange(len(data1))  # make an ordinal for this
+data = 10**data1
+axs[0].plot(xdata, data)
+
+axs[1].set_yscale('log')
+axs[1].plot(xdata, data)
+```
+
+![Quick start guide：図12](./img/quick_start-12.png)
+
+スケールは、データの値から軸に沿った間隔への対応付けを決めます。この対応付けは両方向に働き、*変換*（transform）にまとめられます。Matplotlibは変換を使って、データ座標をAxes座標、Figure座標、画面座標に対応付けます。[変換のチュートリアル](https://matplotlib.org/stable/users/explain/artists/transforms_tutorial.html)を参照してください。
+
+### 目盛りのロケーターとフォーマッター {/* #tick-locators-and-formatters */}
+
+各Axisには目盛りの*ロケーター*と*フォーマッター*があり、軸のどこに目盛りを置くかを決めます。これを簡単に設定するには[`set_xticks`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xticks.html)を使います。
+
+```python
+fig, axs = plt.subplots(2, 1, layout='constrained')
+axs[0].plot(xdata, data1)
+axs[0].set_title('Automatic ticks')
+
+axs[1].plot(xdata, data1)
+axs[1].set_xticks(np.arange(0, 100, 30), ['zero', '30', 'sixty', '90'])
+axs[1].set_yticks([-1.5, 0, 1.5])  # note that we don't need to specify labels
+axs[1].set_title('Manual ticks')
+```
+
+![Quick start guide：図13](./img/quick_start-13.png)
+
+スケールが違えば、ロケーターとフォーマッターも違うことがあります。たとえば上の対数スケールでは、[`LogLocator`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.LogLocator)と[`LogFormatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.LogFormatter)を使っています。ほかのロケーターとフォーマッターや、自作の方法については、[目盛りのロケーター](https://matplotlib.org/stable/gallery/ticks/tick-locators.html)と[目盛りのフォーマッター](https://matplotlib.org/stable/gallery/ticks/tick-formatters.html)を参照してください。
+
+### 日付と文字列のプロット {/* #plotting-dates-and-strings */}
+
+Matplotlibは、浮動小数点数だけでなく、日付の配列や文字列の配列もプロットできます。それぞれに応じて、専用のロケーターとフォーマッターが使われます。日付の場合は次のとおりです。
+
+```python
+from matplotlib.dates import ConciseDateFormatter
+
+fig, ax = plt.subplots(figsize=(5, 2.7), layout='constrained')
+dates = np.arange(np.datetime64('2021-11-15'), np.datetime64('2021-12-25'),
+                  np.timedelta64(1, 'h'))
+data = np.cumsum(np.random.randn(len(dates)))
+ax.plot(dates, data)
+ax.xaxis.set_major_formatter(ConciseDateFormatter(ax.xaxis.get_major_locator()))
+```
+
+![Quick start guide：図14](./img/quick_start-14.png)
+
+詳しくは、日付の例（[日付の目盛りラベル](https://matplotlib.org/stable/gallery/ticks/date.html)など）を参照してください。
+
+文字列の場合は、カテゴリカルなプロットになります（[カテゴリカル変数のプロット](https://matplotlib.org/stable/gallery/lines_bars_and_markers/categorical_variables.html)を参照）。
+
+```python
+fig, ax = plt.subplots(figsize=(5, 2.7), layout='constrained')
+categories = ['turnips', 'rutabaga', 'cucumber', 'pumpkins']
+
+ax.bar(categories, np.random.rand(len(categories)))
+```
+
+![Quick start guide：図15](./img/quick_start-15.png)
+
+カテゴリカルなプロットには、注意点が1つあります。テキストファイルを読み込む方法によっては、すべてが数値や日付を表していても、文字列のリストが返されます。1000個の文字列を渡すと、Matplotlibは1000個のカテゴリだと解釈し、プロットに1000個の目盛りを追加してしまいます。
+
+### Axisオブジェクトの追加 {/* #additional-axis-objects */}
+
+大きさの違うデータを1つのグラフに描くには、y軸を追加する必要があるかもしれません。このような軸は[`twinx`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.twinx.html)で作れます。x軸が見えず、y軸が右側にある新しいAxesが追加されます（[`twiny`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.twiny.html)も同様です）。別の例は[スケールの異なるプロット](https://matplotlib.org/stable/gallery/subplots_axes_and_figures/two_scales.html)にあります。
+
+同様に、[`secondary_xaxis`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.secondary_xaxis.html)や[`secondary_yaxis`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.secondary_yaxis.html)を使うと、主軸と異なるスケールの軸を追加し、データを別のスケールや単位で表せます。ほかの例は[第2軸](https://matplotlib.org/stable/gallery/subplots_axes_and_figures/secondary_axis.html)を参照してください。
+
+```python
+fig, (ax1, ax3) = plt.subplots(1, 2, figsize=(7, 2.7), layout='constrained')
+l1, = ax1.plot(t, s)
+ax2 = ax1.twinx()
+l2, = ax2.plot(t, range(len(t)), 'C1')
+ax2.legend([l1, l2], ['Sine (left)', 'Straight (right)'])
+
+ax3.plot(t, s)
+ax3.set_xlabel('Angle [rad]')
+ax4 = ax3.secondary_xaxis('top', (np.rad2deg, np.deg2rad))
+ax4.set_xlabel('Angle [°]')
+```
+
+![Quick start guide：図16](./img/quick_start-16.png)
+
+## 色で表すデータ {/* #color-mapped-data */}
+
+プロットの3つ目の次元を、カラーマップの色で表したいことがよくあります。Matplotlibには、これを行うプロットの種類がいくつもあります。
+
+```python
+from matplotlib.colors import LogNorm
+
+X, Y = np.meshgrid(np.linspace(-3, 3, 128), np.linspace(-3, 3, 128))
+Z = (1 - X/2 + X**5 + Y**3) * np.exp(-X**2 - Y**2)
+
+fig, axs = plt.subplots(2, 2, layout='constrained')
+pc = axs[0, 0].pcolormesh(X, Y, Z, vmin=-1, vmax=1, cmap='RdBu_r')
+fig.colorbar(pc, ax=axs[0, 0])
+axs[0, 0].set_title('pcolormesh()')
+
+co = axs[0, 1].contourf(X, Y, Z, levels=np.linspace(-1.25, 1.25, 11))
+fig.colorbar(co, ax=axs[0, 1])
+axs[0, 1].set_title('contourf()')
+
+pc = axs[1, 0].imshow(Z**2 * 100, cmap='plasma', norm=LogNorm(vmin=0.01, vmax=100))
+fig.colorbar(pc, ax=axs[1, 0], extend='both')
+axs[1, 0].set_title('imshow() with LogNorm()')
+
+pc = axs[1, 1].scatter(data1, data2, c=data3, cmap='RdBu_r')
+fig.colorbar(pc, ax=axs[1, 1], extend='both')
+axs[1, 1].set_title('scatter()')
+```
+
+![Quick start guide：図17](./img/quick_start-17.png)
+
+### カラーマップ {/* #colormaps */}
+
+これらはすべて、[`ScalarMappable`](https://matplotlib.org/stable/api/cm_api.html#matplotlib.cm.ScalarMappable)オブジェクトから派生したArtistの例です。どれも、*vmin*から*vmax*までの値を、*cmap*で指定したカラーマップに線形に対応付けられます。Matplotlibには多くのカラーマップがあり（[カラーマップの選び方](https://matplotlib.org/stable/users/explain/colors/colormaps.html)）、自作することも（[カラーマップの作成](https://matplotlib.org/stable/users/explain/colors/colormap-manipulation.html)）、[サードパーティのパッケージ](https://matplotlib.org/mpl-third-party/#colormaps-and-styles)として入手することもできます。
+
+### 正規化 {/* #normalizations */}
+
+上の`LogNorm`の例のように、データをカラーマップに非線形に対応付けたいことがあります。その場合は、ScalarMappableに*vmin*と*vmax*の代わりに引数*norm*を渡します。ほかの正規化は[カラーマップの正規化](https://matplotlib.org/stable/users/explain/colors/colormapnorms.html)で紹介しています。
+
+### カラーバー {/* #colorbars */}
+
+[`colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html)を追加すると、色と元データの対応を示す目印になります。カラーバーはFigureレベルのArtistです。ScalarMappableに結び付けられ（正規化とカラーマップの情報はそこから得ます）、通常は親のAxesの領域を一部使います。カラーバーの配置は複雑になることがあります。詳しくは[カラーバーの配置](https://matplotlib.org/stable/users/explain/axes/colorbar_placement.html)を参照してください。キーワード引数*extend*で両端に矢印を付けたり、*shrink*と*aspect*で大きさを調整したりして、見た目を変えることもできます。カラーバーには、正規化に応じたデフォルトのロケーターとフォーマッターが設定されます。これらは、ほかのAxisオブジェクトと同じように変更できます。
+
+## 複数のFigureとAxesを使う {/* #working-with-multiple-figures-and-axes */}
+
+`fig = plt.figure()`や`fig2, ax = plt.subplots()`を複数回呼び出すと、複数のFigureを開けます。オブジェクトへの参照を保持しておけば、どのFigureにもArtistを追加できます。
+
+複数のAxesを追加する方法はいくつかありますが、最も基本的なのは、上で使った`plt.subplots()`です。Axesが複数の列や行にまたがるような複雑なレイアウトは、[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html)で作れます。
+
+```python
+fig, axd = plt.subplot_mosaic([['upleft', 'right'],
+                               ['lowleft', 'right']], layout='constrained')
+axd['upleft'].set_title('upleft')
+axd['lowleft'].set_title('lowleft')
+axd['right'].set_title('right')
+```
+
+![Quick start guide：図18](./img/quick_start-18.png)
+
+Matplotlibには、Axesを配置するための高度なツールがあります。[複数のAxesの配置](https://matplotlib.org/stable/users/explain/axes/arranging_axes.html)と[複雑なFigureの構成](https://matplotlib.org/stable/users/explain/axes/mosaic.html)を参照してください。
+
+## さらに読む {/* #more-reading */}
+
+ほかのプロットの種類は[プロットの種類](https://matplotlib.org/stable/plot_types/index.html)に、詳しい仕様は[APIリファレンス](https://matplotlib.org/stable/api/index.html)、特に[Axes API](https://matplotlib.org/stable/api/axes_api.html)にあります。

@@ -1,0 +1,360 @@
+"""NumPy / pandas / Matplotlib の訳文ページを組み立てる。
+
+訳文（pages/<lib>/<page>.md）には文章だけを書き、コードは原文から番号で取り込む。
+pandas と Matplotlib のコードは実行し、出力と図を生成する。NumPy は原文のdoctestを照合する。
+
+  python tools/pydocs/build.py source <lib> <page>   # 訳すための原文を、コードを番号に置き換えて表示
+  python tools/pydocs/build.py build [<lib>/<page>]  # 訳文からMDX、図、目次を生成
+
+原文は SRC（環境変数 PYDOCS_SRC、既定は ../pydocs-src）の下に各リポジトリを置く。
+詳しくは tools/pydocs/README.md を参照。
+"""
+import ast, contextlib, doctest, io, json, os, re, sys, textwrap, traceback, warnings
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+SRC = Path(os.environ.get('PYDOCS_SRC', ROOT.parent / 'pydocs-src'))
+LIBS = json.loads((HERE / 'toc.json').read_text(encoding='utf-8'))
+
+
+def pages(lib):
+    """目次に載っている全ページを {名前: 項目} で返す"""
+    out = {}
+    def walk(items):
+        for x in items:
+            walk(x['items']) if 'items' in x else out.setdefault(x['id'], x)
+    walk(LIBS[lib]['toc'])
+    return out
+
+
+def translated(lib):
+    return {p.stem for p in (HERE / 'pages' / lib).glob('*.md') if p.stem != 'index'}
+
+
+# ---------------------------------------------------------------- 原文の読み取り
+
+def indent(s):
+    return len(s) - len(s.lstrip())
+
+
+def body_after(lines, i, base):
+    """i 行目以降の、base より深い字下げの塊を返す"""
+    j = i
+    while j < len(lines) and (not lines[j].strip() or indent(lines[j]) > base):
+        j += 1
+    while j > i and not lines[j - 1].strip():
+        j -= 1
+    return textwrap.dedent('\n'.join(lines[i:j])).strip('\n'), j
+
+
+def scan_rst(text):
+    """RSTを ('text', 行) と (コードの種類, 本体, オプション) の列に分ける"""
+    lines, i, out, literal = text.split('\n'), 0, [], None
+    while i < len(lines):
+        s = lines[i]
+        m = re.match(r'(\s*)\.\. (ipython|plot|code-block|sourcecode|code|testsetup)::\s*(\S*)', s)
+        if m:
+            body, j = body_after(lines, i + 1, len(m[1]))
+            opts = re.match(r'(?:\s*:[\w-]+:.*\n?)*', body)[0]
+            body = body[len(opts):].strip('\n')
+            kind = m[2]
+            if kind == 'ipython':
+                kind = 'hidden' if ':suppress:' in opts else 'ipython'
+                if '@verbatim' in body or ':verbatim:' in opts:
+                    kind = 'literal'
+                    body = re.sub(r'(?m)^\s*@verbatim\n', '', body)
+            elif kind == 'testsetup':
+                kind = 'setup'
+            elif kind != 'plot':
+                kind = 'literal'
+            out.append((kind, body, {'lang': m[3], 'opts': opts}))
+            i, literal = j, None
+            continue
+        if s.strip().startswith('>>>') or (literal is not None and s.strip() and indent(s) > literal):
+            base = indent(s) - 1
+            body, j = body_after(lines, i, base)
+            out.append(('doctest' if body.startswith('>>>') else 'literal', body, {}))
+            i, literal = j, None
+            continue
+        if s.strip():
+            literal = indent(s) if s.rstrip().endswith('::') and not re.match(r'\s*\.\. \w', s) else None
+        out.append(('text', s, {}))
+        i += 1
+    return out
+
+
+def scan_gallery(text):
+    """sphinx-gallery形式の .py を読む"""
+    m = re.match(r'\s*r?"""(.*?)"""\n', text, re.S)
+    out = scan_rst(m[1])
+    buf, mode = [], 'code'
+    def flush():
+        t = '\n'.join(buf).strip('\n')
+        if t.strip():
+            out.extend([('cell', t, {})] if mode == 'code' else scan_rst('\n' + t + '\n'))
+        buf.clear()
+    for s in text[m.end():].split('\n'):
+        if re.match(r'# %%|#{20,}', s):
+            flush(); mode = 'text'; continue
+        if mode == 'text' and not s.startswith('#'):
+            flush(); mode = 'code'
+        if mode == 'code' and s.startswith('# sphinx_gallery'):
+            continue
+        buf.append(re.sub(r'^# ?', '', s) if mode == 'text' else s)
+    flush()
+    return out
+
+
+def scan(lib, page):
+    p = SRC / LIBS[lib]['repo'] / pages(lib)[page]['src']
+    t = p.read_text(encoding='utf-8')
+    return scan_gallery(t) if p.suffix == '.py' else scan_rst(t)
+
+
+# ---------------------------------------------------------------- 実行
+
+class Runner:
+    def __init__(self, lib, page):
+        import matplotlib
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+        self.plt, self.ns, self.n, self.fig, self.page = plt, {'__name__': '__main__'}, 0, 0, page
+        self.img = ROOT / 'docs' / lib / 'img'
+        self.img.mkdir(parents=True, exist_ok=True)
+        self.alt = pages(lib)[page].get('title', page)
+        plt.close('all')
+        plt.show = lambda *a, **k: None
+        if lib == 'pandas':  # 原文の conf.py と同じ表示設定
+            exec('import numpy as np, pandas as pd\nnp.random.seed(123456)\n'
+                 'np.set_printoptions(precision=4, suppress=True)\npd.options.display.max_rows = 15', self.ns)
+
+    def save(self, fig):
+        self.fig += 1
+        name = f'{self.page}-{self.fig:02d}.png'
+        fig.savefig(self.img / name, dpi=110)
+        return f'![{self.alt}：図{self.fig}](./img/{name})'
+
+    def figures(self):
+        r = [self.save(self.plt.figure(k)) for k in self.plt.get_fignums()]
+        self.plt.close('all')
+        return r
+
+    def cell(self, code):
+        """Matplotlib：セル全体を実行し、開いている図を保存する"""
+        with contextlib.redirect_stdout(io.StringIO()) as o, warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            exec(compile(code, self.page, 'exec'), self.ns)
+        out = [fence(code, 'python')]
+        if o.getvalue().strip():
+            out.append(fence(o.getvalue(), 'text'))
+        return out + self.figures()
+
+    def ipython(self, code, ok=False, hidden=False):
+        """pandas：文ごとに実行し、IPythonと同じ区切りで出力を挟む"""
+        src = code.split('\n')
+        saves = {i for i, s in enumerate(src) if s.strip().startswith('@savefig')}
+        clean = textwrap.dedent('\n'.join('' if i in saves else s for i, s in enumerate(src)))
+        lines, out, start = clean.split('\n'), [], 0
+        for node in ast.parse(clean).body:
+            seg = '\n'.join(lines[start:node.end_lineno]).strip('\n')
+            want = any(start <= i < node.end_lineno for i in saves)
+            start = node.end_lineno
+            res, o = None, io.StringIO()
+            with contextlib.redirect_stdout(o), warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                try:
+                    one = ast.get_source_segment(clean, node)
+                    if isinstance(node, ast.Expr):
+                        res = eval(compile(one, '<input>', 'eval'), self.ns)
+                    else:
+                        exec(compile(one, '<input>', 'exec'), self.ns)
+                except Exception as e:
+                    if not ok:
+                        raise
+                    print('Traceback (most recent call last):\n  ...\n'
+                          + ''.join(traceback.format_exception_only(e)).strip())
+            if hidden:
+                continue
+            out.append(['in', seg])
+            quiet = lines[node.end_lineno - 1].rstrip().endswith(';')
+            shown = o.getvalue().rstrip() + (repr(res) if res is not None and not quiet else '')
+            if shown:
+                out.append(['out', shown])
+            if want:
+                out.append(['fig', self.save(self.plt.gcf())])
+                self.plt.close('all')
+        cells = []
+        for k, t in out:
+            if k == 'in' and cells and cells[-1][0] == 'in':   # 出力のない文は次の文とまとめる
+                cells[-1][1] += '\n' + t
+            else:
+                cells.append([k, t])
+        r = []
+        for k, t in cells:
+            if k == 'in':
+                self.n += 1
+                r.append(fence(t, 'python', f'In [{self.n}]'))
+            else:
+                r.append(t if k == 'fig' else fence(t, 'text', f'Out[{self.n}]'))
+        return r
+
+    def plot(self, code):
+        """NumPy：doctest形式の .. plot:: を実行する"""
+        py = ''.join(e.source for e in doctest.DocTestParser().get_examples(code + '\n'))
+        self.plt.close('all')
+        exec(compile(py, self.page, 'exec'), self.ns)
+        return [doc(code)] + self.figures()
+
+
+def fence(t, lang, title=''):
+    t = '\n'.join(s.rstrip() for s in t.strip('\n').split('\n'))
+    f = '```' if '```' not in t else '````'
+    return f'{f}{lang}' + (f' title="{title}"' if title else '') + f'\n{t}\n{f}'
+
+
+def doc(code):
+    code = re.sub(r'(?m)^<BLANKLINE>$', '', code)
+    code = re.sub(r'\s*#\s*doctest:.*', '', code)
+    return fence(re.sub(r'(?m)^>>>\s*$\n', '', code), 'python')
+
+
+def check_doctests(page, blocks):
+    """実行結果が原文の出力と違うものを知らせる（訳注の要否を判断するため）"""
+    text = '\n\n'.join(b for k, b, _ in blocks if k in ('doctest', 'setup')) + '\n'
+    if '>>>' not in text:
+        return
+    t = doctest.DocTestParser().get_doctest(text, {}, page, page, 0)
+    exec('import numpy as np, sys', t.globs)
+    class Loose(doctest.OutputChecker):
+        def check_output(self, want, got, flags):
+            return 'may vary' in want or super().check_output(want, got, flags)
+    r = doctest.DocTestRunner(Loose(), optionflags=doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE
+                              | doctest.IGNORE_EXCEPTION_DETAIL)
+    r.run(t, clear_globs=False)
+    print(f'  doctest: {r.tries}件中 {r.failures}件が不一致')
+
+
+# ---------------------------------------------------------------- 訳文の組み立て
+
+def api(lib, name):
+    """[[名前]] / [[名前|表示]] をAPIリファレンスへのリンクにする"""
+    name, _, label = name.partition('|')
+    n = name.rstrip('()')
+    base = LIBS[lib]['base']
+    if lib == 'pandas':
+        n = LIBS[lib].get('alias', {}).get(n, n)
+        u = f'{base}reference/api/pandas.{n}.html'
+    elif lib == 'numpy':
+        sub = 'reference/random/generated/' if n.startswith('random.') else 'reference/generated/'
+        u = base + ('reference/constants.html#numpy.newaxis' if n == 'newaxis' else f'{sub}numpy.{n}.html')
+    else:
+        mod = n.split('.')[0]
+        if mod in ('axes', 'figure', 'pyplot', 'lines', 'patches', 'markers'):
+            u = f'{base}api/_as_gen/matplotlib.{n}.html'
+        else:
+            u = f'{base}api/{mod}_api.html#matplotlib.{n}'
+    return f'[`{label or name}`]({u})'
+
+
+def link(lib, m):
+    """doc:パス#錨 を、訳があればサイト内へ、なければ原文へのリンクにする"""
+    path, _, frag = m[1].partition('#')
+    frag = f'#{frag}' if frag else ''
+    for pid, x in pages(lib).items():
+        if x['url'] == path and pid in translated(lib):
+            return f'](./{pid}.mdx)'
+    return f']({LIBS[lib]["base"]}{path}{frag})'
+
+
+def build(lib, page):
+    print(f'{lib}/{page}')
+    x, conf = pages(lib)[page], LIBS[lib]
+    blocks = scan(lib, page)
+    run, codes = Runner(lib, page), []
+    for k, b, o in blocks:
+        if k in ('text', 'setup'):
+            continue
+        if k == 'hidden':
+            run.ipython(b, hidden=True)
+            continue
+        if k == 'ipython':
+            codes.append(run.ipython(b, ok=':okexcept:' in o['opts']))
+        elif k == 'cell':
+            codes.append(run.cell(b))
+        elif k == 'plot':
+            codes.append(run.plot(b))
+        elif k == 'doctest':
+            codes.append([doc(b)])
+        else:
+            lang = {'ipython': 'python', '': 'text', 'console': 'bash', 'shell': 'bash'}.get(o.get('lang', ''), o.get('lang'))
+            codes.append([fence(b, 'python' if lang == 'text' and re.search(r'^\w+(, \w+)* = |\w\(', b, re.M)
+                                and '<TAB>' not in b else lang)])
+    if lib == 'numpy':
+        check_doctests(page, blocks)
+    text = (HERE / 'pages' / lib / f'{page}.md').read_text(encoding='utf-8')
+    title, text = re.match(r'# (.+)\n', text)[1], text.split('\n', 1)[1].strip()
+    used = [int(n) for n in re.findall(r'^[ \t]*@@(\d+)@@[ \t]*$', text, re.M)]
+    if used != list(range(1, len(codes) + 1)):
+        raise SystemExit(f'コードの番号が合いません：原文は1〜{len(codes)}、訳文は{used}')
+    text = re.sub(r'^([ \t]*)@@(\d+)@@[ \t]*$', lambda m: textwrap.indent('\n\n'.join(codes[int(m[2]) - 1]), m[1]), text, flags=re.M)
+    text = expand(lib, text)
+    url = conf['base'] + x['url']
+    head = (f'---\ntitle: {json.dumps(title, ensure_ascii=False)}\n---\n\n'
+            f'{{/* tools/pydocs で生成。直すときは tools/pydocs/pages/{lib}/{page}.md を編集する */}}\n\n'
+            f'<SourceLinks source="{url}" />\n\n')
+    (ROOT / 'docs' / lib / f'{page}.mdx').write_text(head + text + '\n', encoding='utf-8', newline='\n')
+
+
+def expand(lib, text):
+    parts = re.split(r'(```.*?\n```)', text, flags=re.S)   # コードの中は置き換えない
+    for i in range(0, len(parts), 2):
+        s = re.sub(r'\[\[([^\]]+)\]\]', lambda m: api(lib, m[1]), parts[i])
+        s = re.sub(r'\]\(doc:([^)]+)\)', lambda m: link(lib, m), s)
+        parts[i] = re.sub(r'(?m)^(#{2,5} .+?) \{#([\w.-]+)\}$', r'\1 {/* #\2 */}', s)
+    return ''.join(parts)
+
+
+def index(lib):
+    p = HERE / 'pages' / lib / 'index.md'
+    lic = (ROOT / 'licenses' / f'{lib}.txt').read_text(encoding='utf-8').strip()
+    done, total = len(translated(lib)), len(pages(lib))
+    t = expand(lib, p.read_text(encoding='utf-8').replace('@@DONE@@', str(done)).replace('@@TOTAL@@', str(total)))
+    (ROOT / 'docs' / lib).mkdir(parents=True, exist_ok=True)
+    (ROOT / 'docs' / lib / 'index.mdx').write_text(t.replace('@@LICENSE@@', lic), encoding='utf-8', newline='\n')
+
+
+def sidebar(lib):
+    done = translated(lib)
+    def item(x):
+        if 'items' in x:
+            return {'type': 'category', 'label': x['label'], 'items': [item(y) for y in x['items']]}
+        if x['id'] in done:
+            return f'{lib}/{x["id"]}'
+        return {'type': 'link', 'label': x['title'] + '（英語）', 'href': LIBS[lib]['base'] + x['url']}
+    s = [f'{lib}/index'] + [item(x) for x in LIBS[lib]['toc']]
+    (ROOT / f'sidebars.{lib}.json').write_text(json.dumps(s, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+
+
+def main(a):
+    if a[:1] == ['source'] and len(a) == 3:
+        n = 0
+        for k, b, _ in scan(a[1], a[2]):
+            if k == 'text':
+                print(b)
+            elif k not in ('hidden', 'setup'):
+                n += 1
+                print(f'@@{n}@@   <<{k}>>\n' + textwrap.indent(b, '    | '))
+    elif a[:1] == ['build']:
+        for lib in LIBS:
+            index(lib)
+            for p in sorted(translated(lib)):
+                if len(a) == 1 or a[1] == f'{lib}/{p}':
+                    build(lib, p)
+            sidebar(lib)
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

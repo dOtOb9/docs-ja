@@ -1,0 +1,292 @@
+[
+  "matplotlib/index",
+  "matplotlib/quick_start",
+  {
+    "type": "category",
+    "label": "チュートリアル",
+    "items": [
+      {
+        "type": "link",
+        "label": "Pyplot tutorial（英語）",
+        "href": "https://matplotlib.org/stable/tutorials/pyplot.html"
+      },
+      {
+        "type": "link",
+        "label": "Image tutorial（英語）",
+        "href": "https://matplotlib.org/stable/tutorials/images.html"
+      },
+      {
+        "type": "link",
+        "label": "The Lifecycle of a Plot（英語）",
+        "href": "https://matplotlib.org/stable/tutorials/lifecycle.html"
+      },
+      {
+        "type": "link",
+        "label": "Artist tutorial（英語）",
+        "href": "https://matplotlib.org/stable/tutorials/artists.html"
+      },
+      {
+        "type": "link",
+        "label": "Coding shortcuts（英語）",
+        "href": "https://matplotlib.org/stable/tutorials/coding_shortcuts.html"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "Figureとバックエンド",
+    "items": [
+      {
+        "type": "link",
+        "label": "Viewing Figures（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/figure/figure_intro.html"
+      },
+      {
+        "type": "link",
+        "label": "Backends（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/figure/backends.html"
+      },
+      {
+        "type": "link",
+        "label": "Matplotlib Application Interfaces (APIs)（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/figure/api_interfaces.html"
+      },
+      {
+        "type": "link",
+        "label": "Interactive figures（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/figure/interactive.html"
+      },
+      {
+        "type": "link",
+        "label": "Interactive figures and asynchronous programming（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/figure/interactive_guide.html"
+      },
+      {
+        "type": "link",
+        "label": "Event handling and picking（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/figure/event_handling.html"
+      },
+      {
+        "type": "link",
+        "label": "Writing a backend -- the pyplot interface（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/figure/writing_a_backend_pyplot_interface.html"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "Axesとサブプロット",
+    "items": [
+      {
+        "type": "link",
+        "label": "Introduction to Axes (or Subplots)（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/axes_intro.html"
+      },
+      {
+        "type": "link",
+        "label": "Arranging multiple Axes in a Figure（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/arranging_axes.html"
+      },
+      {
+        "type": "link",
+        "label": "Complex and semantic figure composition (subplot_mosaic)（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/mosaic.html"
+      },
+      {
+        "type": "link",
+        "label": "Constrained layout guide（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/constrainedlayout_guide.html"
+      },
+      {
+        "type": "link",
+        "label": "Tight layout guide（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/tight_layout_guide.html"
+      },
+      {
+        "type": "link",
+        "label": "Placing colorbars（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/colorbar_placement.html"
+      },
+      {
+        "type": "link",
+        "label": "Axis autoscaling（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/autoscale.html"
+      },
+      {
+        "type": "link",
+        "label": "Axis scales（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/axes_scales.html"
+      },
+      {
+        "type": "link",
+        "label": "Axis ticks（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/axes_ticks.html"
+      },
+      {
+        "type": "link",
+        "label": "Plotting dates and strings（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/axes_units.html"
+      },
+      {
+        "type": "link",
+        "label": "Legend guide（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/axes/legend_guide.html"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "Artist",
+    "items": [
+      {
+        "type": "link",
+        "label": "Introduction to Artists（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/artists/artist_intro.html"
+      },
+      {
+        "type": "link",
+        "label": "Positioning and orientation of ~.Axes.imshow images（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/artists/imshow_extent.html"
+      },
+      {
+        "type": "link",
+        "label": "Performance（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/artists/performance.html"
+      },
+      {
+        "type": "link",
+        "label": "Path Tutorial（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/artists/paths.html"
+      },
+      {
+        "type": "link",
+        "label": "Path effects guide（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/artists/patheffects_guide.html"
+      },
+      {
+        "type": "link",
+        "label": "Transformations Tutorial（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/artists/transforms_tutorial.html"
+      },
+      {
+        "type": "link",
+        "label": "Styling with cycler（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/artists/color_cycle.html"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "色",
+    "items": [
+      {
+        "type": "link",
+        "label": "Specifying colors（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/colors/colors.html"
+      },
+      {
+        "type": "link",
+        "label": "Customized Colorbars Tutorial（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/colors/colorbar_only.html"
+      },
+      {
+        "type": "link",
+        "label": "Choosing Colormaps in Matplotlib（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/colors/colormaps.html"
+      },
+      {
+        "type": "link",
+        "label": "Creating Colormaps in Matplotlib（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/colors/colormap-manipulation.html"
+      },
+      {
+        "type": "link",
+        "label": "Colormap normalization（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/colors/colormapnorms.html"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "テキスト",
+    "items": [
+      {
+        "type": "link",
+        "label": "Text in Matplotlib（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/text/text_intro.html"
+      },
+      {
+        "type": "link",
+        "label": "Text properties and layout（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/text/text_props.html"
+      },
+      {
+        "type": "link",
+        "label": "Annotations（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/text/annotations.html"
+      },
+      {
+        "type": "link",
+        "label": "Fonts in Matplotlib（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/text/fonts.html"
+      },
+      {
+        "type": "link",
+        "label": "Writing mathematical expressions（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/text/mathtext.html"
+      },
+      {
+        "type": "link",
+        "label": "Text rendering with XeLaTeX/LuaLaTeX via the pgf backend（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/text/pgf.html"
+      },
+      {
+        "type": "link",
+        "label": "Text rendering with LaTeX（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/text/usetex.html"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "アニメーション",
+    "items": [
+      {
+        "type": "link",
+        "label": "Animations using Matplotlib（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/animations/animations.html"
+      },
+      {
+        "type": "link",
+        "label": "Faster rendering by using blitting（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/animations/blitting.html"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "ツールキット",
+    "items": [
+      {
+        "type": "link",
+        "label": "The mplot3d toolkit（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/toolkits/mplot3d.html"
+      },
+      {
+        "type": "link",
+        "label": "The axes_grid1 toolkit（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/toolkits/axes_grid.html"
+      },
+      {
+        "type": "link",
+        "label": "The axisartist toolkit（英語）",
+        "href": "https://matplotlib.org/stable/users/explain/toolkits/axisartist.html"
+      }
+    ]
+  },
+  {
+    "type": "link",
+    "label": "Customizing Matplotlib with style sheets and rcParams（英語）",
+    "href": "https://matplotlib.org/stable/users/explain/customizing.html"
+  }
+]

@@ -1,4 +1,7 @@
 import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
+import matplotlib from './sidebars.matplotlib.json';
+import numpy from './sidebars.numpy.json';
+import pandas from './sidebars.pandas.json';
 import webgpu from './sidebars.webgpu.json';
 
 const sidebars: SidebarsConfig = {
@@ -78,6 +81,9 @@ const sidebars: SidebarsConfig = {
     'postgis/glossary',
     'postgis/license',
   ],
+  numpy: numpy as SidebarsConfig[string],
+  pandas: pandas as SidebarsConfig[string],
+  matplotlib: matplotlib as SidebarsConfig[string],
   webgpu: webgpu as SidebarsConfig[string],
 };
 

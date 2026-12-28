@@ -1,0 +1,206 @@
+[
+  "pandas/index",
+  "pandas/10min",
+  {
+    "type": "category",
+    "label": "はじめてのチュートリアル",
+    "items": [
+      {
+        "type": "link",
+        "label": "What kind of data does pandas handle?（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/01_table_oriented.html"
+      },
+      {
+        "type": "link",
+        "label": "How do I read and write tabular data?（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/02_read_write.html"
+      },
+      {
+        "type": "link",
+        "label": "How do I select a subset of a DataFrame?（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/03_subset_data.html"
+      },
+      {
+        "type": "link",
+        "label": "How do I create plots in pandas?（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/04_plotting.html"
+      },
+      {
+        "type": "link",
+        "label": "How to create new columns derived from existing columns（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/05_add_columns.html"
+      },
+      {
+        "type": "link",
+        "label": "How to calculate summary statistics（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/06_calculate_statistics.html"
+      },
+      {
+        "type": "link",
+        "label": "How to reshape the layout of tables（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/07_reshape_table_layout.html"
+      },
+      {
+        "type": "link",
+        "label": "How to combine data from multiple tables（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/08_combine_dataframes.html"
+      },
+      {
+        "type": "link",
+        "label": "How to handle time series data with ease（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/09_timeseries.html"
+      },
+      {
+        "type": "link",
+        "label": "How to manipulate textual data（英語）",
+        "href": "https://pandas.pydata.org/docs/getting_started/intro_tutorials/10_text_data.html"
+      }
+    ]
+  },
+  {
+    "type": "category",
+    "label": "ユーザーガイド",
+    "items": [
+      {
+        "type": "link",
+        "label": "Intro to data structures（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/dsintro.html"
+      },
+      {
+        "type": "link",
+        "label": "Essential basic functionality（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/basics.html"
+      },
+      {
+        "type": "link",
+        "label": "IO tools (text, CSV, HDF5, ...)（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/io.html"
+      },
+      {
+        "type": "link",
+        "label": "PyArrow Functionality（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/pyarrow.html"
+      },
+      {
+        "type": "link",
+        "label": "Indexing and selecting data（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/indexing.html"
+      },
+      {
+        "type": "link",
+        "label": "MultiIndex / advanced indexing（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/advanced.html"
+      },
+      {
+        "type": "link",
+        "label": "Merge, join, concatenate and compare（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/merging.html"
+      },
+      {
+        "type": "link",
+        "label": "Reshaping and pivot tables（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/reshaping.html"
+      },
+      {
+        "type": "link",
+        "label": "Working with text data（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/text.html"
+      },
+      {
+        "type": "link",
+        "label": "Working with missing data（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/missing_data.html"
+      },
+      {
+        "type": "link",
+        "label": "Duplicate Labels（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/duplicates.html"
+      },
+      {
+        "type": "link",
+        "label": "Categorical data（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/categorical.html"
+      },
+      {
+        "type": "link",
+        "label": "Nullable integer data type（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/integer_na.html"
+      },
+      {
+        "type": "link",
+        "label": "Nullable Boolean data type（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/boolean.html"
+      },
+      {
+        "type": "link",
+        "label": "Chart visualization（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/visualization.html"
+      },
+      {
+        "type": "link",
+        "label": "Table Visualization（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/style.html"
+      },
+      {
+        "type": "link",
+        "label": "User-Defined Functions (UDFs)（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/user_defined_functions.html"
+      },
+      {
+        "type": "link",
+        "label": "Group by: split-apply-combine（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/groupby.html"
+      },
+      {
+        "type": "link",
+        "label": "Windowing operations（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/window.html"
+      },
+      {
+        "type": "link",
+        "label": "Time series / date functionality（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/timeseries.html"
+      },
+      {
+        "type": "link",
+        "label": "Time deltas（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/timedeltas.html"
+      },
+      {
+        "type": "link",
+        "label": "Options and settings（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/options.html"
+      },
+      {
+        "type": "link",
+        "label": "Enhancing performance（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/enhancingperf.html"
+      },
+      {
+        "type": "link",
+        "label": "Scaling to large datasets（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/scale.html"
+      },
+      {
+        "type": "link",
+        "label": "Sparse data structures（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/sparse.html"
+      },
+      {
+        "type": "link",
+        "label": "Migration Guides（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/migration.html"
+      },
+      {
+        "type": "link",
+        "label": "Frequently Asked Questions (FAQ)（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/gotchas.html"
+      },
+      {
+        "type": "link",
+        "label": "Cookbook（英語）",
+        "href": "https://pandas.pydata.org/docs/user_guide/cookbook.html"
+      }
+    ]
+  }
+]
