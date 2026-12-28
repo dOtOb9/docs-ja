@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build
-        run: docker build --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} -t "$IMAGE:latest" -t "$IMAGE:17-3.6" docker/postgis
+        run: docker build --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} -t "$IMAGE:latest" -t "$IMAGE:17-3.7" docker/postgis
       - name: Smoke test
         run: |
           docker compose -f docker/postgis/compose.yaml up -d --wait --wait-timeout 300 || { docker compose -f docker/postgis/compose.yaml logs; exit 1; }
@@ -31,4 +31,4 @@ jobs:
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "$IMAGE:latest"
-          docker push "$IMAGE:17-3.6"
+          docker push "$IMAGE:17-3.7"

@@ -13,10 +13,11 @@ RUN curl -fsSL --retry 3 -o /tmp/workshop.zip \
   && test -n "$(find /data -name nyc_data.backup)" \
   && chmod -R a+rX /data
 
-FROM postgis/postgis:17-3.6
+FROM postgis/postgis:17-3.7
 # 「空間データのロード」の章で使う shp2pgsql、raster2pgsql、ogr2ogr
+# postgis を入れるとサーバ側のPostGISも更新されるので、PostgreSQL本体も同時に更新して版をそろえる
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends postgis gdal-bin \
+  && apt-get install -y --no-install-recommends postgresql-17 postgresql-17-postgis-3 postgis gdal-bin \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=data /data /data
 COPY initdb/20-workshop.sh /docker-entrypoint-initdb.d/20-workshop.sh
