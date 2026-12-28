@@ -31,6 +31,12 @@ services:
     configs:
       - source: servers
         target: /pgadmin4/servers.json
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/misc/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
 
 configs:
   servers:

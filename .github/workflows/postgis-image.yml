@@ -22,11 +22,16 @@ jobs:
         run: docker build --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} -t "$IMAGE:latest" -t "$IMAGE:17-3.7" docker/postgis
       - name: Smoke test
         run: |
-          docker compose -f docker/postgis/compose.yaml up -d --wait --wait-timeout 300 || { docker compose -f docker/postgis/compose.yaml logs; exit 1; }
+          docker compose -f docker/postgis/compose.yaml up -d --wait --wait-timeout 300
           n=$(docker compose -f docker/postgis/compose.yaml exec -T db psql -U postgres -d nyc -tAc 'SELECT count(*) FROM nyc_neighborhoods')
           test "$n" = 129
           docker compose -f docker/postgis/compose.yaml exec -T db sh -c 'command -v shp2pgsql && command -v ogr2ogr'
-          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null http://localhost:5050/misc/ping
+          curl -fsS -o /dev/null http://localhost:5050/misc/ping
+          # 本文の手順と同じ接続（pgAdminのコンテナから、パスワードを使ってdbに接続）
+          docker compose -f docker/postgis/compose.yaml exec -T -e PGPASSWORD=postgres pgadmin sh -c '"$(ls /usr/local/pgsql-*/psql | tail -n 1)" -h db -U postgres -d nyc -tAc "SELECT postgis_full_version()"'
+      - name: Show logs
+        if: failure()
+        run: docker compose -f docker/postgis/compose.yaml logs --tail 80
       - name: Push
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
