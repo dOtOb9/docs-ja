@@ -18,3 +18,7 @@ xlsxwriter
 beautifulsoup4
 html5lib
 pytz
+ipython
+tzdata
+seaborn
+ipywidgets

@@ -225,3 +225,38 @@
     padding: 0 0 0.15rem;
   }
 }
+
+/* HTMLの出力。例の配色は白地を前提にしているので、ダークモードでも白を敷く */
+.htmlOutput {
+  max-height: 32rem;
+  overflow: auto;
+  padding: 0.6rem;
+  border-radius: 4px;
+  background: #fff;
+  color: #000;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.htmlOutput table {
+  display: table;
+  width: auto;
+  margin: 0;
+  overflow: visible;
+  border-collapse: collapse;
+}
+.htmlOutput :is(thead, tr, tr:nth-child(2n)) {
+  border: 0;
+  background: #fff;
+}
+.htmlOutput :is(th, td) {
+  padding: 0.5em;
+  border: 0;
+  color: inherit;
+  text-align: right;
+}
+.htmlOutput caption {
+  color: inherit;
+}
+.htmlOutput pre {
+  color: inherit;
+}

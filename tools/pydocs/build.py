@@ -9,7 +9,7 @@ pandas と Matplotlib のコードは実行し、出力と図を生成する。N
 原文は SRC（環境変数 PYDOCS_SRC、既定は ../pydocs-src）の下に各リポジトリを置く。
 詳しくは tools/pydocs/README.md を参照。
 """
-import ast, contextlib, cProfile, doctest, functools, importlib.util, io, json, os, pstats, re, statistics, sys, tempfile, textwrap, time, timeit, traceback, warnings
+import ast, contextlib, cProfile, doctest, functools, hashlib, importlib.util, io, itertools, json, os, pstats, re, shutil, statistics, sys, tempfile, textwrap, time, timeit, traceback, uuid, warnings
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -120,10 +120,22 @@ def scan_gallery(text):
     return out
 
 
+def scan_nb(text):
+    """Jupyterノートブックを読む。nbsphinx が隠すセルは実行だけする"""
+    out = []
+    for c in json.loads(text)['cells']:
+        s = ''.join(c['source'])
+        if c['cell_type'] != 'code':
+            out.append(('text', s, {}))
+        elif s.strip():
+            out.append(('hidden' if c['metadata'].get('nbsphinx') == 'hidden' else 'ipython', s, {'opts': ''}))
+    return out
+
+
 def scan(lib, page):
     p = SRC / LIBS[lib]['repo'] / pages(lib)[page]['src']
     t = p.read_text(encoding='utf-8')
-    return scan_gallery(t) if p.suffix == '.py' else scan_rst(t)
+    return {'.py': scan_gallery, '.ipynb': scan_nb}.get(p.suffix, scan_rst)(t)
 
 
 # ---------------------------------------------------------------- 実行
@@ -140,9 +152,27 @@ class Runner:
         plt.close('all')
         plt.show = lambda *a, **k: None
         if lib == 'pandas':  # 原文の conf.py と同じ表示設定
+            import tzdata
+            os.environ.setdefault('TZDIR', str(Path(tzdata.__file__).parent / 'zoneinfo'))   # WindowsでORCを書くため
             os.chdir(SRC / LIBS[lib]['repo'] / 'doc')   # data/titanic.csv などを原文と同じパスで読む
             exec('import numpy as np, pandas as pd\nnp.random.seed(123456)\n'
                  'np.set_printoptions(precision=4, suppress=True)\npd.options.display.max_rows = 15', self.ns)
+        src = SRC / LIBS[lib]['repo'] / pages(lib)[page]['src']
+        self.nb = src.suffix == '.ipynb'
+        if self.nb:
+            self.as_notebook(src.parent)
+
+    def as_notebook(self, folder):
+        """原文のフォルダを写した一時フォルダで動かし、毎回同じ結果になるよう乱数とIDを固定する"""
+        import numpy as np
+        import pandas.io.formats.style_render as render
+        d = tempfile.mkdtemp()
+        if (folder / 'templates').exists():
+            shutil.copytree(folder / 'templates', Path(d, 'templates'))
+        os.chdir(d)
+        rng, ids = np.random.default_rng, itertools.count(1)
+        np.random.default_rng = lambda seed=9: rng(seed)
+        render.uuid4 = lambda: uuid.UUID(hashlib.md5(str(next(ids)).encode()).hexdigest())
 
     def save(self, fig):
         self.fig += 1
@@ -176,6 +206,7 @@ class Runner:
         src = code.split('\n')
         saves = {i for i, s in enumerate(src) if s.strip().startswith('@savefig')}
         clean = textwrap.dedent('\n'.join('' if i in saves else s for i, s in enumerate(src)))
+        clean = re.sub(r'\A((?:[ \t]*\n)*)[ \t]+(?=\S)', r'\1', clean)   # 1行目だけの字下げはIPythonと同じく無視する
         lines, out, start = clean.split('\n'), [], 0
         began = (time.perf_counter(), time.process_time()) if lines[0].strip() == '%%time' else None
         clean = re.sub(r'\A%%time[ \t]*$', '', clean, flags=re.M)
@@ -184,7 +215,8 @@ class Runner:
         clean = re.sub(r'(?m)^%load_ext .+$', 'pass', clean)
         self.ns['_prun_'] = lambda s: prun_magic(s, self.ns)
         self.ns['_timeit_'] = lambda s: timeit_magic(s, self.ns)
-        for node in ast.parse(clean).body:
+        body = ast.parse(clean).body
+        for node in body:
             seg = '\n'.join(lines[start:node.end_lineno]).strip('\n')
             want = any(start <= i < node.end_lineno for i in saves)
             start = node.end_lineno
@@ -209,6 +241,12 @@ class Runner:
                 continue
             out.append(['in', seg])
             quiet = lines[node.end_lineno - 1].rstrip().endswith(';')
+            if self.nb:   # ノートブックは最後の式だけを表示する。ウィジェットは静的なページでは動かない
+                res = res if node is body[-1] else None
+                o = io.StringIO() if isinstance(node, ast.FunctionDef) else o
+                if type(res).__name__ != 'DataFrame' and hasattr(res, '_repr_html_'):
+                    out.append(['html', res._repr_html_()])
+                    continue
             shown = o.getvalue().rstrip() + (repr(res) if res is not None and not quiet else '')
             if shown:
                 out.append(['out', shown])
@@ -233,6 +271,8 @@ class Runner:
             if k == 'in':
                 self.n += 1
                 r.append(fence(t, 'python', f'In [{self.n}]'))
+            elif k == 'html':
+                r.append(f'<HtmlOutput title="Out[{self.n}]" html={{{json.dumps(t, ensure_ascii=False)}}} />')
             else:
                 r.append(t if k == 'fig' else fence(t, 'text', f'Out[{self.n}]'))
         return r
@@ -240,7 +280,7 @@ class Runner:
     def doctest(self, code):
         """>>> 付きのコードを、入力と原文の出力に分ける"""
         out = []
-        for e in doctest.DocTestParser().parse(code + '\n'):
+        for e in doctest.DocTestParser().parse(re.sub(r'(?m)^(\s*\.\.\.)(?=\S)', r'\1 ', code) + '\n'):
             if isinstance(e, str):
                 gap = len(e) - len(e.lstrip('\n'))
                 if e.strip():   # >>> のない行（%matplotlib inline やコメント）
@@ -400,7 +440,11 @@ def api(lib, name):
 def anchors(lib, page):
     """原文のラベル → 訳文の見出しID。見出しの順番で対応させる"""
     src = SRC / LIBS[lib]['repo'] / pages(lib)[page]['src']
-    lines = src.read_text(encoding='utf-8').split('\n')
+    text = src.read_text(encoding='utf-8')
+    if src.suffix == '.ipynb':   # nbsphinx は見出しの空白を - に替えたものを錨にする
+        text = re.sub(r'(?ms)^```.*?^```', '', '\n'.join(b for k, b, _ in scan_nb(text) if k == 'text'))
+        text = '\n'.join(f".. _{h.strip().replace(' ', '-')}:\n\n{h}\n====\n" for h in re.findall(r'(?m)^#{1,6} (.+)$', text))
+    lines = text.split('\n')
     md = (HERE / 'pages' / lib / f'{page}.md').read_text(encoding='utf-8')
     md = re.sub(r'(?ms)^```.*?^```', '', md)
     ids = [re.search(r'\{#([^}]+)\}', h) for h in re.findall(r'(?m)^#{1,6} .+$', md)]
@@ -446,7 +490,7 @@ def build(lib, page):
         if k in ('text', 'setup'):
             continue
         if k == 'hidden':
-            run.ipython(b, hidden=True)
+            run.ipython(b, ok=':okexcept:' in o['opts'], hidden=True)
             continue
         if k == 'ipython':
             codes.append(run.ipython(b, ok=':okexcept:' in o['opts']))

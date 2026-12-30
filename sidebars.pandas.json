@@ -23,11 +23,7 @@
     "items": [
       "pandas/dsintro",
       "pandas/basics",
-      {
-        "type": "link",
-        "label": "IO tools (text, CSV, HDF5, ...)（英語）",
-        "href": "https://pandas.pydata.org/docs/user_guide/io.html"
-      },
+      "pandas/io",
       "pandas/pyarrow",
       "pandas/indexing",
       "pandas/advanced",
@@ -40,11 +36,7 @@
       "pandas/integer_na",
       "pandas/boolean",
       "pandas/visualization",
-      {
-        "type": "link",
-        "label": "Table Visualization（英語）",
-        "href": "https://pandas.pydata.org/docs/user_guide/style.html"
-      },
+      "pandas/style",
       "pandas/user_defined_functions",
       "pandas/groupby",
       "pandas/window",

@@ -1,5 +1,6 @@
 import MDXComponents from '@theme-original/MDXComponents';
 import Anchor from '@site/src/components/Anchor';
+import HtmlOutput from '@site/src/components/HtmlOutput';
 import LiveDiagram from '@site/src/components/LiveDiagram';
 import LiveExample from '@site/src/components/LiveExample';
 import OriginalFigure from '@site/src/components/OriginalFigure';
@@ -10,6 +11,7 @@ import SourceLinks from '@site/src/components/SourceLinks';
 export default {
   ...MDXComponents,
   Anchor,
+  HtmlOutput,
   LiveDiagram,
   LiveExample,
   OriginalFigure,
