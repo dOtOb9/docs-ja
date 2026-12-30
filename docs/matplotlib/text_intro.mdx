@@ -1,0 +1,363 @@
+---
+title: "Matplotlibのテキスト"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/text_intro.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/text/text_intro.html" />
+
+Matplotlibはテキストを幅広くサポートしています。数式、ラスター出力とベクター出力でのTrueType、任意の角度に回転した改行区切りのテキスト、Unicodeを扱えます。
+
+PostScriptやPDFなどの出力文書にフォントを直接埋め込むため、画面で見たものがそのまま印刷物になります。[FreeType](https://www.freetype.org/)のサポートによって、小さいラスターサイズでも見栄えのする、アンチエイリアスのかかったとてもきれいなフォントが得られます。Matplotlibは独自の[`matplotlib.font_manager`](https://matplotlib.org/stable/api/font_manager_api.html#module-matplotlib.font_manager)（Paul Barrettに感謝します）を備えています。これは、[W3C](https://www.w3.org/)に準拠した、クロスプラットフォームのフォント検索アルゴリズムを実装したものです。
+
+利用者は、テキストのプロパティ（フォントの大きさ、フォントの太さ、テキストの位置と色など）を細かく制御でき、[rcファイル](https://matplotlib.org/stable/users/explain/customizing.html#customizing)には妥当なデフォルトが設定されています。さらに、数学や科学の図に関心がある人にとって重要なことに、Matplotlibは多数のTeXの数学記号とコマンドを実装しており、図のどこでも[数式](./mathtext.mdx)を使えます。
+
+## 基本的なテキストコマンド {/* #basic-text-commands */}
+
+次のコマンドは、暗黙的なインターフェイスと明示的なインターフェイスでテキストを作るために使います（それぞれの長所と短所の説明は[Matplotlibのアプリケーションインターフェイス（API）](./api_interfaces.mdx)を参照）。
+
+| 暗黙的なAPI | 明示的なAPI | 説明 |
+| --- | --- | --- |
+| [`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.text.html#matplotlib.pyplot.text) | [`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text) | [`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)の任意の位置にテキストを追加する。 |
+| [`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.annotate.html#matplotlib.pyplot.annotate) | [`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate) | [`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)の任意の位置に、必要に応じて矢印の付いた注釈を追加する。 |
+| [`xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.xlabel.html#matplotlib.pyplot.xlabel) | [`set_xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlabel.html#matplotlib.axes.Axes.set_xlabel) | [`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)のx軸にラベルを追加する。 |
+| [`ylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.ylabel.html#matplotlib.pyplot.ylabel) | [`set_ylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylabel.html#matplotlib.axes.Axes.set_ylabel) | [`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)のy軸にラベルを追加する。 |
+| [`title`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.title.html#matplotlib.pyplot.title) | [`set_title`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_title.html#matplotlib.axes.Axes.set_title) | [`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)にタイトルを追加する。 |
+| [`figtext`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.figtext.html#matplotlib.pyplot.figtext) | [`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.text.html#matplotlib.figure.Figure.text) | [`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)の任意の位置にテキストを追加する。 |
+| [`suptitle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.suptitle.html#matplotlib.pyplot.suptitle) | [`suptitle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.suptitle.html#matplotlib.figure.Figure.suptitle) | [`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)にタイトルを追加する。 |
+
+これらの関数はすべて[`Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)インスタンスを作って返します。このインスタンスには、フォントなどのさまざまなプロパティを設定できます。下の例は、これらのコマンドをすべて使ったものです。詳しくは、続く節で説明します。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+
+import matplotlib
+
+fig = plt.figure()
+ax = fig.add_subplot()
+fig.subplots_adjust(top=0.85)
+
+# Set titles for the figure and the subplot respectively
+fig.suptitle('bold figure suptitle', fontsize=14, fontweight='bold')
+ax.set_title('axes title')
+
+ax.set_xlabel('xlabel')
+ax.set_ylabel('ylabel')
+
+# Set both x- and y-axis limits to [0, 10] instead of default [0, 1]
+ax.axis([0, 10, 0, 10])
+
+ax.text(3, 8, 'boxed italics text in data coords', style='italic',
+        bbox={'facecolor': 'red', 'alpha': 0.5, 'pad': 10})
+
+ax.text(2, 6, r'an equation: $E=mc^2$', fontsize=15)
+
+ax.text(3, 2, 'Unicode: Institut für Festkörperphysik')
+
+ax.text(0.95, 0.01, 'colored text in axes coords',
+        verticalalignment='bottom', horizontalalignment='right',
+        transform=ax.transAxes,
+        color='green', fontsize=15)
+
+ax.plot([2], [1], 'o')
+ax.annotate('annotate', xy=(2, 1), xytext=(3, 4),
+            arrowprops=dict(facecolor='black', shrink=0.05))
+
+plt.show()
+```
+
+![Text in Matplotlib：図1](./img/text_intro-01.png)
+
+## x軸とy軸のラベル {/* #labels-for-x-and-y-axis */}
+
+x軸とy軸のラベルは、[`set_xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlabel.html#matplotlib.axes.Axes.set_xlabel)メソッドと[`set_ylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylabel.html#matplotlib.axes.Axes.set_ylabel)メソッドで簡単に指定できます。
+
+```python title="In [2]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+x1 = np.linspace(0.0, 5.0, 100)
+y1 = np.cos(2 * np.pi * x1) * np.exp(-x1)
+
+fig, ax = plt.subplots(figsize=(5, 3))
+fig.subplots_adjust(bottom=0.15, left=0.2)
+ax.plot(x1, y1)
+ax.set_xlabel('Time (s)')
+ax.set_ylabel('Damped oscillation (V)')
+
+plt.show()
+```
+
+![Text in Matplotlib：図2](./img/text_intro-02.png)
+
+xラベルとyラベルは、x軸とy軸の目盛りラベルに重ならないように自動的に配置されます。下のプロットを上のプロットと比べて、yラベルが上のものより左にあることに注目してください。
+
+```python title="In [3]"
+fig, ax = plt.subplots(figsize=(5, 3))
+fig.subplots_adjust(bottom=0.15, left=0.2)
+ax.plot(x1, y1*10000)
+ax.set_xlabel('Time (s)')
+ax.set_ylabel('Damped oscillation (V)')
+
+plt.show()
+```
+
+![Text in Matplotlib：図3](./img/text_intro-03.png)
+
+ラベルを移動したい場合は、キーワード引数*labelpad*を指定できます。値の単位はポイント（1/72インチ。フォントの大きさの指定に使うのと同じ単位）です。
+
+```python title="In [4]"
+fig, ax = plt.subplots(figsize=(5, 3))
+fig.subplots_adjust(bottom=0.15, left=0.2)
+ax.plot(x1, y1*10000)
+ax.set_xlabel('Time (s)')
+ax.set_ylabel('Damped oscillation (V)', labelpad=18)
+
+plt.show()
+```
+
+![Text in Matplotlib：図4](./img/text_intro-04.png)
+
+または、ラベルは*position*を含む[`Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)のすべてのキーワード引数を受け取るので、これを使ってラベルの位置を手動で指定できます。ここでは、xlabelを軸の左端に置いています。この位置のy座標には効果がないことに注意してください。yの位置を調整するには、キーワード引数*labelpad*を使う必要があります。
+
+```python title="In [5]"
+fig, ax = plt.subplots(figsize=(5, 3))
+fig.subplots_adjust(bottom=0.15, left=0.2)
+ax.plot(x1, y1)
+ax.set_xlabel('Time (s)', position=(0., 1e6), horizontalalignment='left')
+ax.set_ylabel('Damped oscillation (V)')
+
+plt.show()
+```
+
+![Text in Matplotlib：図5](./img/text_intro-05.png)
+
+このチュートリアルのラベル付けはすべて、[`matplotlib.font_manager.FontProperties`](https://matplotlib.org/stable/api/font_manager_api.html#matplotlib.font_manager.FontProperties)メソッドを操作するか、[`set_xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlabel.html#matplotlib.axes.Axes.set_xlabel)に名前付きのキーワード引数を渡すことで変更できます。
+
+```python title="In [6]"
+from matplotlib.font_manager import FontProperties
+
+font = FontProperties(family='Times New Roman', style='italic')
+
+fig, ax = plt.subplots(figsize=(5, 3))
+fig.subplots_adjust(bottom=0.15, left=0.2)
+ax.plot(x1, y1)
+ax.set_xlabel('Time (s)', fontsize='large', fontweight='bold')
+ax.set_ylabel('Damped oscillation (V)', fontproperties=font)
+
+plt.show()
+```
+
+![Text in Matplotlib：図6](./img/text_intro-06.png)
+
+最後に、すべてのテキストオブジェクトでネイティブのTeXの描画を使うことができ、複数行にもできます。
+
+```python title="In [7]"
+fig, ax = plt.subplots(figsize=(5, 3))
+fig.subplots_adjust(bottom=0.2, left=0.2)
+ax.plot(x1, np.cumsum(y1**2))
+ax.set_xlabel('Time (s) \n This was a long experiment')
+ax.set_ylabel(r'$\int\ Y^2\ dt\ \ (V^2 s)$')
+plt.show()
+```
+
+![Text in Matplotlib：図7](./img/text_intro-07.png)
+
+## タイトル {/* #titles */}
+
+サブプロットのタイトルはラベルとほぼ同じ方法で設定しますが、位置と行揃えを変えられるキーワード引数*loc*があります（デフォルト値は「center」）。
+
+```python title="In [8]"
+fig, axs = plt.subplots(3, 1, figsize=(5, 6), tight_layout=True)
+locs = ['center', 'left', 'right']
+for ax, loc in zip(axs, locs):
+    ax.plot(x1, y1)
+    ax.set_title('Title with loc at ' + loc, loc=loc)
+plt.show()
+```
+
+![Text in Matplotlib：図8](./img/text_intro-08.png)
+
+タイトルの縦の間隔は、[`rcParams["axes.titlepad"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-axes-titlepad)（デフォルト：`6.0`）で制御します。別の値に設定すると、タイトルが移動します。
+
+```python title="In [9]"
+fig, ax = plt.subplots(figsize=(5, 3))
+fig.subplots_adjust(top=0.8)
+ax.plot(x1, y1)
+ax.set_title('Vertically offset title', pad=30)
+plt.show()
+```
+
+![Text in Matplotlib：図9](./img/text_intro-09.png)
+
+## 目盛りと目盛りラベル {/* #ticks-and-ticklabels */}
+
+目盛りと目盛りラベルの配置は、図の作成の中でもとても難しい部分です。Matplotlibはこの作業を自動的に行うよう最善を尽くしますが、目盛りの位置の選び方やラベルの付け方を決めるための、とても柔軟な枠組みも用意しています。
+
+### 用語 {/* #terminology */}
+
+*Axes*は、`ax.xaxis`と`ax.yaxis`として[`matplotlib.axis.Axis`](https://matplotlib.org/stable/api/axis_api.html#matplotlib.axis.Axis)オブジェクトを持ちます。このオブジェクトには、軸のラベルをどう配置するかについての情報が入っています。
+
+axisのAPIは、[`axis`](https://matplotlib.org/stable/api/axis_api.html#module-matplotlib.axis)のドキュメントで詳しく説明しています。
+
+Axisオブジェクトには、主目盛りと補助目盛りがあります。Axisには[`Axis.set_major_locator`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axis.Axis.set_major_locator.html#matplotlib.axis.Axis.set_major_locator)メソッドと[`Axis.set_minor_locator`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axis.Axis.set_minor_locator.html#matplotlib.axis.Axis.set_minor_locator)メソッドがあり、これらは描画するデータを使って主目盛りと補助目盛りの位置を決めます。また、[`Axis.set_major_formatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axis.Axis.set_major_formatter.html#matplotlib.axis.Axis.set_major_formatter)メソッドと[`Axis.set_minor_formatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axis.Axis.set_minor_formatter.html#matplotlib.axis.Axis.set_minor_formatter)メソッドもあり、これらは目盛りラベルを書式化します。
+
+### 単純な目盛り {/* #simple-ticks */}
+
+デフォルトのロケーターとフォーマッターを上書きして、目盛りの値を（ときには目盛りラベルも）単純に定義すると便利なことがよくあります。しかし、これはプロットの対話的なナビゲーションを壊すため、おすすめしません。また、軸の範囲がリセットされることもあります。2つ目のプロットには、自動の表示範囲から大きく外れたものを含めて、指定した目盛りが付いていることに注目してください。
+
+```python title="In [10]"
+fig, axs = plt.subplots(2, 1, figsize=(5, 3), tight_layout=True)
+axs[0].plot(x1, y1)
+axs[1].plot(x1, y1)
+axs[1].xaxis.set_ticks(np.arange(0., 8.1, 2.))
+plt.show()
+```
+
+![Text in Matplotlib：図10](./img/text_intro-10.png)
+
+もちろんこれはあとから修正できますが、目盛りを決め打ちすることの弱点を示しています。この例では、目盛りの書式も変えています。
+
+```python title="In [11]"
+fig, axs = plt.subplots(2, 1, figsize=(5, 3), tight_layout=True)
+axs[0].plot(x1, y1)
+axs[1].plot(x1, y1)
+ticks = np.arange(0., 8.1, 2.)
+# list comprehension to get all tick labels...
+tickla = [f'{tick:1.2f}' for tick in ticks]
+axs[1].xaxis.set_ticks(ticks)
+axs[1].xaxis.set_ticklabels(tickla)
+axs[1].set_xlim(axs[0].get_xlim())
+plt.show()
+```
+
+![Text in Matplotlib：図11](./img/text_intro-11.png)
+
+### 目盛りのロケーターとフォーマッター {/* #tick-locators-and-formatters */}
+
+目盛りラベルをすべて並べたリストを作る代わりに、[`matplotlib.ticker.StrMethodFormatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.StrMethodFormatter)（新しい形式の`str.format()`の書式文字列）または[`matplotlib.ticker.FormatStrFormatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.FormatStrFormatter)（古い形式の「%」の書式文字列）を使って、`ax.xaxis`に渡すこともできました。[`matplotlib.ticker.StrMethodFormatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.StrMethodFormatter)は、フォーマッターを明示的に作らなくても、`str`を渡すだけで作れます。
+
+```python title="In [12]"
+fig, axs = plt.subplots(2, 1, figsize=(5, 3), tight_layout=True)
+axs[0].plot(x1, y1)
+axs[1].plot(x1, y1)
+ticks = np.arange(0., 8.1, 2.)
+axs[1].xaxis.set_ticks(ticks)
+axs[1].xaxis.set_major_formatter('{x:1.1f}')
+axs[1].set_xlim(axs[0].get_xlim())
+plt.show()
+```
+
+![Text in Matplotlib：図12](./img/text_intro-12.png)
+
+そしてもちろん、デフォルトでないロケーターを使って目盛りの位置を設定することもできました。ここでも目盛りの値を渡していますが、上で使ったx軸の範囲の修正は*不要*であることに注目してください。
+
+```python title="In [13]"
+fig, axs = plt.subplots(2, 1, figsize=(5, 3), tight_layout=True)
+axs[0].plot(x1, y1)
+axs[1].plot(x1, y1)
+locator = matplotlib.ticker.FixedLocator(ticks)
+axs[1].xaxis.set_major_locator(locator)
+axs[1].xaxis.set_major_formatter('±{x}°')
+plt.show()
+```
+
+![Text in Matplotlib：図13](./img/text_intro-13.png)
+
+デフォルトのフォーマッターは、`ticker.MaxNLocator(self, nbins='auto', steps=[1, 2, 2.5, 5, 10])`として呼び出される[`matplotlib.ticker.MaxNLocator`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.MaxNLocator)です。`steps`引数には、目盛りの値に使える倍数のリストを指定します。この場合、2、4、6は目盛りとして認められ、20、40、60や0.2、0.4、0.6も認められます。しかし、3、6、9は、stepsのリストに3がないので認められません。
+
+:::note[訳注]
+原文では「デフォルトのフォーマッター」となっていますが、`MaxNLocator`は目盛りの位置を決めるロケーターです。
+:::
+
+`nbins=auto`に設定すると、軸の長さに基づいて、目盛りをいくつまで付けられるかをアルゴリズムで決めます。目盛りラベルのフォントの大きさは考慮されますが、目盛りの文字列の長さは（まだ分からないため）考慮されません。下の行では目盛りラベルがかなり大きいので、右側のプロットにラベルが収まるように`nbins=4`に設定しています。
+
+```python title="In [14]"
+fig, axs = plt.subplots(2, 2, figsize=(8, 5), tight_layout=True)
+for n, ax in enumerate(axs.flat):
+    ax.plot(x1*10., y1)
+
+formatter = matplotlib.ticker.FormatStrFormatter('%1.1f')
+locator = matplotlib.ticker.MaxNLocator(nbins='auto', steps=[1, 4, 10])
+axs[0, 1].xaxis.set_major_locator(locator)
+axs[0, 1].xaxis.set_major_formatter(formatter)
+
+formatter = matplotlib.ticker.FormatStrFormatter('%1.5f')
+locator = matplotlib.ticker.AutoLocator()
+axs[1, 0].xaxis.set_major_formatter(formatter)
+axs[1, 0].xaxis.set_major_locator(locator)
+
+formatter = matplotlib.ticker.FormatStrFormatter('%1.5f')
+locator = matplotlib.ticker.MaxNLocator(nbins=4)
+axs[1, 1].xaxis.set_major_formatter(formatter)
+axs[1, 1].xaxis.set_major_locator(locator)
+
+plt.show()
+```
+
+![Text in Matplotlib：図14](./img/text_intro-14.png)
+
+最後に、[`matplotlib.ticker.FuncFormatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.FuncFormatter)を使うと、フォーマッターに関数を指定できます。さらに、[`matplotlib.ticker.StrMethodFormatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.StrMethodFormatter)と同様に、関数を渡すと[`matplotlib.ticker.FuncFormatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.FuncFormatter)が自動的に作られます。
+
+```python title="In [15]"
+def formatoddticks(x, pos):
+    """Format odd tick positions."""
+    if x % 2:
+        return f'{x:1.2f}'
+    else:
+        return ''
+
+
+fig, ax = plt.subplots(figsize=(5, 3), tight_layout=True)
+ax.plot(x1, y1)
+locator = matplotlib.ticker.MaxNLocator(nbins=6)
+ax.xaxis.set_major_formatter(formatoddticks)
+ax.xaxis.set_major_locator(locator)
+
+plt.show()
+```
+
+![Text in Matplotlib：図15](./img/text_intro-15.png)
+
+### 日付の目盛り {/* #dateticks */}
+
+Matplotlibは、[datetime.datetime](https://docs.python.org/ja/3/library/datetime.html#datetime.datetime)オブジェクトと[numpy.datetime64](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.datetime64)オブジェクトを描画の引数として受け取れます。日付と時刻には特別な書式化が必要で、手動で調整したほうがよいこともよくあります。その助けになるように、日付には専用のロケーターとフォーマッターがあり、[`matplotlib.dates`](https://matplotlib.org/stable/api/dates_api.html#module-matplotlib.dates)モジュールで定義されています。
+
+次の簡単な例で、この考え方を示します。目盛りラベルが重ならないように回転していることに注目してください。
+
+```python title="In [16]"
+import datetime
+
+fig, ax = plt.subplots(figsize=(5, 3), tight_layout=True)
+base = datetime.datetime(2017, 1, 1, 0, 0, 1)
+time = [base + datetime.timedelta(days=x) for x in range(len(x1))]
+
+ax.plot(time, y1)
+ax.tick_params(axis='x', rotation=70)
+plt.show()
+```
+
+![Text in Matplotlib：図16](./img/text_intro-16.png)
+
+[`matplotlib.dates.DateFormatter`](https://matplotlib.org/stable/api/dates_api.html#matplotlib.dates.DateFormatter)には書式を渡せます。2つの目盛りラベルが近すぎる場合は、[`dates.DayLocator`](https://matplotlib.org/stable/api/dates_api.html#matplotlib.dates.DayLocator)クラスを使うと、使用する日（その月の何日か）のリストを指定できます。同様のフォーマッターは、[`matplotlib.dates`](https://matplotlib.org/stable/api/dates_api.html#module-matplotlib.dates)モジュールに一覧があります。
+
+```python title="In [17]"
+import matplotlib.dates as mdates
+
+locator = mdates.DayLocator(bymonthday=[1, 15])
+formatter = mdates.DateFormatter('%b %d')
+
+fig, ax = plt.subplots(figsize=(5, 3), tight_layout=True)
+ax.xaxis.set_major_locator(locator)
+ax.xaxis.set_major_formatter(formatter)
+ax.plot(time, y1)
+ax.tick_params(axis='x', rotation=70)
+plt.show()
+```
+
+![Text in Matplotlib：図17](./img/text_intro-17.png)
+
+## 凡例と注釈 {/* #legends-and-annotations */}
+
+- [凡例ガイド](./legend_guide.mdx)
+- [注釈](./annotations.mdx)

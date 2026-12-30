@@ -1,0 +1,106 @@
+---
+title: "Matplotlibのフォント"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/fonts.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/text/fonts.html" />
+
+Matplotlibのテキストエンジンが動作するにはフォントが必要で、その一部はインストールに同梱されています。デフォルトのフォントは[DejaVu Sans](https://dejavu-fonts.github.io)で、ヨーロッパの文字体系のほとんどをカバーしています。ただし、利用者はデフォルトのフォントを設定することも、独自のフォントを用意することもできます。詳しくは[テキストのプロパティのカスタマイズ](./text_props.mdx)を、DejaVu Sansがサポートしていないグリフについては特に[非ラテン文字のグリフを含むテキスト](./text_props.mdx#text-with-non-latin-glyphs)を参照してください。
+
+Matplotlibには、テキストの描画をTeXエンジンに任せるオプション（`usetex=True`）もあります。[LaTeXによるテキストの描画](./usetex.mdx)を参照してください。
+
+## PDFとPostScriptのフォント {/* #fonts-in-pdf-and-postscript */}
+
+コンピュータの世界のフォントには、長い（ときには互いに互換性のない）歴史があり、プラットフォームによってサポートするフォントの種類が異なります。実際には、Matplotlibは3つのフォント仕様をサポートします（これに加えて、このガイドのあとで説明するpdfの「コアフォント」があります）。
+
+フォントの種類
+
+| Type 1（usetexを使うPDF） | Type 3（PDF/PS） | TrueType（PDF）/ Type 42（PS） |
+| --- | --- | --- |
+| Adobeが導入した古いフォントの種類。 | Adobeが導入した古いフォントの種類。 | Appleが導入した、より新しいフォントの種類。現在広く使われている。 |
+| PostScriptの制限されたサブセット。チャーストリングはバイトコード。 | 完全なPostScript言語。任意のコードを埋め込める。 | コードを実行できる仮想マシンを含む。 |
+| フォントのヒンティングをサポートする。 | フォントのヒンティングをサポートしない。 | 仮想マシンを通じて、フォントのヒンティングをサポートする。 |
+| `matplotlib._type1font`のコードでサブセット化する。 | 外部モジュール[fontTools](https://github.com/fonttools/fonttools)でサブセット化する。 | 外部モジュール[fontTools](https://github.com/fonttools/fonttools)でサブセット化する。 |
+
+:::note
+Adobeは2023年1月に、Type 1フォントを使った制作のサポートを[終了しました](https://helpx.adobe.com/fonts/kb/postscript-type-1-fonts-end-of-support.html)。Matplotlibは、TeXとの互換性のためにType 1フォントを使います。PDFバックエンドでusetex機能を使うと、MatplotlibはTeXエンジンが使うフォントを読み込みます。これは通常Type 1です。
+:::
+
+Matplotlibは、OpenTypeフォントも限定的にサポートします。これは、AdobeとMicrosoftが共同で開発した、より新しい規格です。このようなフォントには、通常、はるかに多くの文字が入っています。
+
+### フォントのサブセット化 {/* #font-subsetting */}
+
+PDF形式とPostScript形式は、ファイルへのフォントの埋め込みをサポートしています。これにより表示プログラムは、閲覧者のコンピュータにどのフォントがインストールされていてもテキストを正しく描画でき、テキストを事前にラスター化する必要もありません。そのため、出力を拡大したり大きさを変えたりしても、テキストが粗くなりません。しかし、フォント全体をファイルに埋め込むと、出力ファイルが大きくなることがあります。CJK（中国語、日本語、韓国語）をサポートするフォントのように、グリフが多いフォントでは特にそうです。
+
+ベクターフォントを使いながら出力の大きさを適度に保つために、Matplotlibは、文書で実際に使われているグリフだけを埋め込みます。これをフォントのサブセット化といいます。フォントのサブセットの計算と、小さくしたフォントの書き出しは、どちらも複雑な問題です。Matplotlibは、ほとんどの場合、[fontTools](https://fonttools.readthedocs.io/en/latest/)ライブラリを使ってこの問題を解決しています。
+
+### コアフォント {/* #core-fonts */}
+
+フォントを埋め込む機能に加えて、[PostScript](https://en.wikipedia.org/wiki/PostScript_fonts#Core_Font_Set)と[PDFの仕様](https://docs.oracle.com/cd/E96927_01/TSG/FAQ/What%20are%20the%2014%20base%20fonts%20distributed%20with%20Acroba.html)には、準拠するビューアーが必ず使えるようにしておかなければならない14のコアフォントがあります。文書で使うフォントをこれらだけに限定すれば、文書にフォントの情報を埋め込む必要がなく、それでもベクターのテキストが得られます。
+
+これは、*とても軽い*文書を生成するのに特に役立ちます。
+
+```python
+# trigger core fonts for PDF backend
+plt.rcParams["pdf.use14corefonts"] = True
+# trigger core fonts for PS backend
+plt.rcParams["ps.useafm"] = True
+
+chars = "AFM ftw!"
+fig, ax = plt.subplots()
+ax.text(0.5, 0.5, chars)
+
+fig.savefig("AFM_PDF.pdf", format="pdf")
+fig.savefig("AFM_PS.ps", format="ps")
+```
+
+## SVGのフォント {/* #fonts-in-svg */}
+
+テキストは2つの方法でSVGに出力でき、[`rcParams["svg.fonttype"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-svg-fonttype)（デフォルト：`'path'`）で制御します。
+
+- SVGの中のパスとして出力する（`'path'`）
+- 要素にフォントのスタイルを指定した、SVGの中の文字列として出力する（`'none'`）
+
+`'path'`で保存すると、Matplotlibは、使われているグリフのパスをベクターのパスとして計算し、出力に書き込みます。この方法の利点は、どのフォントがインストールされていても、SVGがすべてのコンピュータで同じように見えることです。ただし、テキストをあとから編集することはできません。これに対し、`'none'`で保存するとファイルは小さくなり、テキストはマークアップにそのまま現れます。ただし、SVGビューアーと使えるフォントによって、見た目が変わることがあります。
+
+## Aggのフォント {/* #fonts-in-agg */}
+
+Aggを使ってラスター形式でテキストを出力するとき、Matplotlibは[FreeType](https://www.freetype.org/)を利用します。グリフの厳密な描画はFreeTypeのバージョンによって変わるため、画像の比較テストでは特定のバージョンに固定しています。
+
+## Matplotlibがフォントを選ぶ仕組み {/* #how-matplotlib-selects-fonts */}
+
+内部的には、Matplotlibでのフォントの使用は、次の3つの段階からなります。
+
+1. [`FontProperties`](https://matplotlib.org/stable/api/font_manager_api.html#matplotlib.font_manager.FontProperties)オブジェクトが（明示的または暗黙的に）作られる。
+2. [`FontProperties`](https://matplotlib.org/stable/api/font_manager_api.html#matplotlib.font_manager.FontProperties)オブジェクトに基づいて、[`FontManager`](https://matplotlib.org/stable/api/font_manager_api.html#matplotlib.font_manager.FontManager)のメソッドを使い、Matplotlibが把握しているフォントの中から最も近い「最良の」フォントを選ぶ（SVGの`'none'`モードを除く）。
+3. バックエンドのコードが、フォントオブジェクトのPythonプロキシを使ってテキストを描画する。詳細はバックエンドによって異なり、[`font_manager.get_font`](https://matplotlib.org/stable/api/font_manager_api.html#matplotlib.font_manager.get_font)を経由する。
+
+「最良の」フォントを選ぶアルゴリズムは、ウェブブラウザーで使われている[CSS1の仕様](http://www.w3.org/TR/1998/REC-CSS2-19980512/)で定められたアルゴリズムを変更したものです。このアルゴリズムは、フォントファミリー名（「Arial」、「Noto Sans CJK」、「Hack」など）、大きさ、スタイル、太さを考慮します。フォントに直接対応するファミリー名のほかに、5つの「総称フォントファミリー名」（serif、monospace、fantasy、cursive、sans-serif）があり、これらは内部で、一連のフォントのいずれかに対応付けられます。
+
+現在、2の段階を行う公開APIは[`FontManager.findfont`](https://matplotlib.org/stable/api/font_manager_api.html#matplotlib.font_manager.FontManager.findfont)です（グローバルな[`FontManager`](https://matplotlib.org/stable/api/font_manager_api.html#matplotlib.font_manager.FontManager)インスタンスのこのメソッドには、モジュールレベルで[`font_manager.findfont`](https://matplotlib.org/stable/api/font_manager_api.html#matplotlib.font_manager.findfont)という別名が付いています）。これはフォントを1つだけ見つけて、ファイルシステム上のフォントの絶対パスを返します。
+
+## フォントのフォールバック {/* #font-fallback */}
+
+Unicode空間全体をカバーするフォントはないため、1つのフォントでは満たせないグリフの組み合わせが必要になることがあります。以前から、1つのFigureの中で、別々の[`Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)インスタンスに複数のフォントを使うことはできました。しかし、（ウェブブラウザーのように）同じ[`Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)インスタンスで複数のフォントを使うことはできませんでした。Matplotlib 3.6から、Agg、SVG、PDF、PSのバックエンドは、1つの[`Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)インスタンスの中で複数のフォントに「フォールバック」します。
+
+```python title="In [1]"
+fig, ax = plt.subplots()
+ax.text(
+    .5, .5, "There are 几个汉字 in between!",
+    family=['DejaVu Sans', 'Noto Sans CJK JP', 'Noto Sans TC'],
+    ha='center'
+)
+```
+
+![Fonts in Matplotlib：図1](./img/fonts-01.png)
+
+2つのフォントで描画した文字列「There are 几个汉字 in between!」
+
+:::note[訳注]
+この図の漢字は、「Noto Sans TC」の代わりにMicrosoft YaHeiで描画しています。
+:::
+
+内部的には、[`FontProperties`](https://matplotlib.org/stable/api/font_manager_api.html#matplotlib.font_manager.FontProperties)オブジェクトの「フォントファミリー」を、フォントファミリーのリストに設定することで実装しています。（現在は）非公開のAPIが、見つかったすべてのフォントのパスのリストを取り出し、すべてのフォントを把握している1つの[`ft2font.FT2Font`](https://matplotlib.org/stable/api/ft2font.html#matplotlib.ft2font.FT2Font)オブジェクトを作ります。文字列の各グリフは、リストの中でそのグリフを含む最初のフォントを使って描画されます。
+
+この作業の大部分は、Google Summer of Code 2021の支援を受けたAitik Guptaによって行われました。

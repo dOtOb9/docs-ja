@@ -1,0 +1,365 @@
+---
+title: "数式の記述"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/mathtext.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/text/mathtext.html" />
+
+Matplotlibは、軽量なTeXの式のパーサーとレイアウトエンジンを実装しています。*Mathtext*は、このエンジンがサポートするTeXマークアップのサブセットです。[`rcParams["text.usetex"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-text-usetex)（デフォルト：`False`）が*True*の場合、Matplotlibは、すべてのテキストをTeXで直接描画することもできます。詳しくは[LaTeXによるテキストの描画](./usetex.mdx)を参照してください。Mathtextは、[`rcParams["text.usetex"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-text-usetex)（デフォルト：`False`）が*False*の場合に使えます。
+
+文字列をドル記号`'$'`の組で囲むと、任意の文字列をMathtextとして処理できます。Mathtextには多くのバックスラッシュ`'\'`が含まれることがよくあります。バックスラッシュをエスケープせずに済むように、Mathtextはよく生の文字列（raw string）で書きます。次に例を示します。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+
+fig = plt.figure(figsize=(3, 3), linewidth=1, edgecolor='black')
+fig.text(.2, .7, "plain text: alpha > beta")
+fig.text(.2, .5, "Mathtext: $\\alpha > \\beta$")
+fig.text(.2, .3, r"raw string Mathtext: $\alpha > \beta$")
+```
+
+![Writing mathematical expressions：図1](./img/mathtext-01.png)
+
+:::info[関連項目]
+[Mathtextの例](https://matplotlib.org/stable/gallery/text_labels_and_annotations/mathtext_demo.html)
+:::
+
+MatplotlibにはMathtextのパーサーとエンジンが同梱されているので、Mathtextを使うためにTeXをインストールする必要は*ありません*。Mathtextのレイアウトエンジンは、Donald KnuthのTeXのレイアウトアルゴリズムを、かなり忠実に移植したものです。別のTeXエンジンを使って数式のテキストを描画するには、[LaTeXによるテキストの描画](./usetex.mdx)を参照してください。
+
+:::note
+`mathtext`が生成する出力と正確に一致するhtml出力をドキュメントに生成するには、Sphinx拡張[`matplotlib.sphinxext.mathmpl`](https://matplotlib.org/stable/api/sphinxext_mathmpl_api.html#module-matplotlib.sphinxext.mathmpl)を使ってください。
+:::
+
+## 特殊文字 {/* #special-characters */}
+
+Mathtextは、（米）ドル記号`'$'`の組で囲まなければなりません。Mathtextを含む文字列の中で文字としてのドル記号`'$'`を使うには、`'\$'`のようにバックスラッシュでエスケープしなければなりません。文字列には複数のドル記号の組を含めることができ、その場合は複数のMathtextの式になります。ドル記号の数が奇数の文字列は、全体がプレーンテキストとして描画されます。
+
+```python title="In [2]"
+fig = plt.figure(figsize=(3, 3), linewidth=1, edgecolor='black')
+fig.suptitle("Number of unescaped $")
+fig.text(.1, .7, r"odd: $ \alpha $ = $1")
+fig.text(.1, .5, r"even: $ \beta $= $ 2 $")
+fig.text(.1, .3, r'odd: $ \gamma $= \$3 $')
+fig.text(.1, .1, r'even: $ \delta $ = $ \$4 $')
+```
+
+![Writing mathematical expressions：図2](./img/mathtext-02.png)
+
+Mathtextは通常のTeXとの互換性を目指していますが、特殊文字をいつエスケープする必要があるかについては異なります。TeXでは、数式でないテキストの中でドル記号を`'\$'`のようにエスケープしなければなりませんが、Matplotlibでは、Mathtextを書くときにドル記号をエスケープしなければなりません。
+
+次のほかの特殊文字も、数式でないTeXではエスケープします。Matplotlibでは、これらの動作は[`rcParams["text.usetex"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-text-usetex)（デフォルト：`False`）の設定によって変わります。
+
+```text
+# $ % & ~ _ ^ \ { } \( \) \[ \]
+```
+
+詳しくは[usetexのチュートリアル](./usetex.mdx)を参照してください。
+
+## 下付き文字と上付き文字 {/* #subscripts-and-superscripts */}
+
+下付き文字と上付き文字を作るには、記号`'_'`と`'^'`を使います。
+
+```text
+r'$\alpha_i > \beta_i$'
+```
+
+$$
+\alpha_i > \beta_i
+$$
+
+複数の文字からなる下付き文字や上付き文字を正しく表示するには、波括弧`{...}`で囲む必要があります。
+
+```text
+r'$\alpha^{ic} > \beta_{ic}$'
+```
+
+$$
+\alpha^{ic} > \beta_{ic}
+$$
+
+一部の記号では、下付き文字と上付き文字が、自動的に演算子の下と上に置かれます。たとえば、$$x_i$$の$$0$$から$$\infty$$までの和を書くには、次のようにします。
+
+```text
+r'$\sum_{i=0}^\infty x_i$'
+```
+
+$$
+\sum_{i=0}^\infty x_i
+$$
+
+## 分数、二項係数、積み重ねた数 {/* #fractions-binomials-and-stacked-numbers */}
+
+分数、二項係数、積み重ねた数は、それぞれ`\frac{}{}`、`\binom{}{}`、`\genfrac{}{}{}{}{}{}`コマンドで作れます。
+
+```text
+r'$\frac{3}{4} \binom{3}{4} \genfrac{}{}{0}{}{3}{4}$'
+```
+
+これは次のようになります。
+
+$$
+\frac{3}{4} \binom{3}{4} \genfrac{}{}{0pt}{}{3}{4}
+$$
+
+分数は、いくらでも入れ子にできます。
+
+```text
+r'$\frac{5 - \frac{1}{x}}{4}$'
+```
+
+これは次のようになります。
+
+$$
+\frac{5 - \frac{1}{x}}{4}
+$$
+
+分数の周りに丸括弧や角括弧を置くには、特別な注意が必要です。普通に書くと、小さすぎる括弧になります。
+
+```text
+r'$(\frac{5 - \frac{1}{x}}{4})$'
+```
+
+$$
+(\frac{5 - \frac{1}{x}}{4})
+$$
+
+解決策は、括弧の前に`\left`と`\right`を付けて、その括弧がオブジェクト全体を囲むことをパーサーに伝えることです。
+
+```python
+r'$\left(\frac{5 - \frac{1}{x}}{4}\right)$'
+```
+
+$$
+\left(\frac{5 - \frac{1}{x}}{4}\right)
+$$
+
+## 根号 {/* #radicals */}
+
+根号は、`\sqrt[]{}`コマンドで作れます。次に例を示します。
+
+```text
+r'$\sqrt{2}$'
+```
+
+$$
+\sqrt{2}
+$$
+
+角括弧の中に、（必要に応じて）任意の根の指数を指定できます。指数は単純な式でなければならず、分数や下付き・上付き文字などのレイアウトコマンドは含められないことに注意してください。
+
+```text
+r'$\sqrt[3]{x}$'
+```
+
+$$
+\sqrt[3]{x}
+$$
+
+## フォント {/* #fonts */}
+
+数学記号のデフォルトのフォントは、*イタリック*です。
+
+このデフォルトは、[`rcParams["mathtext.default"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-mathtext-default)（デフォルト：`'normal'`）を使って変更できます。rcParamsの設定については、[Matplotlibのカスタマイズ](https://matplotlib.org/stable/users/explain/customizing.html#customizing)を参照してください。たとえば、デフォルトを`regular`に設定すると、数式のテキストと、数式でない通常のテキストに同じフォントを使えます。
+
+たとえば「sin」をローマン体で書くなど、フォントを変えるには、テキストをフォントコマンドで囲みます。
+
+```python
+r'$s(t) = \mathcal{A}\mathrm{sin}(2 \omega t)$'
+```
+
+$$
+s(t) = \mathcal{A}\mathrm{sin}(2 \omega t)
+$$
+
+もっと便利なことに、ローマン体で組版されるよく使われる関数名の多くには、短縮形があります。そのため、上の式は次のように書けます。
+
+```python
+r'$s(t) = \mathcal{A}\sin(2 \omega t)$'
+```
+
+$$
+s(t) = \mathcal{A}\sin(2 \omega t)
+$$
+
+ここで、「s」と「t」はイタリック体（デフォルト）の変数、「sin」はローマン体、振幅「A」はカリグラフィー体です。上の例では、カリグラフィー体の`A`が`sin`に詰まっていることに注目してください。スペースのコマンドを使うと、あいだに少し空白を入れられます。
+
+```python
+r's(t) = \mathcal{A}\/\sin(2 \omega t)'
+```
+
+$$
+s(t) = \mathcal{A}\,\sin(2 \omega t)
+$$
+
+Mathtextでは、DejaVu Sans（デフォルト）、DejaVu Serif、（La）TeXのComputer Modernフォント、（Timesとよくなじむように設計された）[STIX](http://www.stixfonts.org/)フォント、または自分で用意したUnicodeフォントを使えます。Mathtextのフォントは、[`rcParams["mathtext.fontset"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-mathtext-fontset)（デフォルト：`'dejavusans'`）で選べます。
+
+すべてのフォントで使える選択肢は次のとおりです。
+
+| コマンド | 結果 |
+| --- | --- |
+| `\mathrm{Roman}` | ![\\mathrm\{Roman\}](./img/mathtext-9d72f4fa.svg) |
+| `\mathit{Italic}` | ![\\mathit\{Italic\}](./img/mathtext-acba2943.svg) |
+| `\mathtt{Typewriter}` | ![\\mathtt\{Typewriter\}](./img/mathtext-ecf2b23a.svg) |
+| `\mathcal{CALLIGRAPHY}` | ![\\mathcal\{CALLIGRAPHY\}](./img/mathtext-a4240ce9.svg) |
+
+[STIX](http://www.stixfonts.org/)フォントを使う場合は、次の選択肢もあります。
+
+| コマンド | 結果 |
+| --- | --- |
+| `\mathbb{blackboard}` | ![\\mathbb\{blackboard\}](./img/mathtext-f4d84d06.svg) |
+| `\mathrm{\mathbb{blackboard}}` | ![\\mathrm\{\\mathbb\{blackboard\}\}](./img/mathtext-c17dd57b.svg) |
+| `\mathfrak{Fraktur}` | ![\\mathfrak\{Fraktur\}](./img/mathtext-38a2c0af.svg) |
+| `\mathsf{sansserif}` | ![\\mathsf\{sansserif\}](./img/mathtext-fe40686e.svg) |
+| `\mathrm{\mathsf{sansserif}}` | ![\\mathrm\{\\mathsf\{sansserif\}\}](./img/mathtext-91e5f44c.svg) |
+| `\mathbfit{bolditalic}` | ![\\mathbfit\{bolditalic\}](./img/mathtext-86107967.svg) |
+
+全体に適用される「フォントセット」も5つあり、[matplotlibrc](https://matplotlib.org/stable/users/explain/customizing.html#matplotlibrc-sample)の`mathtext.fontset`パラメータで選びます。
+
+`dejavusans`：DejaVu Sans
+
+![\\mathcal\{R\} \\prod\_\{i=\\alpha\}\^\{\\infty\} a\_i \\sin\\left(2\\pi fx\_i\\right)](./img/mathtext-aa307f85.svg)
+
+`dejavuserif`：DejaVu Serif
+
+![\\mathcal\{R\} \\prod\_\{i=\\alpha\}\^\{\\infty\} a\_i \\sin\\left(2\\pi fx\_i\\right)](./img/mathtext-169c2236.svg)
+
+`cm`：Computer Modern（TeX）
+
+![\\mathcal\{R\} \\prod\_\{i=\\alpha\}\^\{\\infty\} a\_i \\sin\\left(2\\pi fx\_i\\right)](./img/mathtext-dfda2b9d.svg)
+
+`stix`：STIX（Timesとよくなじむように設計されたもの）
+
+![\\mathcal\{R\} \\prod\_\{i=\\alpha\}\^\{\\infty\} a\_i \\sin\\left(2\\pi fx\_i\\right)](./img/mathtext-c1d3d142.svg)
+
+`stixsans`：STIXのサンセリフ
+
+![\\mathcal\{R\} \\prod\_\{i=\\alpha\}\^\{\\infty\} a\_i \\sin\\left(2\\pi fx\_i\\right)](./img/mathtext-81318224.svg)
+
+さらに、`\mathdefault{...}`またはその別名`\mathregular{...}`を使うと、Mathtextの外の通常のテキストに使われているフォントを使えます。この方法にはいくつかの制限があり、特に、使える記号がはるかに少なくなります。それでも、数式をプロットのほかのテキストとなじませるのに役立つことがあります。
+
+広く使われているパッケージとの互換性のために、`\text{...}`も使えます。これは`\mathrm{...}`のフォントを使いますが、空白を保持し、-を（マイナスではなく）ダッシュとして描画する点が異なります。
+
+### 独自のフォント {/* #custom-fonts */}
+
+Mathtextには、数式に独自のフォントを使う方法もあります。この方法は使うのがかなり難しいため、忍耐強い利用者だけのための実験的な機能と考えてください。[`rcParams["mathtext.fontset"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-mathtext-fontset)（デフォルト：`'dejavusans'`）を`custom`に設定すると、次のパラメータを設定できます。これらは、特定の種類の数式の文字にどのフォントファイルを使うかを制御します。
+
+| パラメータ | 対応するもの |
+| --- | --- |
+| `mathtext.it` | `\mathit{}`またはデフォルトのイタリック |
+| `mathtext.rm` | `\mathrm{}` ローマン（立体） |
+| `mathtext.tt` | `\mathtt{}` タイプライター（等幅） |
+| `mathtext.bf` | `\mathbf{}` 太字 |
+| `mathtext.bfit` | `\mathbfit{}` 太字イタリック |
+| `mathtext.cal` | `\mathcal{}` カリグラフィー |
+| `mathtext.sf` | `\mathsf{}` サンセリフ |
+
+各パラメータには、[Matplotlibのフォント](./fonts.mdx)で定義しているfontconfigのフォント記述子を設定します。ギリシャ文字などの非ラテン文字を見つけられるように、使うフォントにはUnicodeのマッピングが必要です。独自のフォントに入っていない数学記号を使いたい場合は、[`rcParams["mathtext.fallback"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-mathtext-fallback)（デフォルト：`'cm'`）を`'cm'`、`'stix'`、`'stixsans'`のいずれかに設定できます。こうすると、独自のフォントに特定の文字が見つからないときに、Mathtextのシステムが代わりのフォントの文字を使います。
+
+Unicodeで定められた数学のグリフは時とともに変わってきたため、多くのフォントでは、Mathtextにとって正しい位置にグリフがない可能性があることに注意してください。
+
+## アクセント記号 {/* #accents */}
+
+どの記号の前にも、アクセント記号のコマンドを置いて、その上にアクセント記号を付けられます。一部には長い形と短い形があります。
+
+| コマンド | 結果 |
+| --- | --- |
+| `\acute a`または`\'a` | ![\\acute a](./img/mathtext-021c35f7.svg) |
+| `\bar a` | ![\\bar a](./img/mathtext-618e66fe.svg) |
+| `\breve a` | ![\\breve a](./img/mathtext-32a6d162.svg) |
+| `\dot a`または`\.a` | ![\\dot a](./img/mathtext-2542107a.svg) |
+| `\ddot a`または`\''a` | ![\\ddot a](./img/mathtext-32a0175b.svg) |
+| `\dddot a` | ![\\dddot a](./img/mathtext-6f001a73.svg) |
+| `\ddddot a` | ![\\ddddot a](./img/mathtext-cc637006.svg) |
+| `\grave a`または`` \`a `` | ![\\grave a](./img/mathtext-a969e348.svg) |
+| `\hat a`または`\^a` | ![\\hat a](./img/mathtext-bbaa1d02.svg) |
+| `\tilde a`または`\~a` | ![\\tilde a](./img/mathtext-6b2cc8e3.svg) |
+| `\vec a` | ![\\vec a](./img/mathtext-4b9e3ac3.svg) |
+| `\overline{abc}` | ![\\overline\{abc\}](./img/mathtext-cd778ac6.svg) |
+
+さらに、下の記号の幅に自動的に合わせる、特別なアクセント記号が2つあります。
+
+| コマンド | 結果 |
+| --- | --- |
+| `\widehat{xyz}` | ![\\widehat\{xyz\}](./img/mathtext-b12ddb98.svg) |
+| `\widetilde{xyz}` | ![\\widetilde\{xyz\}](./img/mathtext-0c3c171c.svg) |
+
+小文字のiとjにアクセント記号を付けるときは注意が必要です。次の例では、iの上に余分な点が付かないように`\imath`を使っていることに注目してください。
+
+```text
+r"$\hat i\ \ \hat \imath$"
+```
+
+$$
+\hat i\ \ \hat \imath
+$$
+
+## 記号 {/* #symbols */}
+
+`\infty`、`\leftarrow`、`\sum`、`\int`のように、多数のTeXの記号も使えます。
+
+**小文字のギリシャ文字**
+
+<div className="symbolGrid"><div><span>{"α"}</span><code>{"\\alpha"}</code></div><div><span>{"β"}</span><code>{"\\beta"}</code></div><div><span>{"γ"}</span><code>{"\\gamma"}</code></div><div><span>{"δ"}</span><code>{"\\delta"}</code></div><div><span>{"ε"}</span><code>{"\\epsilon"}</code></div><div><span>{"ε"}</span><code>{"\\varepsilon"}</code></div><div><span>{"ζ"}</span><code>{"\\zeta"}</code></div><div><span>{"η"}</span><code>{"\\eta"}</code></div><div><span>{"θ"}</span><code>{"\\theta"}</code></div><div><span>{"ϑ"}</span><code>{"\\vartheta"}</code></div><div><span>{"ι"}</span><code>{"\\iota"}</code></div><div><span>{"κ"}</span><code>{"\\kappa"}</code></div><div><span>{"ϰ"}</span><code>{"\\varkappa"}</code></div><div><span>{"λ"}</span><code>{"\\lambda"}</code></div><div><span>{"μ"}</span><code>{"\\mu"}</code></div><div><span>{"ν"}</span><code>{"\\nu"}</code></div><div><span>{"ξ"}</span><code>{"\\xi"}</code></div><div><span>{"π"}</span><code>{"\\pi"}</code></div><div><span>{"ϖ"}</span><code>{"\\varpi"}</code></div><div><span>{"ρ"}</span><code>{"\\rho"}</code></div><div><span>{"ϱ"}</span><code>{"\\varrho"}</code></div><div><span>{"σ"}</span><code>{"\\sigma"}</code></div><div><span>{"ς"}</span><code>{"\\varsigma"}</code></div><div><span>{"τ"}</span><code>{"\\tau"}</code></div><div><span>{"υ"}</span><code>{"\\upsilon"}</code></div><div><span>{"χ"}</span><code>{"\\chi"}</code></div><div><span>{"ψ"}</span><code>{"\\psi"}</code></div><div><span>{"ω"}</span><code>{"\\omega"}</code></div><div><span>{"ϕ"}</span><code>{"\\phi"}</code></div><div><span>{"φ"}</span><code>{"\\varphi"}</code></div><div><span>{"ϝ"}</span><code>{"\\digamma"}</code></div></div>
+
+**大文字のギリシャ文字**
+
+<div className="symbolGrid"><div><span>{"Γ"}</span><code>{"\\Gamma"}</code></div><div><span>{"Δ"}</span><code>{"\\Delta"}</code></div><div><span>{"Θ"}</span><code>{"\\Theta"}</code></div><div><span>{"Λ"}</span><code>{"\\Lambda"}</code></div><div><span>{"Ξ"}</span><code>{"\\Xi"}</code></div><div><span>{"Π"}</span><code>{"\\Pi"}</code></div><div><span>{"Σ"}</span><code>{"\\Sigma"}</code></div><div><span>{"Υ"}</span><code>{"\\Upsilon"}</code></div><div><span>{"Φ"}</span><code>{"\\Phi"}</code></div><div><span>{"Ψ"}</span><code>{"\\Psi"}</code></div><div><span>{"Ω"}</span><code>{"\\Omega"}</code></div></div>
+
+**ヘブライ文字**
+
+<div className="symbolGrid"><div><span>{"ℵ"}</span><code>{"\\aleph"}</code></div><div><span>{"ℶ"}</span><code>{"\\beth"}</code></div><div><span>{"ℷ"}</span><code>{"\\gimel"}</code></div><div><span>{"ℸ"}</span><code>{"\\daleth"}</code></div></div>
+
+**名前の付いたラテン文字**
+
+<div className="symbolGrid"><div><span>{"Å"}</span><code>{"\\AA"}</code></div><div><span>{"Æ"}</span><code>{"\\AE"}</code></div><div><span>{"Ð"}</span><code>{"\\DH"}</code></div><div><span>{"Ø"}</span><code>{"\\O"}</code></div><div><span>{"Þ"}</span><code>{"\\Thorn"}</code></div><div><span>{"ß"}</span><code>{"\\ss"}</code></div><div><span>{"å"}</span><code>{"\\aa"}</code></div><div><span>{"æ"}</span><code>{"\\ae"}</code></div><div><span>{"ð"}</span><code>{"\\eth"}</code></div><div><span>{"ð"}</span><code>{"\\dh"}</code></div><div><span>{"ø"}</span><code>{"\\o"}</code></div><div><span>{"þ"}</span><code>{"\\thorn"}</code></div><div><span>{"Œ"}</span><code>{"\\OE"}</code></div><div><span>{"œ"}</span><code>{"\\oe"}</code></div></div>
+
+**区切り記号**
+
+<div className="symbolGrid"><div><span>{"("}</span><code>{"\\leftparen"}</code></div><div><span>{"("}</span><code>{"("}</code></div><div><span>{")"}</span><code>{"\\rightparen"}</code></div><div><span>{")"}</span><code>{")"}</code></div><div><span>{"."}</span><code>{"."}</code></div><div><span>{"/"}</span><code>{"/"}</code></div><div><span>{"<"}</span><code>{"<"}</code></div><div><span>{">"}</span><code>{">"}</code></div><div><span>{"["}</span><code>{"\\lbrack"}</code></div><div><span>{"["}</span><code>{"["}</code></div><div><span>{"\\"}</span><code>{"\\backslash"}</code></div><div><span>{"|"}</span><code>{"|"}</code></div><div><span>{"|"}</span><code>{"\\vert"}</code></div><div><span>{"]"}</span><code>{"]"}</code></div><div><span>{"]"}</span><code>{"\\rbrack"}</code></div><div><span>{"{"}</span><code>{"\\leftbrace"}</code></div><div><span>{"{"}</span><code>{"\\{"}</code></div><div><span>{"{"}</span><code>{"\\lbrace"}</code></div><div><span>{"}"}</span><code>{"\\}"}</code></div><div><span>{"}"}</span><code>{"\\rbrace"}</code></div><div><span>{"}"}</span><code>{"\\rightbrace"}</code></div><div><span>{"‖"}</span><code>{"\\Vert"}</code></div><div><span>{"‖"}</span><code>{"\\|"}</code></div><div><span>{"↑"}</span><code>{"\\uparrow"}</code></div><div><span>{"↓"}</span><code>{"\\downarrow"}</code></div><div><span>{"↕"}</span><code>{"\\updownarrow"}</code></div><div><span>{"⇑"}</span><code>{"\\Uparrow"}</code></div><div><span>{"⇓"}</span><code>{"\\Downarrow"}</code></div><div><span>{"⇕"}</span><code>{"\\Updownarrow"}</code></div><div><span>{"⌈"}</span><code>{"\\lceil"}</code></div><div><span>{"⌉"}</span><code>{"\\rceil"}</code></div><div><span>{"⌊"}</span><code>{"\\lfloor"}</code></div><div><span>{"⌋"}</span><code>{"\\rfloor"}</code></div><div><span>{"⟨"}</span><code>{"\\langle"}</code></div><div><span>{"⟩"}</span><code>{"\\rangle"}</code></div><div><span>{"⟮"}</span><code>{"\\lgroup"}</code></div><div><span>{"⟯"}</span><code>{"\\rgroup"}</code></div></div>
+
+**大きな記号**
+
+<div className="symbolGrid"><div><span>{"∏"}</span><code>{"\\prod"}</code></div><div><span>{"∐"}</span><code>{"\\coprod"}</code></div><div><span>{"∑"}</span><code>{"\\sum"}</code></div><div><span>{"∫"}</span><code>{"\\int"}</code></div><div><span>{"∬"}</span><code>{"\\iint"}</code></div><div><span>{"∭"}</span><code>{"\\iiint"}</code></div><div><span>{"∮"}</span><code>{"\\oint"}</code></div><div><span>{"∯"}</span><code>{"\\oiint"}</code></div><div><span>{"∰"}</span><code>{"\\oiiint"}</code></div><div><span>{"⋀"}</span><code>{"\\bigwedge"}</code></div><div><span>{"⋁"}</span><code>{"\\bigvee"}</code></div><div><span>{"⋂"}</span><code>{"\\bigcap"}</code></div><div><span>{"⋃"}</span><code>{"\\bigcup"}</code></div><div><span>{"⨀"}</span><code>{"\\bigodot"}</code></div><div><span>{"⨁"}</span><code>{"\\bigoplus"}</code></div><div><span>{"⨂"}</span><code>{"\\bigotimes"}</code></div><div><span>{"⨄"}</span><code>{"\\biguplus"}</code></div><div><span>{"⨆"}</span><code>{"\\bigsqcup"}</code></div><div><span>{"⨌"}</span><code>{"\\iiiint"}</code></div></div>
+
+**標準の関数名**
+
+<div className="symbolGrid"><div><span>{"Pr"}</span><code>{"\\Pr"}</code></div><div><span>{"arccos"}</span><code>{"\\arccos"}</code></div><div><span>{"arcsin"}</span><code>{"\\arcsin"}</code></div><div><span>{"arctan"}</span><code>{"\\arctan"}</code></div><div><span>{"arg"}</span><code>{"\\arg"}</code></div><div><span>{"cos"}</span><code>{"\\cos"}</code></div><div><span>{"cosh"}</span><code>{"\\cosh"}</code></div><div><span>{"cot"}</span><code>{"\\cot"}</code></div><div><span>{"coth"}</span><code>{"\\coth"}</code></div><div><span>{"csc"}</span><code>{"\\csc"}</code></div><div><span>{"deg"}</span><code>{"\\deg"}</code></div><div><span>{"det"}</span><code>{"\\det"}</code></div><div><span>{"dim"}</span><code>{"\\dim"}</code></div><div><span>{"exp"}</span><code>{"\\exp"}</code></div><div><span>{"gcd"}</span><code>{"\\gcd"}</code></div><div><span>{"hom"}</span><code>{"\\hom"}</code></div><div><span>{"inf"}</span><code>{"\\inf"}</code></div><div><span>{"ker"}</span><code>{"\\ker"}</code></div><div><span>{"lg"}</span><code>{"\\lg"}</code></div><div><span>{"lim"}</span><code>{"\\lim"}</code></div><div><span>{"liminf"}</span><code>{"\\liminf"}</code></div><div><span>{"limsup"}</span><code>{"\\limsup"}</code></div><div><span>{"ln"}</span><code>{"\\ln"}</code></div><div><span>{"log"}</span><code>{"\\log"}</code></div><div><span>{"max"}</span><code>{"\\max"}</code></div><div><span>{"min"}</span><code>{"\\min"}</code></div><div><span>{"sec"}</span><code>{"\\sec"}</code></div><div><span>{"sin"}</span><code>{"\\sin"}</code></div><div><span>{"sinh"}</span><code>{"\\sinh"}</code></div><div><span>{"sup"}</span><code>{"\\sup"}</code></div><div><span>{"tan"}</span><code>{"\\tan"}</code></div><div><span>{"tanh"}</span><code>{"\\tanh"}</code></div></div>
+
+**二項演算の記号**
+
+<div className="symbolGrid"><div><span>{"*"}</span><code>{"*"}</code></div><div><span>{"+"}</span><code>{"+"}</code></div><div><span>{"-"}</span><code>{"-"}</code></div><div><span>{"±"}</span><code>{"\\pm"}</code></div><div><span>{"×"}</span><code>{"\\times"}</code></div><div><span>{"÷"}</span><code>{"\\div"}</code></div><div><span>{"†"}</span><code>{"\\dagger"}</code></div><div><span>{"‡"}</span><code>{"\\ddagger"}</code></div><div><span>{"−"}</span><code>{"\u2212"}</code></div><div><span>{"∓"}</span><code>{"\\mp"}</code></div><div><span>{"∔"}</span><code>{"\\dotplus"}</code></div><div><span>{"∕"}</span><code>{"\\slash"}</code></div><div><span>{"∖"}</span><code>{"\\setminus"}</code></div><div><span>{"∗"}</span><code>{"\\ast"}</code></div><div><span>{"∘"}</span><code>{"\\circ"}</code></div><div><span>{"∙"}</span><code>{"\\bullet"}</code></div><div><span>{"∧"}</span><code>{"\\wedge"}</code></div><div><span>{"∨"}</span><code>{"\\vee"}</code></div><div><span>{"∩"}</span><code>{"\\cap"}</code></div><div><span>{"∪"}</span><code>{"\\cup"}</code></div><div><span>{"∸"}</span><code>{"\\dotminus"}</code></div><div><span>{"∹"}</span><code>{"\\minuscolon"}</code></div><div><span>{"∺"}</span><code>{"\\dotsminusdots"}</code></div><div><span>{"≀"}</span><code>{"\\wr"}</code></div><div><span>{"⊍"}</span><code>{"\\cupdot"}</code></div><div><span>{"⊎"}</span><code>{"\\uplus"}</code></div><div><span>{"⊓"}</span><code>{"\\sqcap"}</code></div><div><span>{"⊔"}</span><code>{"\\sqcup"}</code></div><div><span>{"⊕"}</span><code>{"\\oplus"}</code></div><div><span>{"⊖"}</span><code>{"\\ominus"}</code></div><div><span>{"⊗"}</span><code>{"\\otimes"}</code></div><div><span>{"⊘"}</span><code>{"\\oslash"}</code></div><div><span>{"⊙"}</span><code>{"\\odot"}</code></div><div><span>{"⊚"}</span><code>{"\\circledcirc"}</code></div><div><span>{"⊛"}</span><code>{"\\circledast"}</code></div><div><span>{"⊝"}</span><code>{"\\circleddash"}</code></div><div><span>{"⊞"}</span><code>{"\\boxplus"}</code></div><div><span>{"⊟"}</span><code>{"\\boxminus"}</code></div><div><span>{"⊠"}</span><code>{"\\boxtimes"}</code></div><div><span>{"⊡"}</span><code>{"\\boxdot"}</code></div><div><span>{"⊴"}</span><code>{"\\unlhd"}</code></div><div><span>{"⊵"}</span><code>{"\\unrhd"}</code></div><div><span>{"⊺"}</span><code>{"\\intercal"}</code></div><div><span>{"⊻"}</span><code>{"\\veebar"}</code></div><div><span>{"⊼"}</span><code>{"\\barwedge"}</code></div><div><span>{"⊽"}</span><code>{"\\barvee"}</code></div><div><span>{"⋄"}</span><code>{"\\diamond"}</code></div><div><span>{"⋅"}</span><code>{"\\cdot"}</code></div><div><span>{"⋆"}</span><code>{"\\star"}</code></div><div><span>{"⋇"}</span><code>{"\\divideontimes"}</code></div><div><span>{"⋋"}</span><code>{"\\leftthreetimes"}</code></div><div><span>{"⋌"}</span><code>{"\\rightthreetimes"}</code></div><div><span>{"⋎"}</span><code>{"\\curlyvee"}</code></div><div><span>{"⋏"}</span><code>{"\\curlywedge"}</code></div><div><span>{"⋒"}</span><code>{"\\Cap"}</code></div><div><span>{"⋓"}</span><code>{"\\Cup"}</code></div><div><span>{"⌆"}</span><code>{"\\doublebarwedge"}</code></div><div><span>{"⌽"}</span><code>{"\\obar"}</code></div><div><span>{"△"}</span><code>{"\\bigtriangleup"}</code></div><div><span>{"▷"}</span><code>{"\\rhd"}</code></div><div><span>{"▷"}</span><code>{"\\triangleright"}</code></div><div><span>{"▽"}</span><code>{"\\bigtriangledown"}</code></div><div><span>{"◁"}</span><code>{"\\triangleleft"}</code></div><div><span>{"◁"}</span><code>{"\\lhd"}</code></div><div><span>{"○"}</span><code>{"\\bigcirc"}</code></div><div><span>{"◫"}</span><code>{"\\boxbar"}</code></div><div><span>{"⨿"}</span><code>{"\\amalg"}</code></div><div><span>{"⩕"}</span><code>{"\\merge"}</code></div></div>
+
+**関係の記号**
+
+<div className="symbolGrid"><div><span>{":"}</span><code>{":"}</code></div><div><span>{"<"}</span><code>{"<"}</code></div><div><span>{"="}</span><code>{"\\equal"}</code></div><div><span>{"="}</span><code>{"="}</code></div><div><span>{">"}</span><code>{">"}</code></div><div><span>{"϶"}</span><code>{"\\backepsilon"}</code></div><div><span>{"…"}</span><code>{"\\dots"}</code></div><div><span>{"∈"}</span><code>{"\\in"}</code></div><div><span>{"∉"}</span><code>{"\\notin"}</code></div><div><span>{"∊"}</span><code>{"\\smallin"}</code></div><div><span>{"∋"}</span><code>{"\\ni"}</code></div><div><span>{"∌"}</span><code>{"\\notsmallowns"}</code></div><div><span>{"∍"}</span><code>{"\\smallowns"}</code></div><div><span>{"∝"}</span><code>{"\\propto"}</code></div><div><span>{"∝"}</span><code>{"\\varpropto"}</code></div><div><span>{"∟"}</span><code>{"\\rightangle"}</code></div><div><span>{"∣"}</span><code>{"\\mid"}</code></div><div><span>{"∤"}</span><code>{"\\nmid"}</code></div><div><span>{"∥"}</span><code>{"\\parallel"}</code></div><div><span>{"∦"}</span><code>{"\\nparallel"}</code></div><div><span>{"∴"}</span><code>{"\\therefore"}</code></div><div><span>{"∵"}</span><code>{"\\because"}</code></div><div><span>{"∶"}</span><code>{"\\ratio"}</code></div><div><span>{"∼"}</span><code>{"\\sim"}</code></div><div><span>{"∽"}</span><code>{"\\backsim"}</code></div><div><span>{"≁"}</span><code>{"\\nsim"}</code></div><div><span>{"≂"}</span><code>{"\\eqsim"}</code></div><div><span>{"≃"}</span><code>{"\\simeq"}</code></div><div><span>{"≄"}</span><code>{"\\nsimeq"}</code></div><div><span>{"≅"}</span><code>{"\\cong"}</code></div><div><span>{"≆"}</span><code>{"\\simneqq"}</code></div><div><span>{"≇"}</span><code>{"\\ncong"}</code></div><div><span>{"≈"}</span><code>{"\\approx"}</code></div><div><span>{"≉"}</span><code>{"\\napprox"}</code></div><div><span>{"≊"}</span><code>{"\\approxeq"}</code></div><div><span>{"≋"}</span><code>{"\\approxident"}</code></div><div><span>{"≌"}</span><code>{"\\backcong"}</code></div><div><span>{"≍"}</span><code>{"\\asymp"}</code></div><div><span>{"≎"}</span><code>{"\\Bumpeq"}</code></div><div><span>{"≏"}</span><code>{"\\bumpeq"}</code></div><div><span>{"≐"}</span><code>{"\\doteq"}</code></div><div><span>{"≑"}</span><code>{"\\Doteq"}</code></div><div><span>{"≑"}</span><code>{"\\doteqdot"}</code></div><div><span>{"≒"}</span><code>{"\\fallingdotseq"}</code></div><div><span>{"≓"}</span><code>{"\\risingdotseq"}</code></div><div><span>{"≔"}</span><code>{"\\coloneq"}</code></div><div><span>{"≕"}</span><code>{"\\eqcolon"}</code></div><div><span>{"≖"}</span><code>{"\\eqcirc"}</code></div><div><span>{"≗"}</span><code>{"\\circeq"}</code></div><div><span>{"≘"}</span><code>{"\\arceq"}</code></div><div><span>{"≙"}</span><code>{"\\wedgeq"}</code></div><div><span>{"≚"}</span><code>{"\\veeeq"}</code></div><div><span>{"≛"}</span><code>{"\\stareq"}</code></div><div><span>{"≜"}</span><code>{"\\triangleeq"}</code></div><div><span>{"≜"}</span><code>{"\\triangleq"}</code></div><div><span>{"≝"}</span><code>{"\\eqdef"}</code></div><div><span>{"≞"}</span><code>{"\\measeq"}</code></div><div><span>{"≟"}</span><code>{"\\questeq"}</code></div><div><span>{"≠"}</span><code>{"\\ne"}</code></div><div><span>{"≠"}</span><code>{"\\neq"}</code></div><div><span>{"≡"}</span><code>{"\\equiv"}</code></div><div><span>{"≢"}</span><code>{"\\nequiv"}</code></div><div><span>{"≣"}</span><code>{"\\Equiv"}</code></div><div><span>{"≤"}</span><code>{"\\leq"}</code></div><div><span>{"≥"}</span><code>{"\\geq"}</code></div><div><span>{"≦"}</span><code>{"\\leqq"}</code></div><div><span>{"≧"}</span><code>{"\\geqq"}</code></div><div><span>{"≨"}</span><code>{"\\lneqq"}</code></div><div><span>{"≩"}</span><code>{"\\gneqq"}</code></div><div><span>{"≪"}</span><code>{"\\ll"}</code></div><div><span>{"≫"}</span><code>{"\\gg"}</code></div><div><span>{"≬"}</span><code>{"\\between"}</code></div><div><span>{"≮"}</span><code>{"\\nless"}</code></div><div><span>{"≯"}</span><code>{"\\ngtr"}</code></div><div><span>{"≰"}</span><code>{"\\nleq"}</code></div><div><span>{"≱"}</span><code>{"\\ngeq"}</code></div><div><span>{"≲"}</span><code>{"\\lesssim"}</code></div><div><span>{"≳"}</span><code>{"\\gtrsim"}</code></div><div><span>{"≴"}</span><code>{"\\nlesssim"}</code></div><div><span>{"≵"}</span><code>{"\\ngtrsim"}</code></div><div><span>{"≶"}</span><code>{"\\lessgtr"}</code></div><div><span>{"≷"}</span><code>{"\\gtrless"}</code></div><div><span>{"≸"}</span><code>{"\\nlessgtr"}</code></div><div><span>{"≹"}</span><code>{"\\ngtrless"}</code></div><div><span>{"≺"}</span><code>{"\\prec"}</code></div><div><span>{"≻"}</span><code>{"\\succ"}</code></div><div><span>{"≼"}</span><code>{"\\preccurlyeq"}</code></div><div><span>{"≼"}</span><code>{"\\preceq"}</code></div><div><span>{"≽"}</span><code>{"\\succcurlyeq"}</code></div><div><span>{"≽"}</span><code>{"\\succeq"}</code></div><div><span>{"≾"}</span><code>{"\\precsim"}</code></div><div><span>{"≿"}</span><code>{"\\succsim"}</code></div><div><span>{"⊀"}</span><code>{"\\nprec"}</code></div><div><span>{"⊁"}</span><code>{"\\nsucc"}</code></div><div><span>{"⊂"}</span><code>{"\\subset"}</code></div><div><span>{"⊃"}</span><code>{"\\supset"}</code></div><div><span>{"⊄"}</span><code>{"\\nsubset"}</code></div><div><span>{"⊅"}</span><code>{"\\nsupset"}</code></div><div><span>{"⊆"}</span><code>{"\\subseteq"}</code></div><div><span>{"⊇"}</span><code>{"\\supseteq"}</code></div><div><span>{"⊈"}</span><code>{"\\nsubseteq"}</code></div><div><span>{"⊉"}</span><code>{"\\nsupseteq"}</code></div><div><span>{"⊊"}</span><code>{"\\subsetneq"}</code></div><div><span>{"⊋"}</span><code>{"\\supsetneq"}</code></div><div><span>{"⊏"}</span><code>{"\\sqsubset"}</code></div><div><span>{"⊐"}</span><code>{"\\sqsupset"}</code></div><div><span>{"⊑"}</span><code>{"\\sqsubseteq"}</code></div><div><span>{"⊒"}</span><code>{"\\sqsupseteq"}</code></div><div><span>{"⊜"}</span><code>{"\\oequal"}</code></div><div><span>{"⊢"}</span><code>{"\\vdash"}</code></div><div><span>{"⊣"}</span><code>{"\\dashv"}</code></div><div><span>{"⊤"}</span><code>{"\\top"}</code></div><div><span>{"⊥"}</span><code>{"\\bot"}</code></div><div><span>{"⊦"}</span><code>{"\\rightassert"}</code></div><div><span>{"⊧"}</span><code>{"\\models"}</code></div><div><span>{"⊨"}</span><code>{"\\vDash"}</code></div><div><span>{"⊩"}</span><code>{"\\Vdash"}</code></div><div><span>{"⊪"}</span><code>{"\\Vvdash"}</code></div><div><span>{"⊫"}</span><code>{"\\rightModels"}</code></div><div><span>{"⊬"}</span><code>{"\\nvdash"}</code></div><div><span>{"⊭"}</span><code>{"\\nvDash"}</code></div><div><span>{"⊮"}</span><code>{"\\nVdash"}</code></div><div><span>{"⊯"}</span><code>{"\\nVDash"}</code></div><div><span>{"⊱"}</span><code>{"\\scurel"}</code></div><div><span>{"⊴"}</span><code>{"\\trianglelefteq"}</code></div><div><span>{"⊵"}</span><code>{"\\trianglerighteq"}</code></div><div><span>{"⊾"}</span><code>{"\\measuredrightangle"}</code></div><div><span>{"⊿"}</span><code>{"\\varlrtriangle"}</code></div><div><span>{"⋈"}</span><code>{"\\bowtie"}</code></div><div><span>{"⋉"}</span><code>{"\\ltimes"}</code></div><div><span>{"⋊"}</span><code>{"\\rtimes"}</code></div><div><span>{"⋍"}</span><code>{"\\backsimeq"}</code></div><div><span>{"⋐"}</span><code>{"\\Subset"}</code></div><div><span>{"⋑"}</span><code>{"\\Supset"}</code></div><div><span>{"⋔"}</span><code>{"\\pitchfork"}</code></div><div><span>{"⋕"}</span><code>{"\\equalparallel"}</code></div><div><span>{"⋖"}</span><code>{"\\lessdot"}</code></div><div><span>{"⋗"}</span><code>{"\\gtrdot"}</code></div><div><span>{"⋘"}</span><code>{"\\lll"}</code></div><div><span>{"⋙"}</span><code>{"\\ggg"}</code></div><div><span>{"⋚"}</span><code>{"\\lesseqgtr"}</code></div><div><span>{"⋛"}</span><code>{"\\gtreqless"}</code></div><div><span>{"⋜"}</span><code>{"\\eqless"}</code></div><div><span>{"⋝"}</span><code>{"\\eqgtr"}</code></div><div><span>{"⋞"}</span><code>{"\\curlyeqprec"}</code></div><div><span>{"⋟"}</span><code>{"\\curlyeqsucc"}</code></div><div><span>{"⋠"}</span><code>{"\\npreccurlyeq"}</code></div><div><span>{"⋡"}</span><code>{"\\nsucccurlyeq"}</code></div><div><span>{"⋢"}</span><code>{"\\nsqsubseteq"}</code></div><div><span>{"⋣"}</span><code>{"\\nsqsupseteq"}</code></div><div><span>{"⋤"}</span><code>{"\\sqsubsetneq"}</code></div><div><span>{"⋥"}</span><code>{"\\sqsupsetneq"}</code></div><div><span>{"⋦"}</span><code>{"\\lnsim"}</code></div><div><span>{"⋧"}</span><code>{"\\gnsim"}</code></div><div><span>{"⋨"}</span><code>{"\\precnsim"}</code></div><div><span>{"⋩"}</span><code>{"\\succnsim"}</code></div><div><span>{"⋪"}</span><code>{"\\ntriangleleft"}</code></div><div><span>{"⋫"}</span><code>{"\\ntriangleright"}</code></div><div><span>{"⋬"}</span><code>{"\\ntrianglelefteq"}</code></div><div><span>{"⋭"}</span><code>{"\\ntrianglerighteq"}</code></div><div><span>{"⋲"}</span><code>{"\\disin"}</code></div><div><span>{"⋴"}</span><code>{"\\isins"}</code></div><div><span>{"⋳"}</span><code>{"\\varisins"}</code></div><div><span>{"⋵"}</span><code>{"\\isindot"}</code></div><div><span>{"⋷"}</span><code>{"\\isinobar"}</code></div><div><span>{"⋶"}</span><code>{"\\varisinobar"}</code></div><div><span>{"⋸"}</span><code>{"\\isinvb"}</code></div><div><span>{"⋹"}</span><code>{"\\isinE"}</code></div><div><span>{"⋺"}</span><code>{"\\nisd"}</code></div><div><span>{"⋼"}</span><code>{"\\nis"}</code></div><div><span>{"⋻"}</span><code>{"\\varnis"}</code></div><div><span>{"⋾"}</span><code>{"\\niobar"}</code></div><div><span>{"⋽"}</span><code>{"\\varniobar"}</code></div><div><span>{"⋿"}</span><code>{"\\bagmember"}</code></div><div><span>{"⌢"}</span><code>{"\\frown"}</code></div><div><span>{"⌣"}</span><code>{"\\smile"}</code></div><div><span>{"△"}</span><code>{"\\triangle"}</code></div><div><span>{"▶"}</span><code>{"\\blacktriangleright"}</code></div><div><span>{"▷"}</span><code>{"\\triangleright"}</code></div><div><span>{"⊳"}</span><code>{"\\vartriangleright"}</code></div><div><span>{"◀"}</span><code>{"\\blacktriangleleft"}</code></div><div><span>{"◁"}</span><code>{"\\triangleleft"}</code></div><div><span>{"⊲"}</span><code>{"\\vartriangleleft"}</code></div><div><span>{"⟂"}</span><code>{"\\perp"}</code></div><div><span>{"⨝"}</span><code>{"\\Join"}</code></div><div><span>{"⩽"}</span><code>{"\\leqslant"}</code></div><div><span>{"⩾"}</span><code>{"\\geqslant"}</code></div><div><span>{"⪅"}</span><code>{"\\lessapprox"}</code></div><div><span>{"⪆"}</span><code>{"\\gtrapprox"}</code></div><div><span>{"⪉"}</span><code>{"\\lnapprox"}</code></div><div><span>{"⪊"}</span><code>{"\\gnapprox"}</code></div><div><span>{"⪋"}</span><code>{"\\lesseqqgtr"}</code></div><div><span>{"⪌"}</span><code>{"\\gtreqqless"}</code></div><div><span>{"⪕"}</span><code>{"\\eqslantless"}</code></div><div><span>{"⪖"}</span><code>{"\\eqslantgtr"}</code></div><div><span>{"⪷"}</span><code>{"\\precapprox"}</code></div><div><span>{"⪸"}</span><code>{"\\succapprox"}</code></div><div><span>{"⪹"}</span><code>{"\\precnapprox"}</code></div><div><span>{"⪺"}</span><code>{"\\succnapprox"}</code></div><div><span>{"⫅"}</span><code>{"\\subseteqq"}</code></div><div><span>{"⫆"}</span><code>{"\\supseteqq"}</code></div><div><span>{"⫋"}</span><code>{"\\subsetneqq"}</code></div><div><span>{"⫌"}</span><code>{"\\supsetneqq"}</code></div></div>
+
+**矢印の記号**
+
+<div className="symbolGrid"><div><span>{"⃖"}</span><code>{"\\overleftarrow"}</code></div><div><span>{"⃡"}</span><code>{"\\overleftrightarrow"}</code></div><div><span>{"←"}</span><code>{"\\leftarrow"}</code></div><div><span>{"↑"}</span><code>{"\\uparrow"}</code></div><div><span>{"→"}</span><code>{"\\rightarrow"}</code></div><div><span>{"→"}</span><code>{"\\to"}</code></div><div><span>{"↓"}</span><code>{"\\downarrow"}</code></div><div><span>{"↔"}</span><code>{"\\leftrightarrow"}</code></div><div><span>{"↕"}</span><code>{"\\updownarrow"}</code></div><div><span>{"↖"}</span><code>{"\\nwarrow"}</code></div><div><span>{"↗"}</span><code>{"\\nearrow"}</code></div><div><span>{"↘"}</span><code>{"\\searrow"}</code></div><div><span>{"↙"}</span><code>{"\\swarrow"}</code></div><div><span>{"↚"}</span><code>{"\\nleftarrow"}</code></div><div><span>{"↛"}</span><code>{"\\nrightarrow"}</code></div><div><span>{"↜"}</span><code>{"\\leftsquigarrow"}</code></div><div><span>{"↝"}</span><code>{"\\rightsquigarrow"}</code></div><div><span>{"↞"}</span><code>{"\\twoheadleftarrow"}</code></div><div><span>{"↟"}</span><code>{"\\twoheaduparrow"}</code></div><div><span>{"↠"}</span><code>{"\\twoheadrightarrow"}</code></div><div><span>{"↡"}</span><code>{"\\twoheaddownarrow"}</code></div><div><span>{"↢"}</span><code>{"\\leftarrowtail"}</code></div><div><span>{"↣"}</span><code>{"\\rightarrowtail"}</code></div><div><span>{"↤"}</span><code>{"\\mapsfrom"}</code></div><div><span>{"↥"}</span><code>{"\\mapsup"}</code></div><div><span>{"↦"}</span><code>{"\\mapsto"}</code></div><div><span>{"↧"}</span><code>{"\\mapsdown"}</code></div><div><span>{"↨"}</span><code>{"\\updownarrowbar"}</code></div><div><span>{"↩"}</span><code>{"\\hookleftarrow"}</code></div><div><span>{"↪"}</span><code>{"\\hookrightarrow"}</code></div><div><span>{"↫"}</span><code>{"\\looparrowleft"}</code></div><div><span>{"↬"}</span><code>{"\\looparrowright"}</code></div><div><span>{"↭"}</span><code>{"\\leftrightsquigarrow"}</code></div><div><span>{"↮"}</span><code>{"\\nleftrightarrow"}</code></div><div><span>{"↯"}</span><code>{"\\downzigzagarrow"}</code></div><div><span>{"↰"}</span><code>{"\\Lsh"}</code></div><div><span>{"↱"}</span><code>{"\\Rsh"}</code></div><div><span>{"↲"}</span><code>{"\\Ldsh"}</code></div><div><span>{"↳"}</span><code>{"\\Rdsh"}</code></div><div><span>{"↶"}</span><code>{"\\curvearrowleft"}</code></div><div><span>{"↷"}</span><code>{"\\curvearrowright"}</code></div><div><span>{"↺"}</span><code>{"\\circlearrowleft"}</code></div><div><span>{"↻"}</span><code>{"\\cwopencirclearrow"}</code></div><div><span>{"↻"}</span><code>{"\\circlearrowright"}</code></div><div><span>{"↼"}</span><code>{"\\leftharpoonup"}</code></div><div><span>{"↽"}</span><code>{"\\leftharpoondown"}</code></div><div><span>{"↾"}</span><code>{"\\upharpoonright"}</code></div><div><span>{"↿"}</span><code>{"\\upharpoonleft"}</code></div><div><span>{"⇀"}</span><code>{"\\rightharpoonup"}</code></div><div><span>{"⇁"}</span><code>{"\\rightharpoondown"}</code></div><div><span>{"⇂"}</span><code>{"\\downharpoonright"}</code></div><div><span>{"⇃"}</span><code>{"\\downharpoonleft"}</code></div><div><span>{"⇄"}</span><code>{"\\rightleftarrows"}</code></div><div><span>{"⇅"}</span><code>{"\\updownarrows"}</code></div><div><span>{"⇆"}</span><code>{"\\leftrightarrows"}</code></div><div><span>{"⇇"}</span><code>{"\\leftleftarrows"}</code></div><div><span>{"⇈"}</span><code>{"\\upuparrows"}</code></div><div><span>{"⇉"}</span><code>{"\\rightrightarrows"}</code></div><div><span>{"⇊"}</span><code>{"\\downdownarrows"}</code></div><div><span>{"⇋"}</span><code>{"\\leftrightharpoons"}</code></div><div><span>{"⇌"}</span><code>{"\\rightleftharpoons"}</code></div><div><span>{"⇍"}</span><code>{"\\nLeftarrow"}</code></div><div><span>{"⇎"}</span><code>{"\\nLeftrightarrow"}</code></div><div><span>{"⇏"}</span><code>{"\\nRightarrow"}</code></div><div><span>{"⇐"}</span><code>{"\\Leftarrow"}</code></div><div><span>{"⇑"}</span><code>{"\\Uparrow"}</code></div><div><span>{"⇒"}</span><code>{"\\Rightarrow"}</code></div><div><span>{"⇓"}</span><code>{"\\Downarrow"}</code></div><div><span>{"⇔"}</span><code>{"\\Leftrightarrow"}</code></div><div><span>{"⇕"}</span><code>{"\\Updownarrow"}</code></div><div><span>{"⇖"}</span><code>{"\\Nwarrow"}</code></div><div><span>{"⇗"}</span><code>{"\\Nearrow"}</code></div><div><span>{"⇘"}</span><code>{"\\Searrow"}</code></div><div><span>{"⇙"}</span><code>{"\\Swarrow"}</code></div><div><span>{"⇚"}</span><code>{"\\Lleftarrow"}</code></div><div><span>{"⇛"}</span><code>{"\\Rrightarrow"}</code></div><div><span>{"⇝"}</span><code>{"\\rightzigzagarrow"}</code></div><div><span>{"⇝"}</span><code>{"\\leadsto"}</code></div><div><span>{"⇤"}</span><code>{"\\barleftarrow"}</code></div><div><span>{"⇥"}</span><code>{"\\rightarrowbar"}</code></div><div><span>{"⊌"}</span><code>{"\\cupleftarrow"}</code></div><div><span>{"⊸"}</span><code>{"\\multimap"}</code></div><div><span>{"⟵"}</span><code>{"\\longleftarrow"}</code></div><div><span>{"⟶"}</span><code>{"\\longrightarrow"}</code></div><div><span>{"⟷"}</span><code>{"\\longleftrightarrow"}</code></div><div><span>{"⟸"}</span><code>{"\\Longleftarrow"}</code></div><div><span>{"⟹"}</span><code>{"\\Longrightarrow"}</code></div><div><span>{"⟺"}</span><code>{"\\Longleftrightarrow"}</code></div><div><span>{"⟼"}</span><code>{"\\longmapsto"}</code></div><div><span>{"⤎"}</span><code>{"\\dashleftarrow"}</code></div><div><span>{"⤏"}</span><code>{"\\dashrightarrow"}</code></div></div>
+
+**点の記号**
+
+<div className="symbolGrid"><div><span>{"…"}</span><code>{"\\ldots"}</code></div><div><span>{"∴"}</span><code>{"\\therefore"}</code></div><div><span>{"∵"}</span><code>{"\\because"}</code></div><div><span>{"∷"}</span><code>{"\\Colon"}</code></div><div><span>{"⋮"}</span><code>{"\\vdots"}</code></div><div><span>{"⋯"}</span><code>{"\\cdots"}</code></div><div><span>{"⋰"}</span><code>{"\\adots"}</code></div><div><span>{"⋱"}</span><code>{"\\ddots"}</code></div></div>
+
+**黒板太字**
+
+<div className="symbolGrid"><div><span>{"ℂ"}</span><code>{"\\BbbC"}</code></div><div><span>{"ℕ"}</span><code>{"\\BbbN"}</code></div><div><span>{"ℙ"}</span><code>{"\\BbbP"}</code></div><div><span>{"ℚ"}</span><code>{"\\BbbQ"}</code></div><div><span>{"ℝ"}</span><code>{"\\BbbR"}</code></div><div><span>{"ℤ"}</span><code>{"\\BbbZ"}</code></div></div>
+
+**スクリプト体**
+
+<div className="symbolGrid"><div><span>{"ℊ"}</span><code>{"\\scrg"}</code></div><div><span>{"ℋ"}</span><code>{"\\scrH"}</code></div><div><span>{"ℐ"}</span><code>{"\\scrI"}</code></div><div><span>{"ℒ"}</span><code>{"\\scrL"}</code></div><div><span>{"ℛ"}</span><code>{"\\scrR"}</code></div><div><span>{"ℬ"}</span><code>{"\\scrB"}</code></div><div><span>{"ℯ"}</span><code>{"\\scre"}</code></div><div><span>{"ℰ"}</span><code>{"\\scrE"}</code></div><div><span>{"ℱ"}</span><code>{"\\scrF"}</code></div><div><span>{"ℳ"}</span><code>{"\\scrM"}</code></div><div><span>{"ℴ"}</span><code>{"\\scro"}</code></div></div>
+
+**フラクトゥール**
+
+<div className="symbolGrid"><div><span>{"ℨ"}</span><code>{"\\frakZ"}</code></div><div><span>{"ℭ"}</span><code>{"\\frakC"}</code></div></div>
+
+**そのほかの記号**
+
+<div className="symbolGrid"><div><span>{"$"}</span><code>{"\\$"}</code></div><div><span>{"¢"}</span><code>{"\\cent"}</code></div><div><span>{"£"}</span><code>{"\\sterling"}</code></div><div><span>{"¥"}</span><code>{"\\yen"}</code></div><div><span>{"§"}</span><code>{"\\S"}</code></div><div><span>{"©"}</span><code>{"\\copyright"}</code></div><div><span>{"¬"}</span><code>{"\\neg"}</code></div><div><span>{"®"}</span><code>{"\\circledR"}</code></div><div><span>{"°"}</span><code>{"\\degree"}</code></div><div><span>{"¶"}</span><code>{"\\P"}</code></div><div><span>{"ħ"}</span><code>{"\\hbar"}</code></div><div><span>{"ı"}</span><code>{"\\imath"}</code></div><div><span>{"ı"}</span><code>{"\\i"}</code></div><div><span>{"Ł"}</span><code>{"\\L"}</code></div><div><span>{"ł"}</span><code>{"\\l"}</code></div><div><span>{"ƛ"}</span><code>{"\\lambdabar"}</code></div><div><span>{"ȷ"}</span><code>{"\\jmath"}</code></div><div><span>{"†"}</span><code>{"\\dag"}</code></div><div><span>{"‡"}</span><code>{"\\ddag"}</code></div><div><span>{"‰"}</span><code>{"\\perthousand"}</code></div><div><span>{"′"}</span><code>{"\\prime"}</code></div><div><span>{"‵"}</span><code>{"\\backprime"}</code></div><div><span>{"ℏ"}</span><code>{"\\hslash"}</code></div><div><span>{"ℑ"}</span><code>{"\\Im"}</code></div><div><span>{"ℓ"}</span><code>{"\\ell"}</code></div><div><span>{"℘"}</span><code>{"\\wp"}</code></div><div><span>{"ℜ"}</span><code>{"\\Re"}</code></div><div><span>{"℧"}</span><code>{"\\mho"}</code></div><div><span>{"Ⅎ"}</span><code>{"\\Finv"}</code></div><div><span>{"⅁"}</span><code>{"\\Game"}</code></div><div><span>{"∀"}</span><code>{"\\forall"}</code></div><div><span>{"∁"}</span><code>{"\\complement"}</code></div><div><span>{"∂"}</span><code>{"\\partial"}</code></div><div><span>{"∃"}</span><code>{"\\exists"}</code></div><div><span>{"∄"}</span><code>{"\\nexists"}</code></div><div><span>{"∅"}</span><code>{"\\emptyset"}</code></div><div><span>{"∅"}</span><code>{"\\varnothing"}</code></div><div><span>{"∆"}</span><code>{"\\increment"}</code></div><div><span>{"∇"}</span><code>{"\\nabla"}</code></div><div><span>{"∎"}</span><code>{"\\QED"}</code></div><div><span>{"∞"}</span><code>{"\\infty"}</code></div><div><span>{"∠"}</span><code>{"\\angle"}</code></div><div><span>{"∡"}</span><code>{"\\measuredangle"}</code></div><div><span>{"∢"}</span><code>{"\\sphericalangle"}</code></div><div><span>{"∾"}</span><code>{"\\ac"}</code></div><div><span>{"∿"}</span><code>{"\\sinewave"}</code></div><div><span>{"⊹"}</span><code>{"\\hermitmatrix"}</code></div><div><span>{"Ⓢ"}</span><code>{"\\circledS"}</code></div><div><span>{"■"}</span><code>{"\\blacksquare"}</code></div><div><span>{"△"}</span><code>{"\\triangle"}</code></div><div><span>{"▵"}</span><code>{"\\vartriangle"}</code></div><div><span>{"▴"}</span><code>{"\\blacktriangle"}</code></div><div><span>{"▾"}</span><code>{"\\blacktriangledown"}</code></div><div><span>{"▿"}</span><code>{"\\triangledown"}</code></div><div><span>{"★"}</span><code>{"\\bigstar"}</code></div><div><span>{"☡"}</span><code>{"\\danger"}</code></div><div><span>{"♠"}</span><code>{"\\spadesuit"}</code></div><div><span>{"♡"}</span><code>{"\\heartsuit"}</code></div><div><span>{"♢"}</span><code>{"\\diamondsuit"}</code></div><div><span>{"♣"}</span><code>{"\\clubsuit"}</code></div><div><span>{"♧"}</span><code>{"\\clubsuitopen"}</code></div><div><span>{"♭"}</span><code>{"\\flat"}</code></div><div><span>{"♮"}</span><code>{"\\natural"}</code></div><div><span>{"♯"}</span><code>{"\\sharp"}</code></div><div><span>{"✓"}</span><code>{"\\checkmark"}</code></div><div><span>{"✠"}</span><code>{"\\maltese"}</code></div></div>
+
+特定の記号に名前がない場合は（STIXフォントの、あまり知られていない記号の多くがそうです）、Unicode文字も使えます。
+
+```text
+'$\u23ce$'
+```

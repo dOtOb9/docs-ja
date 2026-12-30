@@ -1,0 +1,175 @@
+---
+title: "Matplotlibを使ったアニメーション"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/animations.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/animations/animations.html" />
+
+Matplotlibは、その描画機能を基に、[`animation`](https://matplotlib.org/stable/api/animation_api.html#module-matplotlib.animation)モジュールを使ってアニメーションを生成するインターフェイスも提供しています。アニメーションはフレームの列で、各フレームは[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)上のプロットに対応します。このチュートリアルでは、このようなアニメーションの一般的な作り方と、使えるさまざまなオプションを説明します。詳しくは、APIの説明[`animation`](https://matplotlib.org/stable/api/animation_api.html#module-matplotlib.animation)を参照してください。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+import matplotlib.animation as animation
+```
+
+## アニメーションのクラス {/* #animation-classes */}
+
+Matplotlibのアニメーションの処理は、次の2つの方法で考えられます。
+
+- [`FuncAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FuncAnimation.html#matplotlib.animation.FuncAnimation)：最初のフレームのデータを生成し、そのデータをフレームごとに変更して、アニメーションするプロットを作る。
+
+- [`ArtistAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.ArtistAnimation.html#matplotlib.animation.ArtistAnimation)：アニメーションの各フレームで描画するArtistのリスト（反復可能オブジェクト）を生成する。
+
+[`FuncAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FuncAnimation.html#matplotlib.animation.FuncAnimation)は、Artistを一度描いてから変更するので、速度とメモリの点でより効率的です。一方、[`ArtistAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.ArtistAnimation.html#matplotlib.animation.ArtistAnimation)は、Artistの任意の反復可能オブジェクトを順番にアニメーションさせられるので柔軟です。
+
+### `FuncAnimation` {/* #funcanimation */}
+
+[`FuncAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FuncAnimation.html#matplotlib.animation.FuncAnimation)クラスを使うと、プロットのデータを繰り返し変更する関数を渡して、アニメーションを作れます。これは、さまざまな[`Artist`](https://matplotlib.org/stable/api/artist_api.html#matplotlib.artist.Artist)（例：[`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)、[`PathCollection`](https://matplotlib.org/stable/api/collections_api.html#matplotlib.collections.PathCollection)など）の*セッター*メソッドを使って行います。通常、[`FuncAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FuncAnimation.html#matplotlib.animation.FuncAnimation)オブジェクトは、アニメーションさせたい[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)と、図に描画されたデータを変更する関数*func*を受け取ります。アニメーションの長さは、*frames*パラメータで決まります。*interval*パラメータは、2つのフレームを描く間隔をミリ秒単位で指定します。[`FuncAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FuncAnimation.html#matplotlib.animation.FuncAnimation)を使ったアニメーションでは、通常、次の手順が必要です。
+
+1. 静的なプロットと同じように、最初の図を描画する。あとでアニメーションの関数の中でアクセスして変更できるように、描画関数が返す、作成されたすべてのArtistを変数に保存する。
+2. 与えられたフレームに合わせてArtistを更新する、アニメーションの関数を作る。通常、この関数はArtistの`set_*`メソッドを呼び出す。
+3. [`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)とアニメーションの関数を渡して、[`FuncAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FuncAnimation.html#matplotlib.animation.FuncAnimation)を作る。
+4. 次のメソッドのいずれかを使って、アニメーションを保存または表示する。
+
+   - [`pyplot.show`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show)：アニメーションをウィンドウに表示する
+   - [`Animation.to_html5_video`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.Animation.html#matplotlib.animation.Animation.to_html5_video)：HTMLの`<video>`タグを作る
+   - [`Animation.to_jshtml`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.Animation.html#matplotlib.animation.Animation.to_jshtml)：対話的なJavaScriptのアニメーションの操作部品が付いたHTMLコードを作る
+   - [`Animation.save`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.Animation.html#matplotlib.animation.Animation.save)：アニメーションをファイルに保存する
+
+次の表は、いくつかの描画メソッドと、それらが返すArtist、元になるデータを更新するのによく使う`set_*`メソッドを示しています。アニメーションではデータの更新が最も一般的な操作ですが、色やテキストの位置など、ほかの要素も更新できます。
+
+| 描画メソッド | Artist | データを設定するメソッド |
+| --- | --- | --- |
+| [`Axes.plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html#matplotlib.axes.Axes.plot) | [`lines.Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D) | [`set_data`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D.set_data)、[`set_xdata`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D.set_xdata)、[`set_ydata`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D.set_ydata) |
+| [`Axes.scatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.scatter.html#matplotlib.axes.Axes.scatter) | [`collections.PathCollection`](https://matplotlib.org/stable/api/collections_api.html#matplotlib.collections.PathCollection) | [`set_offsets`](https://matplotlib.org/stable/api/collections_api.html#matplotlib.collections.PathCollection.set_offsets) |
+| [`Axes.imshow`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.imshow.html#matplotlib.axes.Axes.imshow) | [`image.AxesImage`](https://matplotlib.org/stable/api/image_api.html#matplotlib.image.AxesImage) | `AxesImage.set_data` |
+| [`Axes.annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate) | [`text.Annotation`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Annotation) | [`update_positions`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Annotation.update_positions) |
+| [`Axes.barh`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.barh.html#matplotlib.axes.Axes.barh) | [`patches.Rectangle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle) | [`set_angle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle.set_angle)、[`set_bounds`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle.set_bounds)、[`set_height`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle.set_height)、[`set_width`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle.set_width)、[`set_x`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle.set_x)、[`set_y`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle.set_y)、[`set_xy`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle.set_xy) |
+| [`Axes.fill`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.fill.html#matplotlib.axes.Axes.fill) | [`patches.Polygon`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Polygon.html#matplotlib.patches.Polygon) | [`set_xy`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Polygon.html#matplotlib.patches.Polygon.set_xy) |
+| [`Axes.add_patch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.add_patch.html#matplotlib.axes.Axes.add_patch)([`patches.Ellipse`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Ellipse.html#matplotlib.patches.Ellipse)) | [`patches.Ellipse`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Ellipse.html#matplotlib.patches.Ellipse) | [`set_angle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Ellipse.html#matplotlib.patches.Ellipse.set_angle)、[`set_center`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Ellipse.html#matplotlib.patches.Ellipse.set_center)、[`set_height`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Ellipse.html#matplotlib.patches.Ellipse.set_height)、[`set_width`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Ellipse.html#matplotlib.patches.Ellipse.set_width) |
+| [`Axes.set_title`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_title.html#matplotlib.axes.Axes.set_title)、[`Axes.text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text) | [`text.Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text) | [`set_text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text.set_text) |
+
+すべての種類のArtistのセッターメソッドを説明することは、このチュートリアルの範囲を超えますが、それぞれのドキュメントで確認できます。次に、[`Axes.scatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.scatter.html#matplotlib.axes.Axes.scatter)と[`Axes.plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html#matplotlib.axes.Axes.plot)で、このような更新メソッドを使う例を示します。
+
+```python title="In [2]"
+fig, ax = plt.subplots()
+t = np.linspace(0, 3, 40)
+g = -9.81
+v0 = 12
+z = g * t**2 / 2 + v0 * t
+
+v02 = 5
+z2 = g * t**2 / 2 + v02 * t
+
+scat = ax.scatter(t[0], z[0], c="b", s=5, label=f'v0 = {v0} m/s')
+line2 = ax.plot(t[0], z2[0], label=f'v0 = {v02} m/s')[0]
+ax.set(xlim=(0, 3), ylim=(-4, 10), xlabel='Time [s]', ylabel='Z [m]')
+ax.legend()
+
+
+def update(frame):
+    # for each frame, update the data stored on each artist.
+    x = t[:frame]
+    y = z[:frame]
+    # update the scatter plot:
+    data = np.stack([x, y]).T
+    scat.set_offsets(data)
+    # update the line plot:
+    line2.set_xdata(t[:frame])
+    line2.set_ydata(z2[:frame])
+    return (scat, line2)
+
+
+ani = animation.FuncAnimation(fig=fig, func=update, frames=40, interval=30)
+plt.show()
+```
+
+![Animations using Matplotlib：アニメーション](./img/animations-01.webp)
+
+### `ArtistAnimation` {/* #artistanimation */}
+
+[`ArtistAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.ArtistAnimation.html#matplotlib.animation.ArtistAnimation)は、データがさまざまなArtistに格納されている場合に、アニメーションを生成するために使えます。このArtistのリストが、フレームごとにアニメーションに変換されます。たとえば、[`Axes.barh`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.barh.html#matplotlib.axes.Axes.barh)を使って棒グラフを描くと、棒やエラーバーのそれぞれに対して多数のArtistが作られます。プロットを更新するには、コンテナから棒を1本ずつ個別に更新し、再描画する必要があります。代わりに[`animation.ArtistAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.ArtistAnimation.html#matplotlib.animation.ArtistAnimation)を使うと、各フレームを個別に描画し、それらをつなぎ合わせてアニメーションにできます。棒グラフのレースは、その簡単な例です。
+
+```python title="In [3]"
+fig, ax = plt.subplots()
+rng = np.random.default_rng(19680801)
+data = np.array([20, 20, 20, 20])
+x = np.array([1, 2, 3, 4])
+
+artists = []
+colors = ['tab:blue', 'tab:red', 'tab:green', 'tab:purple']
+for i in range(20):
+    data += rng.integers(low=0, high=10, size=data.shape)
+    container = ax.barh(x, data, color=colors)
+    artists.append(container)
+
+
+ani = animation.ArtistAnimation(fig=fig, artists=artists, interval=400)
+plt.show()
+```
+
+![Animations using Matplotlib：アニメーション](./img/animations-02.webp)
+
+## アニメーションのライター {/* #animation-writers */}
+
+アニメーションオブジェクトは、さまざまなマルチメディアライター（例：Pillow、*ffmpeg*、*imagemagick*）を使ってディスクに保存できます。すべてのライターがすべての動画形式をサポートしているわけではありません。ライターは、大きく4つの種類に分けられます。
+
+- [`PillowWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.PillowWriter.html#matplotlib.animation.PillowWriter)：Pillowライブラリを使ってアニメーションを作る。
+
+- [`HTMLWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.HTMLWriter.html#matplotlib.animation.HTMLWriter)：JavaScriptを使ったアニメーションを作る。
+
+- パイプに基づくライター：[`FFMpegWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FFMpegWriter.html#matplotlib.animation.FFMpegWriter)と[`ImageMagickWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.ImageMagickWriter.html#matplotlib.animation.ImageMagickWriter)は、パイプに基づくライターである。これらのライターは、各フレームをパイプでユーティリティ（*ffmpeg* / *imagemagick*）に渡し、ユーティリティがすべてをつなぎ合わせてアニメーションを作る。
+
+- ファイルに基づくライター：[`FFMpegFileWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FFMpegFileWriter.html#matplotlib.animation.FFMpegFileWriter)と[`ImageMagickFileWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.ImageMagickFileWriter.html#matplotlib.animation.ImageMagickFileWriter)は、ファイルに基づくライターの例である。これらのライターは、パイプに基づくものより遅いが、フレームをつなぎ合わせてアニメーションにする前に各フレームをファイルに保存するため、デバッグに役立つ。
+
+### アニメーションの保存 {/* #saving-animations */}
+
+| ライター | サポートする形式 |
+| --- | --- |
+| [`PillowWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.PillowWriter.html#matplotlib.animation.PillowWriter) | .gif、.apng、.webp |
+| [`HTMLWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.HTMLWriter.html#matplotlib.animation.HTMLWriter) | .htm、.html、.png |
+| [`FFMpegWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FFMpegWriter.html#matplotlib.animation.FFMpegWriter)<br/>[`FFMpegFileWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FFMpegFileWriter.html#matplotlib.animation.FFMpegFileWriter) | [*ffmpeg*](https://www.ffmpeg.org/general.html#Supported-File-Formats_002c-Codecs-or-Features)がサポートするすべての形式：`ffmpeg -formats` |
+| [`ImageMagickWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.ImageMagickWriter.html#matplotlib.animation.ImageMagickWriter)<br/>[`ImageMagickFileWriter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.ImageMagickFileWriter.html#matplotlib.animation.ImageMagickFileWriter) | [*imagemagick*](https://imagemagick.org/script/formats.php#supported)がサポートするすべての形式：`magick -list format` |
+
+いずれかのライターを使ってアニメーションを保存するには、[`animation.Animation.save`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.Animation.html#matplotlib.animation.Animation.save)メソッドを使います。このメソッドは、アニメーションを保存する*filename*（ファイル名）と*writer*を受け取ります。*writer*は、文字列かライターオブジェクトです。*fps*引数も受け取ります。この引数は、[`FuncAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.FuncAnimation.html#matplotlib.animation.FuncAnimation)や[`ArtistAnimation`](https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.ArtistAnimation.html#matplotlib.animation.ArtistAnimation)が使う*interval*引数とは異なります。*fps*は**保存する**アニメーションのフレームレートを決め、*interval*は**表示する**アニメーションのフレームレートを決めます。
+
+次に、さまざまなライターでアニメーションを保存する例をいくつか示します。
+
+Pillowのライター：
+
+```python
+ani.save(filename="/tmp/pillow_example.gif", writer="pillow")
+ani.save(filename="/tmp/pillow_example.apng", writer="pillow")
+```
+
+HTMLのライター：
+
+```python
+ani.save(filename="/tmp/html_example.html", writer="html")
+ani.save(filename="/tmp/html_example.htm", writer="html")
+ani.save(filename="/tmp/html_example.png", writer="html")
+```
+
+FFMpegWriter：
+
+```python
+ani.save(filename="/tmp/ffmpeg_example.mkv", writer="ffmpeg")
+ani.save(filename="/tmp/ffmpeg_example.mp4", writer="ffmpeg")
+ani.save(filename="/tmp/ffmpeg_example.mjpeg", writer="ffmpeg")
+```
+
+Imagemagickのライター：
+
+```python
+ani.save(filename="/tmp/imagemagick_example.gif", writer="imagemagick")
+ani.save(filename="/tmp/imagemagick_example.webp", writer="imagemagick")
+ani.save(filename="apng:/tmp/imagemagick_example.apng",
+         writer="imagemagick", extra_args=["-quality", "100"])
+```
+
+（*apng*の`extra_args`は、ファイルの大きさを約10分の1に減らすために必要です。）
+
+*ffmpeg*と*imagemagick*は別にインストールする必要があることに注意してください。*ffmpeg*を入手するクロスプラットフォームな方法は、PyPIパッケージ`imageio_ffmpeg`をインストールし、`rcParams["animation.ffmpeg_path"] = imageio_ffmpeg.get_ffmpeg_exe()`と設定することです。

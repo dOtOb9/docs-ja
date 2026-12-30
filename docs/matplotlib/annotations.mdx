@@ -1,0 +1,729 @@
+---
+title: "注釈"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/annotations.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/text/annotations.html" />
+
+注釈（annotation）は、図に表したデータの一部を説明したり、文脈を加えたり、そのほかの形で目立たせたりするグラフィック要素で、多くの場合はテキストです。[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate)は、データと注釈の相対的な位置を柔軟に決めるためのさまざまな座標系と、テキストのスタイルを設定するためのさまざまなオプションをサポートしています。Axes.annotateでは、必要に応じてテキストからデータへの矢印も付けられ、矢印のスタイルもさまざまに設定できます。[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)も単純なテキストの注釈に使えますが、位置やスタイルの設定は[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate)ほど柔軟ではありません。
+
+## 基本的な注釈 {/* #basic-annotation */}
+
+注釈では、2つの点を考えます。注釈を付けるデータの位置*xy*と、注釈のテキストの位置*xytext*です。どちらの引数も`(x, y)`のタプルです。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+fig, ax = plt.subplots(figsize=(3, 3))
+
+t = np.arange(0.0, 5.0, 0.01)
+s = np.cos(2*np.pi*t)
+line, = ax.plot(t, s, lw=2)
+
+ax.annotate('local max', xy=(2, 1), xytext=(3, 1.5),
+            arrowprops=dict(facecolor='black', shrink=0.05))
+ax.set_ylim(-2, 2)
+```
+
+![Annotations：図1](./img/annotations-01.png)
+
+この例では、*xy*（矢印の先端）と*xytext*（テキストの位置）は、どちらもデータ座標です。ほかにもさまざまな座標系を選べます。*xy*と*xytext*の座標系は、*xycoords*と*textcoords*に次の文字列のいずれかを指定して設定します（デフォルトは「data」）。
+
+| 引数 | 座標系 |
+| --- | --- |
+| 'figure points' | 図の左下隅からのポイント数 |
+| 'figure pixels' | 図の左下隅からのピクセル数 |
+| 'figure fraction' | (0, 0)が図の左下、(1, 1)が図の右上 |
+| 'axes points' | Axesの左下隅からのポイント数 |
+| 'axes pixels' | Axesの左下隅からのピクセル数 |
+| 'axes fraction' | (0, 0)がAxesの左下、(1, 1)がAxesの右上 |
+| 'data' | Axesのデータ座標系を使う |
+
+*textcoords*には、次の文字列も指定できます。
+
+| 引数 | 座標系 |
+| --- | --- |
+| 'offset points' | xyの値からの（ポイント単位の）オフセット |
+| 'offset pixels' | xyの値からの（ピクセル単位の）オフセット |
+
+物理的な座標系（ポイントまたはピクセル）では、原点は図またはAxesの左下です。ポイントは[組版で使うポイント](https://en.wikipedia.org/wiki/Point_(typography))で、1/72インチを表す物理的な単位です。ポイントとピクセルについては、[物理座標でのプロット](./transforms_tutorial.mdx#blended-transformations)で詳しく説明しています。
+
+### データに注釈を付ける {/* #annotating-data */}
+
+この例では、テキストの座標を、Axesに対する割合の座標で指定しています。
+
+```python title="In [2]"
+fig, ax = plt.subplots(figsize=(3, 3))
+
+t = np.arange(0.0, 5.0, 0.01)
+s = np.cos(2*np.pi*t)
+line, = ax.plot(t, s, lw=2)
+
+ax.annotate('local max', xy=(2, 1), xycoords='data',
+            xytext=(0.01, .99), textcoords='axes fraction',
+            va='top', ha='left',
+            arrowprops=dict(facecolor='black', shrink=0.05))
+ax.set_ylim(-2, 2)
+```
+
+![Annotations：図2](./img/annotations-02.png)
+
+### Artistに注釈を付ける {/* #annotating-an-artist */}
+
+[`Artist`](https://matplotlib.org/stable/api/artist_api.html#matplotlib.artist.Artist)インスタンスを*xycoords*に渡すと、そのArtistを基準に注釈の位置を決められます。この場合、*xy*は、Artistのバウンディングボックスに対する割合と解釈されます。
+
+```python title="In [3]"
+import matplotlib.patches as mpatches
+
+fig, ax = plt.subplots(figsize=(3, 3))
+arr = mpatches.FancyArrowPatch((1.25, 1.5), (1.75, 1.5),
+                               arrowstyle='->,head_width=.15', mutation_scale=20)
+ax.add_patch(arr)
+ax.annotate("label", (.5, .5), xycoords=arr, ha='center', va='bottom')
+ax.set(xlim=(1, 2), ylim=(1, 2))
+```
+
+![Annotations：図3](./img/annotations-03.png)
+
+ここでは、注釈は矢印の左下隅を基準にした位置(.5,.5)に置かれ、縦と横の両方でその位置に合わせられます。縦方向では、ラベルが線の上に来るように、下端がその基準点に揃えられています。注釈のArtistを連鎖させる例は、「[注釈の座標系](./annotations.mdx#using-an-artist-as-an-annotation)」の[Artistの節](./annotations.mdx#transform-instance)を参照してください。
+
+### 矢印付きの注釈 {/* #annotating-with-arrows */}
+
+オプションのキーワード引数*arrowprops*に矢印のプロパティの辞書を指定すると、テキストから注釈を付ける点への矢印を描けます。
+
+| *arrowprops*のキー | 説明 |
+| --- | --- |
+| width | ポイント単位の矢印の幅 |
+| frac | 矢印の長さのうち、矢じりが占める割合 |
+| headwidth | ポイント単位の矢じりの底辺の幅 |
+| shrink | 先端と根元を、注釈を付ける点とテキストから何パーセントか離す |
+| \*\*kwargs | [`matplotlib.patches.Polygon`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Polygon.html#matplotlib.patches.Polygon)の任意のキー。例：`facecolor` |
+
+下の例では、*xycoords*のデフォルトが「data」なので、*xy*の点はデータ座標系です。極座標のAxesでは、これは(theta, radius)の空間です。この例のテキストは、図に対する割合の座標系で配置しています。*horizontalalignment*、*verticalalignment*、*fontsize*などの[`matplotlib.text.Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)のキーワード引数は、[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate)から`Text`インスタンスに渡されます。
+
+```python title="In [4]"
+fig = plt.figure()
+ax = fig.add_subplot(projection='polar')
+r = np.arange(0, 1, 0.001)
+theta = 2 * 2*np.pi * r
+line, = ax.plot(theta, r, color='#ee8d18', lw=3)
+
+ind = 800
+thisr, thistheta = r[ind], theta[ind]
+ax.plot([thistheta], [thisr], 'o')
+ax.annotate('a polar annotation',
+            xy=(thistheta, thisr),  # theta, radius
+            xytext=(0.05, 0.05),    # fraction, fraction
+            textcoords='figure fraction',
+            arrowprops=dict(facecolor='black', shrink=0.05),
+            horizontalalignment='left',
+            verticalalignment='bottom')
+```
+
+![Annotations：図4](./img/annotations-04.png)
+
+矢印を使ったプロットについて詳しくは、[注釈の矢印のカスタマイズ](./annotations.mdx#defining-custom-box-styles)を参照してください。
+
+### データに対する相対位置にテキストの注釈を置く {/* #placing-text-annotations-relative-to-data */}
+
+キーワード引数*textcoords*を`'offset points'`または`'offset pixels'`に設定すると、注釈に渡した*xy*からの相対的なオフセットで、注釈の位置を決められます。
+
+```python title="In [5]"
+fig, ax = plt.subplots(figsize=(3, 3))
+x = [1, 3, 5, 7, 9]
+y = [2, 4, 6, 8, 10]
+annotations = ["A", "B", "C", "D", "E"]
+ax.scatter(x, y, s=20)
+
+for xi, yi, text in zip(x, y, annotations):
+    ax.annotate(text,
+                xy=(xi, yi), xycoords='data',
+                xytext=(1.5, 1.5), textcoords='offset points')
+```
+
+![Annotations：図5](./img/annotations-05.png)
+
+注釈は、*xy*の値から1.5ポイント（1.5\*1/72インチ）ずれています。
+
+## 高度な注釈 {/* #advanced-annotation */}
+
+この節を読む前に、[基本的な注釈](./annotations.mdx)、[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.text.html#matplotlib.pyplot.text)、[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.annotate.html#matplotlib.pyplot.annotate)を読むことをおすすめします。
+
+### 枠で囲んだテキストによる注釈 {/* #annotating-with-boxed-text */}
+
+[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)は、テキストの周りに枠を描くキーワード引数*bbox*を受け取ります。
+
+```python title="In [6]"
+fig, ax = plt.subplots(figsize=(5, 5))
+t = ax.text(0.5, 0.5, "Direction",
+            ha="center", va="center", rotation=45, size=15,
+            bbox=dict(boxstyle="rarrow,pad=0.3",
+                      fc="lightblue", ec="steelblue", lw=2))
+```
+
+![Annotations：図6](./img/annotations-06.png)
+
+引数は、枠のスタイルの名前と、その属性を表すキーワード引数です。現在、次の枠のスタイルが実装されています。
+
+| クラス | 名前 | 属性 |
+| --- | --- | --- |
+| Circle | `circle` | pad=0.3 |
+| DArrow | `darrow` | pad=0.3,head_width=1.5,head_angle=90 |
+| Ellipse | `ellipse` | pad=0.3 |
+| LArrow | `larrow` | pad=0.3,head_width=1.5,head_angle=90 |
+| RArrow | `rarrow` | pad=0.3,head_width=1.5,head_angle=90 |
+| Round | `round` | pad=0.3,rounding_size=None |
+| Round4 | `round4` | pad=0.3,rounding_size=None |
+| Roundtooth | `roundtooth` | pad=0.3,tooth_size=None |
+| Sawtooth | `sawtooth` | pad=0.3,tooth_size=None |
+| Square | `square` | pad=0.3 |
+
+[![枠のスタイルの一覧](./img/gallery-fancybox_demo.png)](https://matplotlib.org/stable/gallery/shapes_and_collections/fancybox_demo.html)
+
+テキストに関連付けられたパッチオブジェクト（枠）には、次のようにアクセスできます。
+
+```python
+bb = t.get_bbox_patch()
+```
+
+戻り値は[`FancyBboxPatch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.FancyBboxPatch.html#matplotlib.patches.FancyBboxPatch)です。パッチのプロパティ（facecolor、edgewidthなど）には、通常どおりアクセスし、変更できます。[`FancyBboxPatch.set_boxstyle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.FancyBboxPatch.html#matplotlib.patches.FancyBboxPatch.set_boxstyle)は、枠の形を設定します。
+
+```python
+bb.set_boxstyle("rarrow", pad=0.6)
+```
+
+属性の引数は、スタイル名の中でカンマで区切って指定することもできます。
+
+```python
+bb.set_boxstyle("rarrow, pad=0.6")
+```
+
+### 独自の枠のスタイルの定義 {/* #defining-custom-box-styles */}
+
+独自の枠のスタイルは、長方形の枠と「変形」の量の両方を指定する引数を受け取り、「変形した」パスを返す関数として実装できます。具体的なシグネチャは、下の`custom_box_style`のとおりです。
+
+ここでは、枠の左側に「矢印」の形を加えた新しいパスを返します。
+
+独自の枠のスタイルは、`bbox=dict(boxstyle=custom_box_style, ...)`を[`Axes.text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)に渡して使えます。
+
+```python title="In [7]"
+from matplotlib.path import Path
+
+
+def custom_box_style(x0, y0, width, height, mutation_size):
+    """
+    Given the location and size of the box, return the path of the box around it.
+
+    Rotation is automatically taken care of.
+
+    Parameters
+    ----------
+    x0, y0, width, height : float
+       Box location and size.
+    mutation_size : float
+        Mutation reference scale, typically the text font size.
+    """
+    # padding
+    mypad = 0.3
+    pad = mutation_size * mypad
+    # width and height with padding added.
+    width = width + 2 * pad
+    height = height + 2 * pad
+    # boundary of the padded box
+    x0, y0 = x0 - pad, y0 - pad
+    x1, y1 = x0 + width, y0 + height
+    # return the new path
+    return Path([(x0, y0), (x1, y0), (x1, y1), (x0, y1),
+                 (x0-pad, (y0+y1)/2), (x0, y0), (x0, y0)],
+                closed=True)
+
+fig, ax = plt.subplots(figsize=(3, 3))
+ax.text(0.5, 0.5, "Test", size=30, va="center", ha="center", rotation=30,
+        bbox=dict(boxstyle=custom_box_style, alpha=0.2))
+```
+
+![Annotations：図7](./img/annotations-07.png)
+
+同様に、独自の枠のスタイルは、`__call__`を実装したクラスとして実装することもできます。
+
+このクラスは、`BoxStyle._style_list`辞書に登録できます。登録すると、枠のスタイルを`bbox=dict(boxstyle="registered_name,param=value,...", ...)`のように文字列で指定できます。この登録は内部のAPIに依存しているため、公式にはサポートされていないことに注意してください。
+
+```python title="In [8]"
+from matplotlib.patches import BoxStyle
+
+
+class MyStyle:
+    """A simple box."""
+
+    def __init__(self, pad=0.3):
+        """
+        The arguments must be floats and have default values.
+
+        Parameters
+        ----------
+        pad : float
+            amount of padding
+        """
+        self.pad = pad
+        super().__init__()
+
+    def __call__(self, x0, y0, width, height, mutation_size):
+        """
+        Given the location and size of the box, return the path of the box around it.
+
+        Rotation is automatically taken care of.
+
+        Parameters
+        ----------
+        x0, y0, width, height : float
+            Box location and size.
+        mutation_size : float
+            Reference scale for the mutation, typically the text font size.
+        """
+        # padding
+        pad = mutation_size * self.pad
+        # width and height with padding added
+        width = width + 2 * pad
+        height = height + 2 * pad
+        # boundary of the padded box
+        x0, y0 = x0 - pad, y0 - pad
+        x1, y1 = x0 + width, y0 + height
+        # return the new path
+        return Path([(x0, y0), (x1, y0), (x1, y1), (x0, y1),
+                     (x0-pad, (y0+y1)/2), (x0, y0), (x0, y0)],
+                    closed=True)
+
+
+BoxStyle._style_list["angled"] = MyStyle  # Register the custom style.
+
+fig, ax = plt.subplots(figsize=(3, 3))
+ax.text(0.5, 0.5, "Test", size=30, va="center", ha="center", rotation=30,
+        bbox=dict(boxstyle="angled,pad=0.5", alpha=0.2))
+
+del BoxStyle._style_list["angled"]  # Unregister it.
+```
+
+![Annotations：図8](./img/annotations-08.png)
+
+同様に、独自の[`ConnectionStyle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.ConnectionStyle.html#matplotlib.patches.ConnectionStyle)と独自の[`ArrowStyle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.ArrowStyle.html#matplotlib.patches.ArrowStyle)も定義できます。各クラスがどのように定義されているかは、[`patches`](https://matplotlib.org/stable/api/patches_api.html#module-matplotlib.patches)のソースコードを見てください。
+
+### 注釈の矢印のカスタマイズ {/* #customizing-annotation-arrows */}
+
+*arrowprops*引数を指定すると、*xy*と*xytext*を結ぶ矢印を描けます。矢印だけを描くには、最初の引数に空の文字列を使います。
+
+```python title="In [9]"
+fig, ax = plt.subplots(figsize=(3, 3))
+ax.annotate("",
+            xy=(0.2, 0.2), xycoords='data',
+            xytext=(0.8, 0.8), textcoords='data',
+            arrowprops=dict(arrowstyle="->", connectionstyle="arc3"))
+```
+
+![Annotations：図9](./img/annotations-09.png)
+
+矢印は、次のように描かれます。
+
+1. *connectionstyle*パラメータの指定に従って、2つの点を結ぶパスが作られる。
+2. *patchA*と*patchB*が設定されていれば、それらのパッチを避けるようにパスが切り取られる。
+3. パスが、さらに*shrinkA*と*shrinkB*だけ（ピクセル単位で）縮められる。
+4. パスが、*arrowstyle*パラメータの指定に従って、矢印のパッチに変形される。
+
+![Annotations：図10](./img/annotations-10.png)
+
+2つの点を結ぶパスの作り方は`connectionstyle`キーで制御し、次のスタイルを使えます。
+
+| 名前 | 属性 |
+| --- | --- |
+| `angle` | angleA=90,angleB=0,rad=0.0 |
+| `angle3` | angleA=90,angleB=0 |
+| `arc` | angleA=0,angleB=0,armA=None,armB=None,rad=0.0 |
+| `arc3` | rad=0.0 |
+| `bar` | armA=0.0,armB=0.0,fraction=0.3,angle=None |
+
+`angle3`と`arc3`の「3」は、できるパスが2次スプラインのセグメント（制御点が3つ）であることを示しています。あとで説明するように、一部の矢印のスタイルのオプションは、結ぶパスが2次スプラインの場合にだけ使えます。
+
+それぞれの接続スタイルの動作を、（限定的に）下の例に示します。（警告：`bar`スタイルの動作は、現在はきちんと定義されておらず、将来変更される可能性があります。）
+
+![Annotations：図11](./img/annotations-11.png)
+
+（切り取って縮めたあとの）結ぶパスは、指定した`arrowstyle`に従って、矢印のパッチに変形されます。
+
+| 名前 | 属性 |
+| --- | --- |
+| `-` | None |
+| `->` | head_length=0.4,head_width=0.2 |
+| `-[` | widthB=1.0,lengthB=0.2,angleB=None |
+| `\|-\|` | widthA=1.0,widthB=1.0 |
+| `-\|>` | head_length=0.4,head_width=0.2 |
+| `<-` | head_length=0.4,head_width=0.2 |
+| `<->` | head_length=0.4,head_width=0.2 |
+| `<\|-` | head_length=0.4,head_width=0.2 |
+| `<\|-\|>` | head_length=0.4,head_width=0.2 |
+| `fancy` | head_length=0.4,head_width=0.4,tail_width=0.4 |
+| `simple` | head_length=0.5,head_width=0.5,tail_width=0.2 |
+| `wedge` | tail_width=0.3,shrink_factor=0.5 |
+
+[![矢印のスタイルの一覧](./img/gallery-fancyarrow_demo.png)](https://matplotlib.org/stable/gallery/text_labels_and_annotations/fancyarrow_demo.html)
+
+一部の矢印のスタイルは、2次スプラインのセグメントを生成する接続スタイルでしか動作しません。`fancy`、`simple`、`wedge`です。これらの矢印のスタイルでは、接続スタイル「angle3」または「arc3」を使わなければなりません。
+
+注釈の文字列を指定した場合、デフォルトでは、パッチはテキストのbboxパッチに設定されます。
+
+```python title="In [12]"
+fig, ax = plt.subplots(figsize=(3, 3))
+
+ax.annotate("Test",
+            xy=(0.2, 0.2), xycoords='data',
+            xytext=(0.8, 0.8), textcoords='data',
+            size=20, va="center", ha="center",
+            arrowprops=dict(arrowstyle="simple",
+                            connectionstyle="arc3,rad=-0.2"))
+```
+
+![Annotations：図12](./img/annotations-12.png)
+
+[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)と同様に、*bbox*引数を使うと、テキストの周りに枠を描けます。
+
+```python title="In [13]"
+fig, ax = plt.subplots(figsize=(3, 3))
+
+ann = ax.annotate("Test",
+                  xy=(0.2, 0.2), xycoords='data',
+                  xytext=(0.8, 0.8), textcoords='data',
+                  size=20, va="center", ha="center",
+                  bbox=dict(boxstyle="round4", fc="w"),
+                  arrowprops=dict(arrowstyle="-|>",
+                                  connectionstyle="arc3,rad=-0.2",
+                                  fc="w"))
+```
+
+![Annotations：図13](./img/annotations-13.png)
+
+デフォルトでは、始点はテキストの範囲の中央に設定されます。これは`relpos`キーの値で調整できます。値は、テキストの範囲に対して正規化されています。たとえば、(0, 0)は左下隅、(1, 1)は右上隅です。
+
+```python title="In [14]"
+fig, ax = plt.subplots(figsize=(3, 3))
+
+ann = ax.annotate("Test",
+                  xy=(0.2, 0.2), xycoords='data',
+                  xytext=(0.8, 0.8), textcoords='data',
+                  size=20, va="center", ha="center",
+                  bbox=dict(boxstyle="round4", fc="w"),
+                  arrowprops=dict(arrowstyle="-|>",
+                                  connectionstyle="arc3,rad=0.2",
+                                  relpos=(0., 0.),
+                                  fc="w"))
+
+ann = ax.annotate("Test",
+                  xy=(0.2, 0.2), xycoords='data',
+                  xytext=(0.8, 0.8), textcoords='data',
+                  size=20, va="center", ha="center",
+                  bbox=dict(boxstyle="round4", fc="w"),
+                  arrowprops=dict(arrowstyle="-|>",
+                                  connectionstyle="arc3,rad=-0.2",
+                                  relpos=(1., 0.),
+                                  fc="w"))
+```
+
+![Annotations：図14](./img/annotations-14.png)
+
+### Axesの固定位置へのArtistの配置 {/* #placing-artist-at-anchored-axes-locations */}
+
+Artistのクラスには、Axesの固定位置（アンカー）に配置できるものがあります。よくある例は凡例です。この種類のArtistは、[`OffsetBox`](https://matplotlib.org/stable/api/offsetbox_api.html#matplotlib.offsetbox.OffsetBox)クラスを使って作れます。あらかじめ定義されたいくつかのクラスが、[`matplotlib.offsetbox`](https://matplotlib.org/stable/api/offsetbox_api.html#module-matplotlib.offsetbox)と[`mpl_toolkits.axes_grid1.anchored_artists`](https://matplotlib.org/stable/api/_as_gen/mpl_toolkits.axes_grid1.anchored_artists.html#module-mpl_toolkits.axes_grid1.anchored_artists)にあります。
+
+```python title="In [15]"
+from matplotlib.offsetbox import AnchoredText
+
+fig, ax = plt.subplots(figsize=(3, 3))
+at = AnchoredText("Figure 1a",
+                  prop=dict(size=15), frameon=True, loc='upper left')
+at.patch.set_boxstyle("round,pad=0.,rounding_size=0.2")
+ax.add_artist(at)
+```
+
+![Annotations：図15](./img/annotations-15.png)
+
+キーワード*loc*の意味は、legendコマンドの場合と同じです。
+
+簡単な応用例は、Artist（またはArtistの集まり）のピクセル単位の大きさが、作成するときに分かっている場合です。たとえば、大きさが20ピクセル x 20ピクセル（半径 = 10ピクセル）に固定された円を描きたい場合は、[`AnchoredDrawingArea`](https://matplotlib.org/stable/api/_as_gen/mpl_toolkits.axes_grid1.anchored_artists.AnchoredDrawingArea.html#mpl_toolkits.axes_grid1.anchored_artists.AnchoredDrawingArea)を利用できます。インスタンスは描画領域の大きさを（ピクセル単位で）指定して作り、描画領域には任意のArtistを追加できます。描画領域に追加したArtistの範囲は、描画領域そのものの配置には関係しないことに注意してください。関係するのは、最初の大きさだけです。
+
+描画領域に追加するArtistには、変換を設定しないでください（上書きされます）。また、これらのArtistの寸法はピクセル座標と解釈されます。つまり、下の例の円の半径は、それぞれ10ピクセルと5ピクセルです。
+
+```python title="In [16]"
+from matplotlib.patches import Circle
+from mpl_toolkits.axes_grid1.anchored_artists import AnchoredDrawingArea
+
+fig, ax = plt.subplots(figsize=(3, 3))
+ada = AnchoredDrawingArea(40, 20, 0, 0,
+                          loc='upper right', pad=0., frameon=False)
+p1 = Circle((10, 10), 10)
+ada.drawing_area.add_artist(p1)
+p2 = Circle((30, 10), 5, fc="r")
+ada.drawing_area.add_artist(p2)
+ax.add_artist(ada)
+```
+
+![Annotations：図16](./img/annotations-16.png)
+
+Artistをデータ座標（または、キャンバスのピクセル以外の座標）に合わせて拡大縮小したい場合もあります。その場合は、[`AnchoredAuxTransformBox`](https://matplotlib.org/stable/api/_as_gen/mpl_toolkits.axes_grid1.anchored_artists.AnchoredAuxTransformBox.html#mpl_toolkits.axes_grid1.anchored_artists.AnchoredAuxTransformBox)クラスを使えます。これは[`AnchoredDrawingArea`](https://matplotlib.org/stable/api/_as_gen/mpl_toolkits.axes_grid1.anchored_artists.AnchoredDrawingArea.html#mpl_toolkits.axes_grid1.anchored_artists.AnchoredDrawingArea)に似ていますが、Artistの範囲が、指定された変換に従って描画時に決まる点が異なります。
+
+下の例の楕円の幅と高さは、データ座標の0.1と0.4に相当し、Axesの表示範囲が変わると自動的に拡大縮小されます。
+
+```python title="In [17]"
+from matplotlib.patches import Ellipse
+from mpl_toolkits.axes_grid1.anchored_artists import AnchoredAuxTransformBox
+
+fig, ax = plt.subplots(figsize=(3, 3))
+box = AnchoredAuxTransformBox(ax.transData, loc='upper left')
+el = Ellipse((0, 0), width=0.1, height=0.4, angle=30)  # in data coordinates!
+box.drawing_area.add_artist(el)
+ax.add_artist(box)
+```
+
+![Annotations：図17](./img/annotations-17.png)
+
+親のAxesやアンカーの点を基準にArtistを固定するもう1つの方法は、[`AnchoredOffsetbox`](https://matplotlib.org/stable/api/offsetbox_api.html#matplotlib.offsetbox.AnchoredOffsetbox)の*bbox_to_anchor*引数を使うことです。このArtistは、[`HPacker`](https://matplotlib.org/stable/api/offsetbox_api.html#matplotlib.offsetbox.HPacker)と[`VPacker`](https://matplotlib.org/stable/api/offsetbox_api.html#matplotlib.offsetbox.VPacker)を使って、別のArtistを基準に自動的に配置できます。
+
+```python title="In [18]"
+from matplotlib.offsetbox import (AnchoredOffsetbox, DrawingArea, HPacker,
+                                  TextArea)
+
+fig, ax = plt.subplots(figsize=(3, 3))
+
+box1 = TextArea(" Test: ", textprops=dict(color="k"))
+box2 = DrawingArea(60, 20, 0, 0)
+
+el1 = Ellipse((10, 10), width=16, height=5, angle=30, fc="r")
+el2 = Ellipse((30, 10), width=16, height=5, angle=170, fc="g")
+el3 = Ellipse((50, 10), width=16, height=5, angle=230, fc="b")
+box2.add_artist(el1)
+box2.add_artist(el2)
+box2.add_artist(el3)
+
+box = HPacker(children=[box1, box2],
+              align="center",
+              pad=0, sep=5)
+
+anchored_box = AnchoredOffsetbox(loc='lower left',
+                                 child=box, pad=0.,
+                                 frameon=True,
+                                 bbox_to_anchor=(0., 1.02),
+                                 bbox_transform=ax.transAxes,
+                                 borderpad=0.,)
+
+ax.add_artist(anchored_box)
+fig.subplots_adjust(top=0.8)
+```
+
+![Annotations：図18](./img/annotations-18.png)
+
+[`Legend`](https://matplotlib.org/stable/api/legend_api.html#matplotlib.legend.Legend)とは異なり、`bbox_transform`のデフォルトは[`IdentityTransform`](https://matplotlib.org/stable/api/transformations.html#matplotlib.transforms.IdentityTransform)であることに注意してください。
+
+### 注釈としてのArtistの使用 {/* #using-an-artist-as-an-annotation */}
+
+[`AnnotationBbox`](https://matplotlib.org/stable/api/offsetbox_api.html#matplotlib.offsetbox.AnnotationBbox)は、[`OffsetBox`](https://matplotlib.org/stable/api/offsetbox_api.html#matplotlib.offsetbox.OffsetBox)コンテナのArtistを注釈として使います。これらの注釈の位置は、ほかの注釈の方法と同じ座標系を使って決められます。ほかの例は、[AnnotationBboxのデモ](https://matplotlib.org/stable/gallery/text_labels_and_annotations/demo_annotation_box.html)を参照してください。
+
+```python title="In [19]"
+from matplotlib.offsetbox import AnnotationBbox, DrawingArea, OffsetImage
+from matplotlib.patches import Annulus
+
+fig, ax = plt.subplots()
+
+text = ax.text(.2, .8, "Green!", color='green')
+
+da = DrawingArea(20, 20)
+annulus = Annulus((10, 10), 10, 5, color='tab:green')
+da.add_artist(annulus)
+
+# position annulus relative to text
+ab1 = AnnotationBbox(da, xy=(.5, 0),
+                     xybox=(.5, .25),
+                     xycoords=text,
+                     boxcoords=(text, "data"),
+                     arrowprops=dict(arrowstyle="->"),
+                     bboxprops=dict(alpha=0.5))
+ax.add_artist(ab1)
+
+N = 25
+arr = np.repeat(np.linspace(0, 1, N), N).reshape(N, N)
+im = OffsetImage(arr, cmap='Greens')
+im.image.axes = ax
+
+# position gradient relative to text and annulus
+ab2 = AnnotationBbox(im, xy=(.5, 0),
+                     xybox=(.75, 0),
+                     xycoords=text,
+                     boxcoords=('data', annulus),
+                     arrowprops=dict(arrowstyle="->"),
+                     bboxprops=dict(alpha=0.5))
+ax.add_artist(ab2)
+```
+
+![Annotations：図19](./img/annotations-19.png)
+
+## 注釈の座標系 {/* #coordinate-systems-for-annotations */}
+
+Matplotlibの注釈は、いくつかの種類の座標系をサポートしています。[基本的な注釈](./annotations.mdx)の例では、`data`座標系を使いました。より高度な選択肢には、次のものがあります。
+
+### [`Transform`](https://matplotlib.org/stable/api/transformations.html#matplotlib.transforms.Transform)インスタンス {/* #transform-instance */}
+
+変換は、座標を別の座標系（通常はdisplay座標系）に対応付けます。詳しい説明は、[変換のチュートリアル](./transforms_tutorial.mdx)を参照してください。ここでは、Transformオブジェクトを、対応する点の座標系を識別するために使います。たとえば、`Axes.transAxes`変換は、Axes座標を基準に注釈の位置を決めます。したがって、これを使うことは、座標系を「axes fraction」に設定することと同じです。
+
+```python title="In [20]"
+fig, (ax1, ax2) = plt.subplots(nrows=1, ncols=2, figsize=(6, 3))
+ax1.annotate("Test", xy=(0.2, 0.2), xycoords=ax1.transAxes)
+ax2.annotate("Test", xy=(0.2, 0.2), xycoords="axes fraction")
+```
+
+![Annotations：図20](./img/annotations-20.png)
+
+よく使うもう1つの[`Transform`](https://matplotlib.org/stable/api/transformations.html#matplotlib.transforms.Transform)インスタンスは、`Axes.transData`です。この変換は、Axesに描画されたデータの座標系です。この例では、2つのAxesの関連するデータ点のあいだに矢印を描くために使っています。この場合、注釈はデータ点を結ぶものなので、空のテキストを渡しています。
+
+```python title="In [21]"
+x = np.linspace(-1, 1)
+
+fig, (ax1, ax2) = plt.subplots(nrows=1, ncols=2, figsize=(6, 3))
+ax1.plot(x, -x**3)
+ax2.plot(x, -3*x**2)
+ax2.annotate("",
+             xy=(0, 0), xycoords=ax1.transData,
+             xytext=(0, 0), textcoords=ax2.transData,
+             arrowprops=dict(arrowstyle="<->"))
+```
+
+![Annotations：図21](./img/annotations-21.png)
+
+### [`Artist`](https://matplotlib.org/stable/api/artist_api.html#matplotlib.artist.Artist)インスタンス {/* #artist-instance */}
+
+*xy*の値（または*xytext*）は、Artistのバウンディングボックス（bbox）に対する割合の座標と解釈されます。
+
+```python title="In [22]"
+fig, ax = plt.subplots(nrows=1, ncols=1, figsize=(3, 3))
+an1 = ax.annotate("Test 1",
+                  xy=(0.5, 0.5), xycoords="data",
+                  va="center", ha="center",
+                  bbox=dict(boxstyle="round", fc="w"))
+
+an2 = ax.annotate("Test 2",
+                  xy=(1, 0.5), xycoords=an1,  # (1, 0.5) of an1's bbox
+                  xytext=(30, 0), textcoords="offset points",
+                  va="center", ha="left",
+                  bbox=dict(boxstyle="round", fc="w"),
+                  arrowprops=dict(arrowstyle="->"))
+```
+
+![Annotations：図22](./img/annotations-22.png)
+
+*an2*が描画される前に、座標のArtist（この例の*an1*）の範囲が必ず決まっているようにしなければならないことに注意してください。通常これは、*an2*を*an1*よりあとに描画する必要があることを意味します。すべてのバウンディングボックスの基底クラスは、[`BboxBase`](https://matplotlib.org/stable/api/transformations.html#matplotlib.transforms.BboxBase)です。
+
+### [`BboxBase`](https://matplotlib.org/stable/api/transformations.html#matplotlib.transforms.BboxBase)の[`Transform`](https://matplotlib.org/stable/api/transformations.html#matplotlib.transforms.Transform)を返す呼び出し可能オブジェクト {/* #callable-that-returns-transform-of-bboxbase */}
+
+レンダラーのインスタンスを唯一の引数として受け取り、[`Transform`](https://matplotlib.org/stable/api/transformations.html#matplotlib.transforms.Transform)または[`BboxBase`](https://matplotlib.org/stable/api/transformations.html#matplotlib.transforms.BboxBase)を返す呼び出し可能オブジェクトです。たとえば、[`Artist.get_window_extent`](https://matplotlib.org/stable/api/_as_gen/matplotlib.artist.Artist.get_window_extent.html#matplotlib.artist.Artist.get_window_extent)の戻り値はbboxなので、この方法は、（2）のArtistを渡す方法と同じです。
+
+```python title="In [23]"
+fig, ax = plt.subplots(nrows=1, ncols=1, figsize=(3, 3))
+an1 = ax.annotate("Test 1",
+                  xy=(0.5, 0.5), xycoords="data",
+                  va="center", ha="center",
+                  bbox=dict(boxstyle="round", fc="w"))
+
+an2 = ax.annotate("Test 2",
+                  xy=(1, 0.5), xycoords=an1.get_window_extent,
+                  xytext=(30, 0), textcoords="offset points",
+                  va="center", ha="left",
+                  bbox=dict(boxstyle="round", fc="w"),
+                  arrowprops=dict(arrowstyle="->"))
+```
+
+![Annotations：図23](./img/annotations-23.png)
+
+[`Artist.get_window_extent`](https://matplotlib.org/stable/api/_as_gen/matplotlib.artist.Artist.get_window_extent.html#matplotlib.artist.Artist.get_window_extent)は、Axesオブジェクトのバウンディングボックスなので、座標系をaxes fractionに設定するのと同じです。
+
+```python title="In [24]"
+fig, (ax1, ax2) = plt.subplots(nrows=1, ncols=2, figsize=(6, 3))
+
+an1 = ax1.annotate("Test1", xy=(0.5, 0.5), xycoords="axes fraction")
+an2 = ax2.annotate("Test 2", xy=(0.5, 0.5), xycoords=ax2.get_window_extent)
+```
+
+![Annotations：図24](./img/annotations-24.png)
+
+### 混合座標の指定 {/* #blended-coordinate-specification */}
+
+座標の指定を2つ組み合わせたものです。1つ目がx座標、2つ目がy座標に使われます。たとえば、次の例では、x=0.5はデータ座標、y=1は正規化されたAxes座標です。
+
+```python title="In [25]"
+fig, ax = plt.subplots(figsize=(3, 3))
+ax.annotate("Test", xy=(0.5, 1), xycoords=("data", "axes fraction"))
+ax.axvline(x=.5, color='lightgray')
+ax.set(xlim=(0, 2), ylim=(1, 2))
+```
+
+![Annotations：図25](./img/annotations-25.png)
+
+混合座標の指定には、サポートしているどの座標系も使えます。たとえば、「Anchored to 1 & 2」というテキストは、2つの[`Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text) Artistを基準に配置されています。
+
+```python title="In [26]"
+fig, ax = plt.subplots(figsize=(3, 3))
+
+t1 = ax.text(0.05, .05, "Text 1", va='bottom', ha='left')
+t2 = ax.text(0.90, .90, "Text 2", ha='right')
+t3 = ax.annotate("Anchored to 1 & 2", xy=(0, 0), xycoords=(t1, t2),
+                 va='bottom', color='tab:orange',)
+```
+
+![Annotations：図26](./img/annotations-26.png)
+
+### [`text.OffsetFrom`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.OffsetFrom) {/* #text-offsetfrom */}
+
+注釈を付ける点ではなく、別の点やArtistからの「offset points」で注釈の位置を指定したい場合があります。[`text.OffsetFrom`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.OffsetFrom)は、そのような場合のためのヘルパーです。
+
+```python title="In [27]"
+from matplotlib.text import OffsetFrom
+
+fig, ax = plt.subplots(figsize=(3, 3))
+an1 = ax.annotate("Test 1", xy=(0.5, 0.5), xycoords="data",
+                  va="center", ha="center",
+                  bbox=dict(boxstyle="round", fc="w"))
+
+offset_from = OffsetFrom(an1, (0.5, 0))
+an2 = ax.annotate("Test 2", xy=(0.1, 0.1), xycoords="data",
+                  xytext=(0, -10), textcoords=offset_from,
+                  # xytext is offset points from "xy=(0.5, 0), xycoords=an1"
+                  va="top", ha="center",
+                  bbox=dict(boxstyle="round", fc="w"),
+                  arrowprops=dict(arrowstyle="->"))
+```
+
+![Annotations：図27](./img/annotations-27.png)
+
+## テキスト以外の注釈 {/* #non-text-annotations */}
+
+### ConnectionPatchの使用 {/* #using-connectionpatch */}
+
+[`ConnectionPatch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.ConnectionPatch.html#matplotlib.patches.ConnectionPatch)は、テキストのない注釈のようなものです。ほとんどの状況では[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate)で十分ですが、異なるAxesの点を結びたい場合は[`ConnectionPatch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.ConnectionPatch.html#matplotlib.patches.ConnectionPatch)が便利です。たとえば、ここでは、`ax1`のデータ座標の点*xy*を、`ax2`のデータ座標の点*xy*に結びます。
+
+```python title="In [28]"
+from matplotlib.patches import ConnectionPatch
+
+fig, (ax1, ax2) = plt.subplots(nrows=1, ncols=2, figsize=(6, 3))
+xy = (0.3, 0.2)
+con = ConnectionPatch(xyA=xy, coordsA=ax1.transData,
+                      xyB=xy, coordsB=ax2.transData)
+
+fig.add_artist(con)
+```
+
+![Annotations：図28](./img/annotations-28.png)
+
+ここでは、[`ConnectionPatch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.ConnectionPatch.html#matplotlib.patches.ConnectionPatch)を、どちらかのAxesではなく、（[`add_artist`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_artist.html#matplotlib.figure.Figure.add_artist)を使って）*図*に追加しました。こうすると、ConnectionPatchのArtistが必ず両方のAxesの上に描かれます。また、[constrained_layout](./constrainedlayout_guide.mdx)を使ってAxesを配置する場合にも必要です。
+
+### Axes間のズーム効果 {/* #zoom-effect-between-axes */}
+
+[`mpl_toolkits.axes_grid1.inset_locator`](https://matplotlib.org/stable/api/_as_gen/mpl_toolkits.axes_grid1.inset_locator.html#module-mpl_toolkits.axes_grid1.inset_locator)は、2つのAxesを互いに結ぶのに便利な、いくつかのパッチのクラスを定義しています。
+
+[![2つのAxesを結ぶズーム効果](./img/gallery-axes_zoom_effect.png)](https://matplotlib.org/stable/gallery/subplots_axes_and_figures/axes_zoom_effect.html)
+
+この図のコードは[Axesのズーム効果](https://matplotlib.org/stable/gallery/subplots_axes_and_figures/axes_zoom_effect.html)にあります。[変換のチュートリアル](./transforms_tutorial.mdx)の内容をよく知っていることが望まれます。

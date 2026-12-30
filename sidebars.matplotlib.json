@@ -70,83 +70,31 @@
     "type": "category",
     "label": "テキスト",
     "items": [
-      {
-        "type": "link",
-        "label": "Text in Matplotlib（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/text/text_intro.html"
-      },
-      {
-        "type": "link",
-        "label": "Text properties and layout（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/text/text_props.html"
-      },
-      {
-        "type": "link",
-        "label": "Annotations（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/text/annotations.html"
-      },
-      {
-        "type": "link",
-        "label": "Fonts in Matplotlib（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/text/fonts.html"
-      },
-      {
-        "type": "link",
-        "label": "Writing mathematical expressions（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/text/mathtext.html"
-      },
-      {
-        "type": "link",
-        "label": "Text rendering with XeLaTeX/LuaLaTeX via the pgf backend（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/text/pgf.html"
-      },
-      {
-        "type": "link",
-        "label": "Text rendering with LaTeX（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/text/usetex.html"
-      }
+      "matplotlib/text_intro",
+      "matplotlib/text_props",
+      "matplotlib/annotations",
+      "matplotlib/fonts",
+      "matplotlib/mathtext",
+      "matplotlib/pgf",
+      "matplotlib/usetex"
     ]
   },
   {
     "type": "category",
     "label": "アニメーション",
     "items": [
-      {
-        "type": "link",
-        "label": "Animations using Matplotlib（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/animations/animations.html"
-      },
-      {
-        "type": "link",
-        "label": "Faster rendering by using blitting（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/animations/blitting.html"
-      }
+      "matplotlib/animations",
+      "matplotlib/blitting"
     ]
   },
   {
     "type": "category",
     "label": "ツールキット",
     "items": [
-      {
-        "type": "link",
-        "label": "The mplot3d toolkit（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/toolkits/mplot3d.html"
-      },
-      {
-        "type": "link",
-        "label": "The axes_grid1 toolkit（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/toolkits/axes_grid.html"
-      },
-      {
-        "type": "link",
-        "label": "The axisartist toolkit（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/toolkits/axisartist.html"
-      }
+      "matplotlib/mplot3d",
+      "matplotlib/axes_grid",
+      "matplotlib/axisartist"
     ]
   },
-  {
-    "type": "link",
-    "label": "Customizing Matplotlib with style sheets and rcParams（英語）",
-    "href": "https://matplotlib.org/stable/users/explain/customizing.html"
-  }
+  "matplotlib/customizing"
 ]

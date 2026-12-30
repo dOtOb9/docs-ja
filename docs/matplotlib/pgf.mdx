@@ -1,0 +1,176 @@
+---
+title: "pgfバックエンドによるXeLaTeX/LuaLaTeXでのテキストの描画"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/pgf.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/text/pgf.html" />
+
+`pgf`バックエンドを使うと、Matplotlibは、pdflatex、xelatex、lualatexで処理できるpgfの描画コマンドとして図を書き出せます。XeLaTeXとLuaLaTeXは、Unicodeを完全にサポートしており、OpenType、AAT、Graphiteの高度な組版機能を利用して、オペレーティングシステムにインストールされている任意のフォントを使えます。`plt.savefig('figure.pgf')`で作ったPgfの図は、LaTeX文書に生のコマンドとして埋め込めます。図は、`plt.savefig('figure.pdf')`で直接コンパイルしてPDFに保存することもできます。それには、次のようにバックエンドを切り替えるか、
+
+```python
+matplotlib.use('pgf')
+```
+
+次のように`pgf`バックエンドの使用を明示的に要求するか、
+
+```python
+plt.savefig('figure.pdf', backend='pgf')
+```
+
+次のように、pdf出力を処理するバックエンドとして登録します。
+
+```python
+from matplotlib.backends.backend_pgf import FigureCanvasPgf
+matplotlib.backend_bases.register_backend('pdf', FigureCanvasPgf)
+```
+
+最後の方法では、通常の対話的なバックエンドを使い続けながら、グラフィカルユーザーインターフェイスから、xelatex、lualatex、pdflatexでコンパイルしたPDFファイルを保存できます。この場合、対話的な表示には引き続き標準の対話的なバックエンド（QtAggなど）が使われ、特に、関係するテキスト片のコンパイルにはlatexが使われることに注意してください。
+
+Matplotlibのpgfサポートには、TikZ/PGFパッケージを含む最近の[LaTeX](http://www.tug.org)のインストール（[TeXLive](http://www.tug.org/texlive/)など）が必要です。XeLaTeXまたはLuaLaTeXがインストールされていることが望まれます。システムにpdftocairoまたはghostscriptがあれば、図をPNG画像として保存することもできます。すべてのアプリケーションの実行ファイルは、[PATH](https://matplotlib.org/stable/install/environment_variables_faq.html#envvar-PATH)上になければなりません。
+
+pgfバックエンドの動作を制御する[`rcParams`](https://matplotlib.org/stable/api/matplotlib_configuration_api.html#matplotlib.rcParams)は次のとおりです。
+
+| パラメータ | 説明 |
+| --- | --- |
+| pgf.preamble | LaTeXのプリアンブルに含める行 |
+| pgf.rcfonts | fontspecパッケージを使って、rcパラメータからフォントを設定する |
+| pgf.texsystem | 「xelatex」（デフォルト）、「lualatex」、「pdflatex」のいずれか |
+
+:::note
+TeXでは、次のような特殊文字が定義されています。
+
+```text
+# $ % & ~ _ ^ \ { }
+```
+
+一般に、これらの文字は正しくエスケープしなければなりません。便利なように、一部の文字（_、^、%）は、数式環境の外では自動的にエスケープされます。ほかの文字は、実際のTeXの式でよく必要になるため、エスケープされません。ただし、次のような独自のプリアンブルを使って、これらを「通常の」文字（TeXでは「カテゴリーコード12」と呼ばれる）として扱うようにTeXを設定できます。
+
+```text
+plt.rcParams["pgf.preamble"] = (
+    r"\AtBeginDocument{\catcode`\&=12\catcode`\#=12}")
+```
+:::
+
+## 複数ページのPDFファイル {/* #multi-page-pdf-files */}
+
+pgfバックエンドは、[`PdfPages`](https://matplotlib.org/stable/api/backend_pgf_api.html#matplotlib.backends.backend_pgf.PdfPages)を使った複数ページのpdfファイルもサポートしています。
+
+```python
+from matplotlib.backends.backend_pgf import PdfPages
+import matplotlib.pyplot as plt
+
+with PdfPages('multipage.pdf', metadata={'author': 'Me'}) as pdf:
+
+    fig1, ax1 = plt.subplots()
+    ax1.plot([1, 5, 3])
+    pdf.savefig(fig1)
+
+    fig2, ax2 = plt.subplots()
+    ax2.plot([1, 5, 3])
+    pdf.savefig(fig2)
+```
+
+## フォントの指定 {/* #font-specification */}
+
+テキスト要素の大きさを取得するときや、図をPDFにコンパイルするときに使うフォントは、通常、[`rcParams`](https://matplotlib.org/stable/api/matplotlib_configuration_api.html#matplotlib.rcParams)で定義します。[`rcParams["font.serif"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-font-serif)（デフォルト：`['DejaVu Serif', 'Bitstream Vera Serif', 'Computer Modern Roman', 'New Century Schoolbook', 'Century Schoolbook L', 'Utopia', 'ITC Bookman', 'Bookman', 'Nimbus Roman No9 L', 'Times New Roman', 'Times', 'Palatino', 'Charter', 'serif']`）、[`rcParams["font.sans-serif"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-font-sans-serif)（デフォルト：`['DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', 'sans-serif']`）、[`rcParams["font.monospace"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-font-monospace)（デフォルト：`['DejaVu Sans Mono', 'Bitstream Vera Sans Mono', 'Computer Modern Typewriter', 'Andale Mono', 'Nimbus Mono L', 'Courier New', 'Courier', 'Fixed', 'Terminal', 'monospace']`）のリストを空にすると、LaTeXのデフォルトのComputer Modernフォントを使うこともできます。これらのフォントに入っているグリフはとても限られていることに注意してください。Computer Modernの書体を保ったまま、Unicodeをより広くサポートする必要がある場合は、*CMU Serif*、*CMU Sans Serif*などの[Computer Modern Unicode](https://sourceforge.net/projects/cm-unicode/)フォントのインストールを検討してください。
+
+`.pgf`に保存すると、図のレイアウトにMatplotlibが使ったフォントの設定が、テキストファイルのヘッダーに書き込まれます。
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rcParams.update({
+    "font.family": "serif",
+    # Use LaTeX default serif font.
+    "font.serif": [],
+    # Use specific cursive fonts.
+    "font.cursive": ["Comic Neue", "Comic Sans MS"],
+})
+
+fig, ax = plt.subplots(figsize=(4.5, 2.5))
+
+ax.plot(range(5))
+
+ax.text(0.5, 3., "serif")
+ax.text(0.5, 2., "monospace", family="monospace")
+ax.text(2.5, 2., "sans-serif", family="DejaVu Sans")  # Use specific sans font.
+ax.text(2.5, 1., "comic", family="cursive")
+ax.set_xlabel("µ is not $\\mu$")
+```
+
+## 独自のプリアンブル {/* #custom-preamble */}
+
+プリアンブルに独自のコマンドを追加すると、すべてをカスタマイズできます。たとえば`unicode-math`を使って数式のフォントを設定する場合や、追加のパッケージを読み込む場合は、[`rcParams["pgf.preamble"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-pgf-preamble)（デフォルト：`''`）を使います。また、rcパラメータで指定したフォントを使わずに、自分でフォントを設定したい場合は、必ず[`rcParams["pgf.rcfonts"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-pgf-rcfonts)（デフォルト：`True`）を無効にしてください。
+
+```python
+import matplotlib as mpl
+
+mpl.use("pgf")
+import matplotlib.pyplot as plt
+
+plt.rcParams.update({
+    "font.family": "serif",  # use serif/main font for text elements
+    "text.usetex": True,     # use inline math for ticks
+    "pgf.rcfonts": False,    # don't setup fonts from rc parameters
+    "pgf.preamble": "\n".join([
+         r"\usepackage{url}",            # load additional packages
+         r"\usepackage{unicode-math}",   # unicode math setup
+         r"\setmainfont{DejaVu Serif}",  # serif font via preamble
+    ])
+})
+
+fig, ax = plt.subplots(figsize=(4.5, 2.5))
+
+ax.plot(range(5))
+
+ax.set_xlabel("unicode text: я, ψ, €, ü")
+ax.set_ylabel(r"\url{https://matplotlib.org}")
+ax.legend(["unicode math: $λ=∑_i^∞ μ_i^2$"])
+```
+
+## TeXシステムの選択 {/* #choosing-the-tex-system */}
+
+Matplotlibが使うTeXシステムは、[`rcParams["pgf.texsystem"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-pgf-texsystem)（デフォルト：`'xelatex'`）で選びます。指定できる値は、`'xelatex'`（デフォルト）、`'lualatex'`、`'pdflatex'`です。pdflatexを選んだ場合は、フォントとUnicodeの処理をプリアンブルで設定しなければならないことに注意してください。
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rcParams.update({
+    "pgf.texsystem": "pdflatex",
+    "pgf.preamble": "\n".join([
+         r"\usepackage[utf8x]{inputenc}",
+         r"\usepackage[T1]{fontenc}",
+         r"\usepackage{cmbright}",
+    ]),
+})
+
+fig, ax = plt.subplots(figsize=(4.5, 2.5))
+
+ax.plot(range(5))
+
+ax.text(0.5, 3., "serif", family="serif")
+ax.text(0.5, 2., "monospace", family="monospace")
+ax.text(2.5, 2., "sans-serif", family="sans-serif")
+ax.set_xlabel(r"µ is not $\mu$")
+```
+
+## トラブルシューティング {/* #troubleshooting */}
+
+- LaTeXが動作していて、[PATH](https://matplotlib.org/stable/install/environment_variables_faq.html#envvar-PATH)上にあることを確認してください（ラスター出力には、pdftocairoまたはghostscriptも必要です）。（特にWindowsでは）実行ファイルのあるディレクトリを含むように、環境変数[PATH](https://matplotlib.org/stable/install/environment_variables_faq.html#envvar-PATH)を変更する必要があるかもしれません。詳しくは[環境変数](https://matplotlib.org/stable/install/environment_variables_faq.html#environment-variables)と[Windowsでの環境変数の設定](https://matplotlib.org/stable/install/environment_variables_faq.html#setting-windows-environment-variables)を参照してください。
+
+- png画像に保存した図で、フォントの描画がとても悪くなることがあります。これは、pdftocairoツールが使えず、pdfからpngへの変換にghostscriptが使われた場合に起こります。
+
+- やろうとしていることがLaTeX文書で可能であること、LaTeXの構文が正しいこと、意図しないエスケープシーケンスを避けるために必要なら生の文字列を使っていることを確認してください。
+
+- [`rcParams["pgf.preamble"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-pgf-preamble)（デフォルト：`''`）は柔軟性が高い分、問題を起こす可能性もたくさんあります。問題が起きたときは、独自のプリアンブルを最小限にするか、無効にしてみてください。
+
+- `unicode-math`環境の設定は、少し難しいことがあります。たとえば、TeXLiveディストリビューションには一連の数式フォントが入っていますが、通常はシステム全体にはインストールされていません。XeLaTeXは、LuaLaTeXと違って、これらのフォントを名前で見つけられません。そのため、`\setmathfont{XITS Math}`の代わりに`\setmathfont{xits-math.otf}`と指定するか、OSがフォントを使えるようにする必要があるかもしれません。詳しくは、この[tex.stackexchange.comの質問](https://tex.stackexchange.com/q/43642/)を参照してください。
+
+- Matplotlibが使うフォントの設定が、LaTeX文書のフォントの設定と異なると、読み込んだ図のテキスト要素の配置がずれることがあります。Matplotlibがレイアウトに使ったフォントが分からない場合は、`.pgf`ファイルのヘッダーを確認してください。
+
+- グラフにオブジェクトがたくさんあると、ベクター画像、したがって`.pgf`ファイルは肥大化することがあります。画像処理や、とても大きな散布図で起こりえます。極端な場合は、TeXがメモリ不足になって「TeX capacity exceeded, sorry」と表示されることがあります。[tex.stackexchange.com](https://tex.stackexchange.com/q/7953/)で議論されているように、`.pdf`画像の生成に使えるメモリの量を増やすようにlatexを設定できます。別の方法として、[この例](https://matplotlib.org/stable/gallery/misc/rasterization_demo.html)のように、`rasterized=True`キーワードか`.set_rasterized(True)`を使って、グラフの中で問題を起こしている部分を「ラスター化」することもできます。
+
+- さまざまな数式フォントは、対応するフォントパッケージが読み込まれている場合にだけコンパイルされ、描画されます。具体的には、ギリシャ文字に`\mathbf{}`を使う場合、デフォルトのComputer Modernフォントにはその文字が入っていないことがあり、その場合、文字は描画されません。このような場合は、`lmodern`パッケージを読み込んでください。
+
+- それでも助けが必要な場合は、[問題の報告](https://matplotlib.org/stable/users/faq.html#reporting-problems)を参照してください。

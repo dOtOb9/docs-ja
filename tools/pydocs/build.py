@@ -168,6 +168,9 @@ class Runner:
             self.as_notebook(src.parent)
         elif lib == 'matplotlib':
             os.chdir(src.parent)   # 画像などを原文と同じ相対パスで読む
+            import matplotlib.font_manager as fm   # 簡体字のフォントの例のため。手元にあるフォントで代える
+            if 'Noto Sans TC' not in fm.get_font_names() and 'Microsoft YaHei' in fm.get_font_names():
+                fm.fontManager.ttflist.append(fm.FontEntry(fname=str(fm.findfont('Microsoft YaHei')), name='Noto Sans TC', style='normal', variant='normal', weight=400, stretch='normal', size='scalable'))
 
     def as_notebook(self, folder):
         """原文のフォルダを写した一時フォルダで動かし、毎回同じ結果になるよう乱数とIDを固定する"""
@@ -598,7 +601,7 @@ def anchors(lib, page):
     if src.suffix == '.ipynb':   # nbsphinx は見出しの空白を - に替えたものを錨にする
         text = re.sub(r'(?ms)^```.*?^```', '', '\n'.join(b for k, b, _ in scan_nb(text) if k == 'text'))
         text = '\n'.join(f".. _{h.strip().replace(' ', '-')}:\n\n{h}\n====\n" for h in re.findall(r'(?m)^#{1,6} (.+)$', text))
-    lines = ['' if re.fullmatch(r'r?"""', s) else s for s in text.split('\n')]   # .py の """ を見出しの下線と間違えない
+    lines = ['' if re.fullmatch(r'r?"""|#', s) else s for s in text.split('\n')]   # .py の """ を見出しの下線と間違えない
     md = (HERE / 'pages' / lib / f'{page}.md').read_text(encoding='utf-8')
     md = re.sub(r'(?ms)^```.*?^```', '', md)
     ids = [re.search(r'\{#([^}]+)\}', h) for h in re.findall(r'(?m)^#{1,6} .+$', md)]
@@ -671,6 +674,7 @@ def build(lib, page):
         raise SystemExit(f'コードの番号が合いません：原文は1〜{len(codes)}、訳文は{used}')
     text = re.sub(r'^([ \t]*)@@(\d+):raw@@[ \t]*$', lambda m: textwrap.indent(raw[int(m[2])], m[1]), text, flags=re.M)   # >>> の書き方を説明する箇所用
     text = re.sub(r'^([ \t]*)@@(\d+)@@[ \t]*$', lambda m: textwrap.indent('\n\n'.join(codes[int(m[2]) - 1]), m[1]), text, flags=re.M)
+    text = re.sub(r'(?m)^@@include:(.+)@@$', lambda m: fence((SRC / conf['repo'] / m[1]).read_text(encoding='utf-8').rstrip(), 'text'), text)
     text = expand(lib, text)
     url = conf['base'] + x['url']
     head = (f'---\ntitle: {json.dumps(title, ensure_ascii=False)}\n---\n\n'
