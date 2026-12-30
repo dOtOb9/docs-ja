@@ -9,7 +9,7 @@ pandas と Matplotlib のコードは実行し、出力と図を生成する。N
 原文は SRC（環境変数 PYDOCS_SRC、既定は ../pydocs-src）の下に各リポジトリを置く。
 詳しくは tools/pydocs/README.md を参照。
 """
-import ast, contextlib, cProfile, doctest, functools, hashlib, importlib.util, io, itertools, json, os, pstats, re, shutil, statistics, sys, tempfile, textwrap, time, timeit, traceback, uuid, warnings
+import ast, contextlib, cProfile, doctest, functools, hashlib, importlib.util, io, itertools, json, os, pstats, re, shutil, statistics, sys, tempfile, textwrap, time, timeit, traceback, uuid, warnings, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -100,6 +100,7 @@ def scan_rst(text):
 
 def scan_gallery(text):
     """sphinx-gallery形式の .py を読む"""
+    text += '\n'
     m = re.match(r'\s*r?"""(.*?)"""\n', text, re.S)
     out = scan_rst(m[1])
     buf, mode = [], 'code'
@@ -150,6 +151,10 @@ class Runner:
         self.img.mkdir(parents=True, exist_ok=True)
         self.alt = pages(lib)[page].get('title', page)
         plt.close('all')
+        matplotlib.rcdefaults()
+        matplotlib.use('Agg')
+        import numpy
+        numpy.random.seed(19680801)   # 種を決めていない例でも、毎回同じ図にする
         plt.show = lambda *a, **k: None
         if lib == 'pandas':  # 原文の conf.py と同じ表示設定
             import tzdata
@@ -190,10 +195,10 @@ class Runner:
         with contextlib.redirect_stdout(io.StringIO()) as o, warnings.catch_warnings():
             warnings.simplefilter('ignore')
             exec(compile(code, self.page, 'exec'), self.ns)
-        out = [fence(code, 'python')]
+        out = [['in', code]]
         if o.getvalue().strip():
-            out.append(fence(o.getvalue(), 'text'))
-        return out + self.figures()
+            out.append(['out', o.getvalue()])
+        return self.notebook(out) + self.figures()
 
     def ipython(self, code, ok=False, hidden=False):
         """pandas：文ごとに実行し、IPythonと同じ区切りで出力を挟む"""
@@ -296,8 +301,12 @@ class Runner:
                 out.append(['out', re.sub(r'[ \t]*#\s*doctest:.*', '', textwrap.dedent(w))])
         return self.notebook(out)
 
-    def plot(self, code):
-        """NumPy：doctest形式の .. plot:: を実行する"""
+    def plot(self, code, opts=''):
+        """.. plot:: を実行する。NumPyはdoctest形式、Matplotlibはふつうのコード"""
+        if '>>>' not in code:
+            self.ns = {'__name__': '__main__', 'np': __import__('numpy'), 'plt': self.plt}
+            r = self.cell(code)
+            return r if ':include-source:' in opts else r[1:]
         py = ''.join(e.source for e in doctest.DocTestParser().get_examples(code + '\n'))
         self.plt.close('all')
         exec(compile(py, self.page, 'exec'), self.ns)
@@ -414,6 +423,57 @@ def check_doctests(page, blocks):
 
 # ---------------------------------------------------------------- 訳文の組み立て
 
+@functools.cache
+def inventory():
+    """Matplotlib公式の索引 → ({API名: URL}, {ラベル: URL})"""
+    d = (HERE / 'matplotlib.inv').read_bytes()
+    apis, labels = {}, {}
+    for s in zlib.decompress(d.split(b'\n', 4)[4]).decode().split('\n'):
+        if m := re.match(r'(.+?) (\S+:\S+) -?\d+ (\S*) ', s):
+            u = LIBS['matplotlib']['base'] + (m[3][:-1] + m[1] if m[3].endswith('$') else m[3])
+            if m[2].startswith('py:'):
+                apis[m[1]] = u
+            elif m[2] == 'std:label':
+                labels[re.sub(r'[^a-z0-9]+', '-', m[1].lower()).strip('-')] = u
+    return apis, labels
+
+
+@functools.cache
+def inv_api(n):
+    """完全な名前か、末尾の名前（Figure.add_axes など）からURLを引く"""
+    a = inventory()[0]
+    for x in (f'matplotlib.{n}', f'mpl_toolkits.{n}', n):
+        if x in a:
+            return a[x]
+    hit = [x for x in a if x.endswith('.' + n)]
+    if len(hit) > 1 and '.' not in n or len({x.count('.') for x in hit}) == 1 and len(hit) > 1:
+        print(f'  候補が複数あるAPI: {n} {hit[:4]}')
+    return a[min(hit, key=lambda x: (x.count('.'), len(x)))] if hit else None
+
+
+@functools.cache
+def label_pages(lib):
+    """原文のラベル → それを含むページ"""
+    out = {}
+    for pid, x in pages(lib).items():
+        t = (SRC / LIBS[lib]['repo'] / x['src']).read_text(encoding='utf-8')
+        for m in re.findall(r'(?m)^(?:# )?\.\. _([^:`]+):\s*$', t):
+            out[re.sub(r'[^a-z0-9]+', '-', m.lower()).strip('-')] = pid
+    return out
+
+
+def ref(lib, m):
+    """ref:ラベル を、訳があればサイト内へ、なければ公式の節へのリンクにする"""
+    k = re.sub(r'[^a-z0-9]+', '-', m[1].lower()).strip('-')
+    pid = label_pages(lib).get(k)
+    if pid in translated(lib) and (h := anchors(lib, pid).get(k)) is not None:
+        return f'](./{pid}.mdx' + (f'#{h}' if h else '') + ')'
+    if k not in inventory()[1]:
+        print(f'  索引にないラベル: {m[1]}')
+        return f']({LIBS[lib]["base"]})'
+    return f']({inventory()[1][k]})'
+
+
 def api(lib, name):
     """[[名前]] / [[名前|表示]] をAPIリファレンスへのリンクにする"""
     name, _, label = name.replace('\\|', '|').partition('|')   # 表の中では \| と書く
@@ -428,11 +488,13 @@ def api(lib, name):
         sub = 'reference/random/generated/' if n.startswith('random.') else 'reference/generated/'
         u = base + ('reference/constants.html#numpy.newaxis' if n == 'newaxis' else f'{sub}numpy.{n}.html')
     else:
-        mod = n.split('.')[0]
-        if mod in ('axes', 'figure', 'pyplot', 'lines', 'patches', 'markers'):
-            u = f'{base}api/_as_gen/matplotlib.{n}.html'
-        else:
-            u = f'{base}api/{mod}_api.html#matplotlib.{n}'
+        n = n.lstrip('~')
+        if name.startswith('~'):
+            name = name.rstrip('()').split('.')[-1] + name[len(name.rstrip('()')):]
+        u = inv_api(n)
+        if not u:
+            print(f'  索引にないAPI: {n}')
+            return f'`{label or name}`'
     return f'[`{label or name}`]({u})'
 
 
@@ -444,7 +506,7 @@ def anchors(lib, page):
     if src.suffix == '.ipynb':   # nbsphinx は見出しの空白を - に替えたものを錨にする
         text = re.sub(r'(?ms)^```.*?^```', '', '\n'.join(b for k, b, _ in scan_nb(text) if k == 'text'))
         text = '\n'.join(f".. _{h.strip().replace(' ', '-')}:\n\n{h}\n====\n" for h in re.findall(r'(?m)^#{1,6} (.+)$', text))
-    lines = text.split('\n')
+    lines = ['' if re.fullmatch(r'r?"""', s) else s for s in text.split('\n')]   # .py の """ を見出しの下線と間違えない
     md = (HERE / 'pages' / lib / f'{page}.md').read_text(encoding='utf-8')
     md = re.sub(r'(?ms)^```.*?^```', '', md)
     ids = [re.search(r'\{#([^}]+)\}', h) for h in re.findall(r'(?m)^#{1,6} .+$', md)]
@@ -497,7 +559,7 @@ def build(lib, page):
         elif k == 'cell':
             codes.append(run.cell(b))
         elif k == 'plot':
-            codes.append(run.plot_file(o['lang']) if o['lang'].endswith('.py') else run.plot(b))
+            codes.append(run.plot_file(o['lang']) if o['lang'].endswith('.py') else run.plot(b, o.get('opts', '')))
         elif k == 'doctest':
             codes.append(run.doctest(b)); raw[len(codes)] = doc(b)
         elif PROMPT.search(b):
@@ -530,6 +592,7 @@ def expand(lib, text):
     for i in range(0, len(parts), 2):
         s = re.sub(r'\[\[([^\]]+)\]\]', lambda m: api(lib, m[1]), parts[i])
         s = re.sub(r'\]\(doc:([^)]+)\)', lambda m: link(lib, m), s)
+        s = re.sub(r'\]\(ref:([^)]+)\)', lambda m: ref(lib, m), s)
         parts[i] = re.sub(r'(?m)^(#{2,5} .+?) \{#([\w.-]+)\}$', r'\1 {/* #\2 */}', s)
     return ''.join(parts)
 

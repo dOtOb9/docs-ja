@@ -1,0 +1,244 @@
+---
+title: "プロットのライフサイクル"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/lifecycle.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/tutorials/lifecycle.html" />
+
+このチュートリアルでは、Matplotlibを使った1つの可視化の始まりから終わりまでを示します。生のデータから始めて、最後に、カスタマイズした可視化の図を保存します。その過程で、Matplotlibの便利な機能とおすすめの使い方をいくつか紹介します。
+
+:::note
+
+このチュートリアルは、Chris Moffittによる[優れたブログ記事](https://pbpython.com/effective-matplotlib.html)に基づいています。それをChris Holdgrafがこのチュートリアルに書き直しました。
+
+:::
+
+## データ {/* #our-data */}
+
+このチュートリアルの元になった記事のデータを使います。これには、いくつかの企業の売上の情報が含まれています。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+data = {'Barton LLC': 109438.50,
+        'Frami, Hills and Schmidt': 103569.59,
+        'Fritsch, Russel and Anderson': 112214.71,
+        'Jerde-Hilpert': 112591.43,
+        'Keeling LLC': 100934.30,
+        'Koepp Ltd': 103660.54,
+        'Kulas Inc': 137351.96,
+        'Trantow-Barrows': 123381.38,
+        'White-Trantow': 135841.99,
+        'Will LLC': 104437.60}
+group_data = list(data.values())
+group_names = list(data.keys())
+group_mean = np.mean(group_data)
+```
+
+## 始める {/* #getting-started */}
+
+このデータは、グループごとに1本の棒がある棒グラフで自然に可視化できます。オブジェクト指向の方法では、まず[`figure.Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)と[`axes.Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)のインスタンスを作ります。Figureはキャンバスのようなもので、Axesはそのキャンバスの一部です。ここに個々の可視化を作ります。
+
+:::note
+
+図には複数のAxesを置けます。その方法については[Tight layoutガイド](https://matplotlib.org/stable/users/explain/axes/tight_layout_guide.html#tight-layout-guide)を参照してください。
+
+:::
+
+```python title="In [2]"
+fig, ax = plt.subplots()
+```
+
+![The Lifecycle of a Plot：図1](./img/lifecycle-01.png)
+
+Axesのインスタンスができたので、その上にプロットできます。
+
+```python title="In [3]"
+fig, ax = plt.subplots()
+ax.barh(group_names, group_data)
+```
+
+![The Lifecycle of a Plot：図2](./img/lifecycle-02.png)
+
+## スタイルの制御 {/* #controlling-the-style */}
+
+Matplotlibには、必要に合わせて可視化を調整できるように、多くのスタイルが用意されています。スタイルの一覧を見るには[`~style`](https://matplotlib.org/stable/api/style_api.html#module-matplotlib.style)を使います。
+
+```python title="In [4]"
+print(plt.style.available)
+```
+
+```text title="Out[4]"
+['Solarize_Light2', 'bmh', 'classic', 'dark_background', 'fast', 'fivethirtyeight', 'ggplot', 'grayscale', 'petroff10', 'petroff6', 'petroff8', 'seaborn-v0_8', 'seaborn-v0_8-bright', 'seaborn-v0_8-colorblind', 'seaborn-v0_8-dark', 'seaborn-v0_8-dark-palette', 'seaborn-v0_8-darkgrid', 'seaborn-v0_8-deep', 'seaborn-v0_8-muted', 'seaborn-v0_8-notebook', 'seaborn-v0_8-paper', 'seaborn-v0_8-pastel', 'seaborn-v0_8-poster', 'seaborn-v0_8-talk', 'seaborn-v0_8-ticks', 'seaborn-v0_8-white', 'seaborn-v0_8-whitegrid', 'tableau-colorblind10']
+```
+
+次のようにしてスタイルを有効にできます。
+
+```python title="In [5]"
+plt.style.use('fivethirtyeight')
+```
+
+上のプロットを作り直して、どう見えるか確かめましょう。
+
+```python title="In [6]"
+fig, ax = plt.subplots()
+ax.barh(group_names, group_data)
+```
+
+![The Lifecycle of a Plot：図3](./img/lifecycle-03.png)
+
+スタイルは、色、線の太さ、背景など、多くのことを制御します。
+
+## プロットのカスタマイズ {/* #customizing-the-plot */}
+
+おおむね望みどおりの見た目のプロットができたので、印刷できるように微調整しましょう。まず、x軸のラベルがもっとはっきり見えるように回転させます。ラベルは[`axes.Axes.get_xticklabels()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.get_xticklabels.html#matplotlib.axes.Axes.get_xticklabels)メソッドで取得できます。
+
+```python title="In [7]"
+fig, ax = plt.subplots()
+ax.barh(group_names, group_data)
+labels = ax.get_xticklabels()
+```
+
+![The Lifecycle of a Plot：図4](./img/lifecycle-04.png)
+
+多くの項目のプロパティを一度に設定したい場合は、[`pyplot.setp()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.setp.html#matplotlib.pyplot.setp)関数が便利です。この関数は、Matplotlibのオブジェクトのリスト（または複数のリスト）を受け取り、それぞれのスタイルの要素を設定しようとします。
+
+```python title="In [8]"
+fig, ax = plt.subplots()
+ax.barh(group_names, group_data)
+labels = ax.get_xticklabels()
+plt.setp(labels, rotation=45, horizontalalignment='right')
+```
+
+![The Lifecycle of a Plot：図5](./img/lifecycle-05.png)
+
+下のラベルの一部が切れてしまったようです。作成する図の中の要素のために、自動的に余白を空けるようMatplotlibに指示できます。そのためには、rcParamsの`autolayout`の値を設定します。rcParamsでプロットのスタイルやレイアウトなどの機能を制御する方法について、詳しくは[スタイルシートとrcParamsによるカスタマイズ](https://matplotlib.org/stable/users/explain/customizing.html#customizing)を参照してください。
+
+```python title="In [9]"
+plt.rcParams.update({'figure.autolayout': True})
+
+fig, ax = plt.subplots()
+ax.barh(group_names, group_data)
+labels = ax.get_xticklabels()
+plt.setp(labels, rotation=45, horizontalalignment='right')
+```
+
+![The Lifecycle of a Plot：図6](./img/lifecycle-06.png)
+
+次に、プロットにラベルを追加します。オブジェクト指向のインターフェースでは、[`set()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.artist.Artist.set.html#matplotlib.artist.Artist.set)メソッドを使って、このAxesオブジェクトのプロパティを設定できます。
+
+```python title="In [10]"
+fig, ax = plt.subplots()
+ax.barh(group_names, group_data)
+labels = ax.get_xticklabels()
+plt.setp(labels, rotation=45, horizontalalignment='right')
+ax.set(xlim=(-10000, 140000), xlabel='Total Revenue', ylabel='Company',
+       title='Company Revenue')
+```
+
+![The Lifecycle of a Plot：図7](./img/lifecycle-07.png)
+
+[`pyplot.subplots()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)関数を使って、このプロットの大きさを調整することもできます。これには*figsize*キーワード引数を使います。
+
+:::note
+
+NumPyのインデックス指定は（行、列）の形ですが、*figsize*キーワード引数は（幅、高さ）の形です。これは可視化の慣習に従ったもので、残念ながら線形代数の慣習とは異なります。
+
+:::
+
+```python title="In [11]"
+fig, ax = plt.subplots(figsize=(8, 4))
+ax.barh(group_names, group_data)
+labels = ax.get_xticklabels()
+plt.setp(labels, rotation=45, horizontalalignment='right')
+ax.set(xlim=(-10000, 140000), xlabel='Total Revenue', ylabel='Company',
+       title='Company Revenue')
+```
+
+![The Lifecycle of a Plot：図8](./img/lifecycle-08.png)
+
+ラベルには、関数の形で独自の書式を指定できます。次に、整数を入力として受け取り、文字列を出力として返す関数を定義します。これを[`Axis.set_major_formatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axis.Axis.set_major_formatter.html#matplotlib.axis.Axis.set_major_formatter)や[`Axis.set_minor_formatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axis.Axis.set_minor_formatter.html#matplotlib.axis.Axis.set_minor_formatter)で使うと、自動的に[`ticker.FuncFormatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.FuncFormatter)クラスが作られて使われます。
+
+この関数では、引数`x`が元の目盛りラベルで、`pos`が目盛りの位置です。ここでは`x`だけを使いますが、両方の引数が必要です。
+
+```python title="In [12]"
+def currency(x, pos):
+    """The two arguments are the value and tick position"""
+    if x >= 1e6:
+        s = f'${x*1e-6:1.1f}M'
+    else:
+        s = f'${x*1e-3:1.0f}K'
+    return s
+```
+
+この関数をプロットのラベルに適用できます。そのためには、Axesの`xaxis`属性を使います。これにより、プロットの特定の軸に対して操作できます。
+
+```python title="In [13]"
+fig, ax = plt.subplots(figsize=(6, 8))
+ax.barh(group_names, group_data)
+labels = ax.get_xticklabels()
+plt.setp(labels, rotation=45, horizontalalignment='right')
+
+ax.set(xlim=(-10000, 140000), xlabel='Total Revenue', ylabel='Company',
+       title='Company Revenue')
+ax.xaxis.set_major_formatter(currency)
+```
+
+![The Lifecycle of a Plot：図9](./img/lifecycle-09.png)
+
+## 複数の可視化の組み合わせ {/* #combining-multiple-visualizations */}
+
+同じ[`axes.Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)インスタンスに、複数のプロット要素を描けます。そのAxesオブジェクトの別のプロットメソッドを呼び出すだけです。
+
+```python title="In [14]"
+fig, ax = plt.subplots(figsize=(8, 8))
+ax.barh(group_names, group_data)
+labels = ax.get_xticklabels()
+plt.setp(labels, rotation=45, horizontalalignment='right')
+
+# Add a vertical line, here we set the style in the function call
+ax.axvline(group_mean, ls='--', color='r')
+
+# Annotate new companies
+for group in [3, 5, 8]:
+    ax.text(145000, group, "New Company", fontsize=10,
+            verticalalignment="center")
+
+# Now we move our title up since it's getting a little cramped
+ax.title.set(y=1.05)
+
+ax.set(xlim=(-10000, 140000), xlabel='Total Revenue', ylabel='Company',
+       title='Company Revenue')
+ax.xaxis.set_major_formatter(currency)
+ax.set_xticks([0, 25e3, 50e3, 75e3, 100e3, 125e3])
+fig.subplots_adjust(right=.1)
+
+plt.show()
+```
+
+![The Lifecycle of a Plot：図10](./img/lifecycle-10.png)
+
+## プロットの保存 {/* #saving-our-plot */}
+
+プロットの出来に満足したので、ディスクに保存します。Matplotlibでは、多くのファイル形式で保存できます。使える形式の一覧は次のようにして確認します。
+
+```python title="In [15]"
+print(fig.canvas.get_supported_filetypes())
+```
+
+```text title="Out[15]"
+{'eps': 'Encapsulated Postscript', 'gif': 'Graphics Interchange Format', 'jpg': 'Joint Photographic Experts Group', 'jpeg': 'Joint Photographic Experts Group', 'pdf': 'Portable Document Format', 'pgf': 'PGF code for LaTeX', 'png': 'Portable Network Graphics', 'ps': 'Postscript', 'raw': 'Raw RGBA bitmap', 'rgba': 'Raw RGBA bitmap', 'svg': 'Scalable Vector Graphics', 'svgz': 'Scalable Vector Graphics', 'tif': 'Tagged Image File Format', 'tiff': 'Tagged Image File Format', 'webp': 'WebP Image Format', 'avif': 'AV1 Image File Format'}
+```
+
+[`figure.Figure.savefig()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.savefig.html#matplotlib.figure.Figure.savefig)を使うと、図をディスクに保存できます。次に示すような便利なオプションがあります。
+
+- `transparent=True`は、形式が対応していれば、保存する図の背景を透明にします。
+- `dpi=80`は、出力の解像度（1インチあたりのドット数）を制御します。
+- `bbox_inches="tight"`は、図の範囲をプロットに合わせます。
+
+```python title="In [16]"
+# Uncomment this line to save the figure.
+# fig.savefig('sales.png', transparent=False, dpi=80, bbox_inches="tight")
+```

@@ -1,0 +1,367 @@
+---
+title: "Pyplotチュートリアル"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/pyplot.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/tutorials/pyplot.html" />
+
+pyplotインターフェースの入門です。Matplotlibの動作の概要は[クイックスタートガイド](./quick_start.mdx)を、利用できるユーザーAPIの長所と短所の説明は[Matplotlibのアプリケーションインターフェース](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html#api-interfaces)を参照してください。
+
+## pyplot入門 {/* #introduction-to-pyplot */}
+
+[`matplotlib.pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)は、matplotlibをMATLABのように使えるようにする関数の集まりです。それぞれの`pyplot`関数は、図の作成、図の中のプロット領域の作成、プロット領域への線の描画、ラベルによる装飾など、図に何らかの変更を加えます。
+
+[`matplotlib.pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)では、関数を呼び出しても各種の状態が保たれます。現在の図やプロット領域などが記録され、プロット関数は現在のAxesに作用します（大文字で始まるAxesは[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)の概念を指します。これは[図の構成要素](./quick_start.mdx#a-simple-example)の中心となるもので、単なる*axis*（軸）の複数形ではありません）。
+
+:::note
+
+暗黙的なpyplot APIは、一般に明示的なAPIより簡潔ですが、柔軟性では劣ります。ここで使う関数呼び出しのほとんどは、`Axes`オブジェクトのメソッドとしても呼び出せます。その方法については、チュートリアルと例を見てみることをおすすめします。利用できるユーザーAPIの長所と短所は[Matplotlibのアプリケーションインターフェース](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html#api-interfaces)を参照してください。
+
+:::
+
+pyplotを使うと、とても手早く可視化できます。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+
+plt.plot([1, 2, 3, 4])
+plt.ylabel('some numbers')
+plt.show()
+```
+
+![Pyplot tutorial：図1](./img/pyplot-01.png)
+
+x軸の範囲が0～3で、y軸の範囲が1～4なのはなぜだろうと思うかもしれません。[`plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.plot.html#matplotlib.pyplot.plot)にリストや配列を1つだけ渡すと、matplotlibはそれをyの値の並びとみなし、xの値を自動的に作ります。Pythonの範囲は0から始まるので、デフォルトのxのベクトルは、yと同じ長さで0から始まります。そのため、xのデータは`[0, 1, 2, 3]`になります。
+
+[`plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.plot.html#matplotlib.pyplot.plot)は用途の広い関数で、任意の数の引数を受け取ります。たとえば、xに対するyをプロットするには次のように書きます。
+
+```python title="In [2]"
+plt.plot([1, 2, 3, 4], [1, 4, 9, 16])
+```
+
+![Pyplot tutorial：図2](./img/pyplot-02.png)
+
+### プロットのスタイルの書式設定 {/* #formatting-the-style-of-your-plot */}
+
+xとyの引数の組ごとに、省略可能な3つ目の引数があります。これは、プロットの色と線の種類を示す書式文字列です。書式文字列の文字と記号はMATLABに由来し、色の文字列と線のスタイルの文字列をつなげて書きます。デフォルトの書式文字列は'b-'で、青い実線を表します。たとえば、上のデータを赤い円でプロットするには次のようにします。
+
+```python title="In [3]"
+plt.plot([1, 2, 3, 4], [1, 4, 9, 16], 'ro')
+plt.axis((0, 6, 0, 20))
+plt.show()
+```
+
+![Pyplot tutorial：図3](./img/pyplot-03.png)
+
+線のスタイルと書式文字列の完全な一覧は、[`plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.plot.html#matplotlib.pyplot.plot)のドキュメントを参照してください。上の例の[`axis`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.axis.html#matplotlib.pyplot.axis)関数は、`[xmin, xmax, ymin, ymax]`のリストを受け取り、Axesの表示範囲を指定します。
+
+matplotlibがリストしか扱えないなら、数値処理にはあまり役に立たないでしょう。一般には[numpy](https://numpy.org/)の配列を使います。実際、すべてのシーケンスは内部でnumpy配列に変換されます。次の例では、配列を使い、1回の関数呼び出しで、異なる書式のスタイルの線を複数プロットします。
+
+```python title="In [4]"
+import numpy as np
+
+# evenly sampled time at 200ms intervals
+t = np.arange(0., 5., 0.2)
+
+# red dashes, blue squares and green triangles
+plt.plot(t, t, 'r--', t, t**2, 'bs', t, t**3, 'g^')
+plt.show()
+```
+
+![Pyplot tutorial：図4](./img/pyplot-04.png)
+
+## キーワード文字列によるプロット {/* #plotting-with-keyword-strings */}
+
+データが、文字列で特定の変数にアクセスできる形式になっていることがあります。たとえば、[構造化配列](https://numpy.org/doc/stable/user/basics.rec.html#structured-arrays)や[`pandas.DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)です。
+
+Matplotlibでは、このようなオブジェクトを`data`キーワード引数で指定できます。指定すると、これらの変数に対応する文字列を使ってプロットを作れます。
+
+```python title="In [5]"
+data = {'a': np.arange(50),
+        'c': np.random.randint(0, 50, 50),
+        'd': np.random.randn(50)}
+data['b'] = data['a'] + 10 * np.random.randn(50)
+data['d'] = np.abs(data['d']) * 100
+
+plt.scatter('a', 'b', c='c', s='d', data=data)
+plt.xlabel('entry a')
+plt.ylabel('entry b')
+plt.show()
+```
+
+![Pyplot tutorial：図5](./img/pyplot-05.png)
+
+## カテゴリカル変数によるプロット {/* #plotting-with-categorical-variables */}
+
+カテゴリカル変数を使ってプロットを作ることもできます。Matplotlibでは、多くのプロット関数にカテゴリカル変数を直接渡せます。例を示します。
+
+```python title="In [6]"
+names = ['group_a', 'group_b', 'group_c']
+values = [1, 10, 100]
+
+plt.figure(figsize=(9, 3))
+
+plt.subplot(131)
+plt.bar(names, values)
+plt.subplot(132)
+plt.scatter(names, values)
+plt.subplot(133)
+plt.plot(names, values)
+plt.suptitle('Categorical Plotting')
+plt.show()
+```
+
+![Pyplot tutorial：図6](./img/pyplot-06.png)
+
+## 線のプロパティの制御 {/* #controlling-line-properties */}
+
+線には、線の太さ、破線のスタイル、アンチエイリアスなど、設定できる属性がたくさんあります。[`matplotlib.lines.Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)を参照してください。線のプロパティを設定する方法はいくつかあります。
+
+- キーワード引数を使う
+
+  ```python
+  plt.plot(x, y, linewidth=2.0)
+  ```
+- `Line2D`インスタンスのセッターメソッドを使う。`plot`は`Line2D`オブジェクトのリストを返します（例：`line1, line2 = plot(x1, y1, x2, y2)`）。次のコードでは線が1本だけとするので、返されるリストの長さは1です。`line,`によるタプルのアンパックで、そのリストの最初の要素を取り出します
+
+  ```python
+  line, = plt.plot(x, y, '-')
+  line.set_antialiased(False) # turn off antialiasing
+  ```
+- [`setp`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.setp.html#matplotlib.pyplot.setp)を使う。次の例では、MATLAB風の関数で、線のリストに複数のプロパティを設定します。`setp`は、オブジェクトのリストでも1つのオブジェクトでも同じように使えます。引数には、Pythonのキーワード引数か、MATLAB風の文字列と値の組を使えます
+
+  ```python
+  lines = plt.plot(x1, y1, x2, y2)
+  # use keyword arguments
+  plt.setp(lines, color='r', linewidth=2.0)
+  # or MATLAB style string value pairs
+  plt.setp(lines, 'color', 'r', 'linewidth', 2.0)
+  ```
+
+使える[`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)のプロパティを示します。
+
+| プロパティ | 値の型 |
+| --- | --- |
+| alpha | float |
+| animated | [True \| False] |
+| antialiased または aa | [True \| False] |
+| clip_box | matplotlib.transform.Bboxのインスタンス |
+| clip_on | [True \| False] |
+| clip_path | PathのインスタンスとTransformのインスタンス、またはPatch |
+| color または c | matplotlibの任意の色 |
+| contains | 当たり判定の関数 |
+| dash_capstyle | [`'butt'` \| `'round'` \| `'projecting'`] |
+| dash_joinstyle | [`'miter'` \| `'round'` \| `'bevel'`] |
+| dashes | 描く部分と描かない部分の長さ（ポイント単位）のシーケンス |
+| data | (np.array xdata, np.array ydata) |
+| figure | matplotlib.figure.Figureのインスタンス |
+| label | 任意の文字列 |
+| linestyle または ls | [ `'-'` \| `'--'` \| `'-.'` \| `':'` \| `'steps'` \| ...] |
+| linewidth または lw | ポイント単位のfloatの値 |
+| marker | [ `'+'` \| `','` \| `'.'` \| `'1'` \| `'2'` \| `'3'` \| `'4'` ] |
+| markeredgecolor または mec | matplotlibの任意の色 |
+| markeredgewidth または mew | ポイント単位のfloatの値 |
+| markerfacecolor または mfc | matplotlibの任意の色 |
+| markersize または ms | float |
+| markevery | [ None \| 整数 \| (startind, stride) ] |
+| picker | 対話的な線の選択で使う |
+| pickradius | 線を選択する半径 |
+| solid_capstyle | [`'butt'` \| `'round'` \| `'projecting'`] |
+| solid_joinstyle | [`'miter'` \| `'round'` \| `'bevel'`] |
+| transform | matplotlib.transforms.Transformのインスタンス |
+| visible | [True \| False] |
+| xdata | np.array |
+| ydata | np.array |
+| zorder | 任意の数 |
+
+線に設定できるプロパティの一覧を得るには、1本または複数の線を引数として[`setp`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.setp.html#matplotlib.pyplot.setp)関数を呼び出します。
+
+```python title="In [7]"
+lines = plt.plot([1, 2, 3])
+plt.setp(lines)
+```
+
+```text title="Out[7]"
+  alpha: float
+  animated: [True | False]
+  antialiased or aa: [True | False]
+  ...snip
+```
+
+## 複数の図とAxesの扱い {/* #working-with-multiple-figures-and-axes */}
+
+MATLABと[`~pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)には、現在の図と現在のAxesという概念があります。すべてのプロット関数は現在のAxesに作用します。[`gca`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.gca.html#matplotlib.pyplot.gca)関数は現在のAxes（[`matplotlib.axes.Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)のインスタンス）を返し、[`gcf`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.gcf.html#matplotlib.pyplot.gcf)は現在の図（[`matplotlib.figure.Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)のインスタンス）を返します。通常、これを気にする必要はありません。すべて裏側で処理されるからです。次は、2つのサブプロットを作るスクリプトです。
+
+```python title="In [8]"
+def f(t):
+    return np.exp(-t) * np.cos(2*np.pi*t)
+
+t1 = np.arange(0.0, 5.0, 0.1)
+t2 = np.arange(0.0, 5.0, 0.02)
+
+plt.figure()
+plt.subplot(211)
+plt.plot(t1, f(t1), 'bo', t2, f(t2), 'k')
+
+plt.subplot(212)
+plt.plot(t2, np.cos(2*np.pi*t2), 'r--')
+plt.show()
+```
+
+![Pyplot tutorial：図7](./img/pyplot-07.png)
+
+ここでの[`figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.figure.html#matplotlib.pyplot.figure)の呼び出しは省略できます。図がなければ、自動的に作られるからです。同じように、Axesがなければ、明示的に`subplot()`を呼び出した場合と同じAxesが作られます。[`subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot.html#matplotlib.pyplot.subplot)の呼び出しでは`numrows, numcols, plot_number`を指定します。`plot_number`は1から`numrows*numcols`までの値です。`numrows*numcols<10`の場合、`subplot`の呼び出しのコンマは省略できます。つまり、`subplot(211)`は`subplot(2, 1, 1)`と同じです。
+
+サブプロットとAxesはいくつでも作れます。長方形のグリッド上ではない位置に、Axesを手動で配置したい場合は[`axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.axes.html#matplotlib.pyplot.axes)を使います。この関数では、`axes([left, bottom, width, height])`のように位置を指定できます。値はすべて0から1の比率の座標です。Axesを手動で配置する例は[Axes Demo](https://matplotlib.org/stable/gallery/subplots_axes_and_figures/axes_demo.html)を、多くのサブプロットを使う例は[複数のサブプロット](https://matplotlib.org/stable/gallery/subplots_axes_and_figures/subplot.html)を参照してください。
+
+[`figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.figure.html#matplotlib.pyplot.figure)を、図の番号を増やしながら複数回呼び出すと、複数の図を作れます。もちろん、それぞれの図には、好きなだけAxesとサブプロットを含められます。
+
+```python
+import matplotlib.pyplot as plt
+plt.figure(1)                # the first figure
+plt.subplot(211)             # the first subplot in the first figure
+plt.plot([1, 2, 3])
+plt.subplot(212)             # the second subplot in the first figure
+plt.plot([4, 5, 6])
+
+
+plt.figure(2)                # a second figure
+plt.plot([4, 5, 6])          # creates a subplot() by default
+
+plt.figure(1)                # first figure current;
+                             # subplot(212) still current
+plt.subplot(211)             # make subplot(211) in the first figure
+                             # current
+plt.title('Easy as 1, 2, 3') # subplot 211 title
+```
+
+現在の図は[`clf`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.clf.html#matplotlib.pyplot.clf)で、現在のAxesは[`cla`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.cla.html#matplotlib.pyplot.cla)で消去できます。状態（特に現在の画像、図、Axes）が裏側で管理されているのをわずらわしく感じても、心配はいりません。これはオブジェクト指向APIの、状態を持つ薄いラッパーにすぎず、代わりにオブジェクト指向APIを使えます（[Artistチュートリアル](https://matplotlib.org/stable/tutorials/artists.html#artists-tutorial)を参照）。
+
+図をたくさん作る場合は、もう1つ注意することがあります。図に必要なメモリは、[`close`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.close.html#matplotlib.pyplot.close)で図を明示的に閉じるまで、完全には解放されません。図への参照をすべて削除したり、ウィンドウマネージャーを使って画面上の図のウィンドウを終了したりするだけでは不十分です。[`close`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.close.html#matplotlib.pyplot.close)が呼び出されるまで、pyplotが内部で参照を保持しているからです。
+
+## テキストの扱い {/* #working-with-text */}
+
+[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.text.html#matplotlib.pyplot.text)を使うと、任意の位置にテキストを追加できます。[`xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.xlabel.html#matplotlib.pyplot.xlabel)、[`ylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.ylabel.html#matplotlib.pyplot.ylabel)、[`title`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.title.html#matplotlib.pyplot.title)は、それぞれ決まった位置にテキストを追加するために使います（詳しい例は[Matplotlibのテキスト](https://matplotlib.org/stable/users/explain/text/text_intro.html#text-intro)を参照）。
+
+```python title="In [9]"
+mu, sigma = 100, 15
+x = mu + sigma * np.random.randn(10000)
+
+# the histogram of the data
+n, bins, patches = plt.hist(x, 50, density=True, facecolor='g', alpha=0.75)
+
+
+plt.xlabel('Smarts')
+plt.ylabel('Probability')
+plt.title('Histogram of IQ')
+plt.text(60, .025, r'$\mu=100,\ \sigma=15$')
+plt.axis([40, 160, 0, 0.03])
+plt.grid(True)
+plt.show()
+```
+
+![Pyplot tutorial：図8](./img/pyplot-08.png)
+
+[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.text.html#matplotlib.pyplot.text)系の関数は、すべて[`matplotlib.text.Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)のインスタンスを返します。上の線の場合と同じように、テキストの関数にキーワード引数を渡すか、[`setp`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.setp.html#matplotlib.pyplot.setp)を使うと、プロパティをカスタマイズできます。
+
+```python
+t = plt.xlabel('my data', fontsize=14, color='red')
+```
+
+これらのプロパティについては、[テキストのプロパティとレイアウト](https://matplotlib.org/stable/users/explain/text/text_props.html#text-props)で詳しく説明しています。
+
+### テキストでの数式の使用 {/* #using-mathematical-expressions-in-text */}
+
+Matplotlibは、どのテキスト式でもTeXの数式を受け付けます。たとえば、タイトルに数式$$\sigma_i=15$$を書くには、ドル記号で囲んだTeXの式を書きます。
+
+```python
+plt.title(r'$\sigma_i=15$')
+```
+
+タイトルの文字列の前の`r`は重要です。これは、文字列が*raw*文字列であり、バックスラッシュをPythonのエスケープとして扱わないことを示します。matplotlibには、TeXの式の解析器とレイアウトエンジンが組み込まれていて、独自の数式フォントも付属しています。詳しくは[数式を書く](https://matplotlib.org/stable/users/explain/text/mathtext.html#mathtext)を参照してください。そのため、TeXをインストールしなくても、どのプラットフォームでも数式のテキストを使えます。LaTeXとdvipngをインストールしている場合は、LaTeXを使ってテキストを整形し、その出力を表示する図や保存するPostScriptに直接組み込むこともできます。[LaTeXによるテキストのレンダリング](https://matplotlib.org/stable/users/explain/text/usetex.html#usetex)を参照してください。
+
+### テキストの注釈 {/* #annotating-text */}
+
+上の基本的な[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.text.html#matplotlib.pyplot.text)関数は、Axes上の任意の位置にテキストを配置します。テキストは、プロットの特徴に注釈を付けるためによく使われます。[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.annotate.html#matplotlib.pyplot.annotate)メソッドは、注釈を簡単にする補助機能を提供します。注釈では、考慮する点が2つあります。引数`xy`で表す注釈の対象の位置と、テキストの位置`xytext`です。どちらの引数も`(x, y)`のタプルです。
+
+```python title="In [10]"
+ax = plt.subplot()
+
+t = np.arange(0.0, 5.0, 0.01)
+s = np.cos(2*np.pi*t)
+line, = plt.plot(t, s, lw=2)
+
+plt.annotate('local max', xy=(2, 1), xytext=(3, 1.5),
+             arrowprops=dict(facecolor='black', shrink=0.05),
+             )
+
+plt.ylim(-2, 2)
+plt.show()
+```
+
+![Pyplot tutorial：図9](./img/pyplot-09.png)
+
+この基本的な例では、`xy`（矢印の先端）と`xytext`（テキストの位置）の両方がデータ座標です。ほかにもさまざまな座標系を選べます。詳しくは[基本的な注釈](https://matplotlib.org/stable/users/explain/text/annotations.html#annotations-tutorial)と[高度な注釈](https://matplotlib.org/stable/users/explain/text/annotations.html#plotting-guide-annotation)を参照してください。そのほかの例は[Annotate plots](https://matplotlib.org/stable/gallery/text_labels_and_annotations/annotation_demo.html)にあります。
+
+## 対数軸とそのほかの非線形軸 {/* #logarithmic-and-other-nonlinear-axes */}
+
+[`matplotlib.pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)では、線形の軸のスケールだけでなく、対数スケールとロジットスケールも使えます。データが何桁にもわたる場合によく使われます。軸のスケールは簡単に変更できます。
+
+```python
+plt.xscale('log')
+```
+
+次の例は、データが同じでy軸のスケールが異なる4つのプロットです。
+
+```python title="In [11]"
+# Fixing random state for reproducibility
+np.random.seed(19680801)
+
+# make up some data in the open interval (0, 1)
+y = np.random.normal(loc=0.5, scale=0.4, size=1000)
+y = y[(y > 0) & (y < 1)]
+y.sort()
+x = np.arange(len(y))
+
+# plot with various axes scales
+plt.figure()
+
+# linear
+plt.subplot(221)
+plt.plot(x, y)
+plt.yscale('linear')
+plt.title('linear')
+plt.grid(True)
+
+# log
+plt.subplot(222)
+plt.plot(x, y)
+plt.yscale('log')
+plt.title('log')
+plt.grid(True)
+
+# symmetric log
+plt.subplot(223)
+plt.plot(x, y - y.mean())
+plt.yscale('symlog', linthresh=0.01)
+plt.title('symlog')
+plt.grid(True)
+
+# logit
+plt.subplot(224)
+plt.plot(x, y)
+plt.yscale('logit')
+plt.title('logit')
+plt.grid(True)
+# Adjust the subplot layout, because the logit one may take more space
+# than usual, due to y-tick labels like "1 - 10^{-3}"
+plt.subplots_adjust(top=0.92, bottom=0.08, left=0.10, right=0.95, hspace=0.25,
+                    wspace=0.35)
+
+plt.show()
+```
+
+![Pyplot tutorial：図10](./img/pyplot-10.png)
+
+独自のスケールを追加することもできます。詳しくは[`matplotlib.scale`](https://matplotlib.org/stable/api/scale_api.html#module-matplotlib.scale)を参照してください。

@@ -1,0 +1,349 @@
+---
+title: "Figureの中の複数のAxesの配置"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/arranging_axes.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/axes/arranging_axes.html" />
+
+1つの図に複数のAxesを置きたいことはよくあり、通常は規則的なグリッドに並べます。Matplotlibには、Axesのグリッドを扱うためのさまざまなツールがあり、ライブラリの歴史の中で発展してきました。ここでは、最もよく使うべきだと考えるツールと、Axesの配置を支えるツールを説明し、古いツールにもいくつか触れます。
+
+:::note
+
+Matplotlibでは、データ、x軸とy軸、目盛り、ラベル、タイトルなどを含む描画領域を*Axes*と呼びます。詳しくは[図の構成要素](./quick_start.mdx#a-simple-example)を参照してください。よく使われるもう1つの用語「サブプロット」は、ほかのAxesオブジェクトとともにグリッドの中にあるAxesを指します。
+
+:::
+
+## 概要 {/* #overview */}
+
+### グリッド状のAxesの組み合わせの作成 {/* #create-grid-shaped-combinations-of-axes */}
+
+- [`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)：図とAxesのグリッドを作るための主要な関数です。すべてのAxesを一度に作って図に配置し、グリッドのAxesのハンドルを持つオブジェクトの配列を返します。[`Figure.subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplots.html#matplotlib.figure.Figure.subplots)も参照してください。
+
+または
+
+- [`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)：図とAxesのグリッドを作る簡単な方法です。Axesが行や列にまたがることもできる柔軟性があります。Axesは、配列ではなくラベル付きの辞書で返ります。[`Figure.subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplot_mosaic.html#matplotlib.figure.Figure.subplot_mosaic)と[複雑で意味のある図の構成](https://matplotlib.org/stable/users/explain/axes/mosaic.html#mosaic)も参照してください。
+
+Axesのグリッドの、別々のグループを2つ以上持つのが自然な場合もあります。その場合のために、Matplotlibには[`SubFigure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.SubFigure.html#matplotlib.figure.SubFigure)の概念があります。
+
+- [`SubFigure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.SubFigure.html#matplotlib.figure.SubFigure)：図の中の仮想的な図です。
+
+### 基礎となるツール {/* #underlying-tools */}
+
+これらの基礎には、[`GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)と[`SubplotSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.SubplotSpec.html#matplotlib.gridspec.SubplotSpec)の概念があります。
+
+- [`GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)：サブプロットを配置するグリッドの形状を指定します。グリッドの行数と列数を設定する必要があります。必要に応じて、サブプロットのレイアウトの引数（left、rightなど）を調整できます。
+- [`SubplotSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.SubplotSpec.html#matplotlib.gridspec.SubplotSpec)：与えられた[`GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)の中での、サブプロットの位置を指定します。
+
+### Axesを1つずつ追加する {/* #adding-single-axes-at-a-time */}
+
+上の関数は、1回の関数呼び出しですべてのAxesを作ります。Axesを1つずつ追加することもでき、もともとMatplotlibはこのように動作していました。一般に、この方法は簡潔さと柔軟性で劣りますが、対話的な作業や、Axesを独自の位置に配置するのに便利なことがあります。
+
+- [`add_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_axes.html#matplotlib.figure.Figure.add_axes)：図の幅や高さに対する比率の`[left, bottom, width, height]`で指定した位置に、1つのAxesを追加します。
+- [`subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot.html#matplotlib.pyplot.subplot)または[`Figure.add_subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_subplot.html#matplotlib.figure.Figure.add_subplot)：図に1つのサブプロットを追加します。番号は1から始まります（Matlabから受け継いだものです）。グリッドのセルの範囲を指定すると、列と行にまたがらせることができます。
+- [`subplot2grid`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot2grid.html#matplotlib.pyplot.subplot2grid)：[`pyplot.subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot.html#matplotlib.pyplot.subplot)に似ていますが、0から始まる番号とPythonの2次元のスライスを使ってセルを選びます。
+
+Axes *ax*を手動で追加する簡単な例として、4インチ×3インチの図に、3インチ×2インチのAxesを追加しましょう。サブプロットの位置は、図で正規化した単位の[left, bottom, width, height]で定義することに注意してください。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+w, h = 4, 3
+margin = 0.5
+fig = plt.figure(figsize=(w, h), facecolor='lightblue')
+ax = fig.add_axes((margin / w, margin / h,
+                   (w - 2 * margin) / w, (h - 2 * margin) / h))
+```
+
+![Arranging multiple Axes in a Figure：図1](./img/arranging_axes-01.png)
+
+## グリッドを作る高レベルのメソッド {/* #high-level-methods-for-making-grids */}
+
+### 基本的な2x2のグリッド {/* #basic-2x2-grid */}
+
+[`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)を使うと、2×2の基本的なAxesのグリッドを作れます。この関数は、[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)のインスタンスと、[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)オブジェクトの配列を返します。Axesオブジェクトのメソッドを使うと、AxesにArtistを配置できます。ここでは[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate)を使いますが、ほかに[`plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html#matplotlib.axes.Axes.plot)や[`pcolormesh`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.pcolormesh.html#matplotlib.axes.Axes.pcolormesh)なども使えます。
+
+```python title="In [2]"
+fig, axs = plt.subplots(ncols=2, nrows=2, figsize=(5.5, 3.5),
+                        layout="constrained")
+# add an artist, in this case a nice label in the middle...
+for row in range(2):
+    for col in range(2):
+        axs[row, col].annotate(f'axs[{row}, {col}]', (0.5, 0.5),
+                               transform=axs[row, col].transAxes,
+                               ha='center', va='center', fontsize=18,
+                               color='darkgrey')
+fig.suptitle('plt.subplots()')
+```
+
+![Arranging multiple Axes in a Figure：図2](./img/arranging_axes-02.png)
+
+多くのAxesに注釈を付けるので、必要になるたびに長い注釈のコードを書かなくて済むように、注釈の処理を関数にまとめましょう。
+
+```python title="In [3]"
+def annotate_axes(ax, text, fontsize=18):
+    ax.text(0.5, 0.5, text, transform=ax.transAxes,
+            ha="center", va="center", fontsize=fontsize, color="darkgrey")
+```
+
+[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)でも同じことができますが、戻り値の型は配列ではなく辞書で、キーに意味のある名前を付けられます。ここでは2つのリストを指定します。それぞれのリストが行を表し、リストの各要素が列を表すキーになります。
+
+```python title="In [4]"
+fig, axd = plt.subplot_mosaic([['upper left', 'upper right'],
+                               ['lower left', 'lower right']],
+                              figsize=(5.5, 3.5), layout="constrained")
+for k, ax in axd.items():
+    annotate_axes(ax, f'axd[{k!r}]', fontsize=14)
+fig.suptitle('plt.subplot_mosaic()')
+```
+
+![Arranging multiple Axes in a Figure：図3](./img/arranging_axes-03.png)
+
+### 縦横比を固定したAxesのグリッド {/* #grids-of-fixed-aspect-ratio-axes */}
+
+画像や地図では、縦横比を固定したAxesがよく使われます。しかし、Axesの大きさに、図に収まることと、設定した縦横比を持つことの2組の制約が課されるので、レイアウトは難しくなります。デフォルトでは、Axesの間に大きな隙間ができます。
+
+```python title="In [5]"
+fig, axs = plt.subplots(2, 2, layout="constrained",
+                        figsize=(5.5, 3.5), facecolor='lightblue')
+for ax in axs.flat:
+    ax.set_aspect(1)
+fig.suptitle('Fixed aspect Axes')
+```
+
+![Arranging multiple Axes in a Figure：図4](./img/arranging_axes-04.png)
+
+これに対処する1つの方法は、図の縦横比をAxesの縦横比に近づけることですが、それには試行錯誤が必要です。Matplotlibには`layout="compressed"`もあり、単純なグリッドであれば、Axesの間の隙間を減らせます。（`mpl_toolkits`にも、同じような効果を得るための[`ImageGrid`](https://matplotlib.org/stable/api/_as_gen/mpl_toolkits.axes_grid1.axes_grid.ImageGrid.html#mpl_toolkits.axes_grid1.axes_grid.ImageGrid)がありますが、標準のAxesクラスは使いません）。
+
+```python title="In [6]"
+fig, axs = plt.subplots(2, 2, layout="compressed", figsize=(5.5, 3.5),
+                        facecolor='lightblue')
+for ax in axs.flat:
+    ax.set_aspect(1)
+fig.suptitle('Fixed aspect Axes: compressed')
+```
+
+![Arranging multiple Axes in a Figure：図5](./img/arranging_axes-05.png)
+
+### グリッドの行や列にまたがるAxes {/* #axes-spanning-rows-or-columns-in-a-grid */}
+
+Axesをグリッドの行や列にまたがらせたいことがあります。これにはいくつかの方法がありますが、最も便利なのはおそらく、[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)でキーの1つを繰り返すことです。
+
+```python title="In [7]"
+fig, axd = plt.subplot_mosaic([['upper left', 'right'],
+                               ['lower left', 'right']],
+                              figsize=(5.5, 3.5), layout="constrained")
+for k, ax in axd.items():
+    annotate_axes(ax, f'axd[{k!r}]', fontsize=14)
+fig.suptitle('plt.subplot_mosaic()')
+```
+
+![Arranging multiple Axes in a Figure：図6](./img/arranging_axes-06.png)
+
+[`GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)や[`subplot2grid`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot2grid.html#matplotlib.pyplot.subplot2grid)を使って同じことをする方法は、下の説明を参照してください。
+
+### グリッドの幅や高さの変更 {/* #variable-widths-or-heights-in-a-grid */}
+
+[`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)と[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)では、どちらも*gridspec_kw*キーワード引数を使って、グリッドの行ごとに高さを変えたり、列ごとに幅を変えたりできます。[`GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)が受け付ける間隔の引数は、[`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)と[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)にも渡せます。
+
+```python title="In [8]"
+gs_kw = dict(width_ratios=[1.4, 1], height_ratios=[1, 2])
+fig, axd = plt.subplot_mosaic([['upper left', 'right'],
+                               ['lower left', 'right']],
+                              gridspec_kw=gs_kw, figsize=(5.5, 3.5),
+                              layout="constrained")
+for k, ax in axd.items():
+    annotate_axes(ax, f'axd[{k!r}]', fontsize=14)
+fig.suptitle('plt.subplot_mosaic()')
+```
+
+![Arranging multiple Axes in a Figure：図7](./img/arranging_axes-07.png)
+
+### 入れ子のAxesのレイアウト {/* #nested-axes-layouts */}
+
+互いに関係している必要のない、2つ以上のAxesのグリッドを持つと便利な場合があります。最も簡単な方法は、[`Figure.subfigures`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subfigures.html#matplotlib.figure.Figure.subfigures)を使うことです。サブ図のレイアウトは独立しているので、各サブ図のAxesのスパインがそろうとは限らないことに注意してください。[`GridSpecFromSubplotSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpecFromSubplotSpec.html#matplotlib.gridspec.GridSpecFromSubplotSpec)を使って同じ効果を得る、もっと冗長な方法は下で説明します。
+
+```python title="In [9]"
+fig = plt.figure(layout="constrained")
+subfigs = fig.subfigures(1, 2, wspace=0.07, width_ratios=[1.5, 1.])
+axs0 = subfigs[0].subplots(2, 2)
+subfigs[0].set_facecolor('lightblue')
+subfigs[0].suptitle('subfigs[0]\nLeft side')
+subfigs[0].supxlabel('xlabel for subfigs[0]')
+
+axs1 = subfigs[1].subplots(3, 1)
+subfigs[1].suptitle('subfigs[1]')
+subfigs[1].supylabel('ylabel for subfigs[1]')
+```
+
+![Arranging multiple Axes in a Figure：図8](./img/arranging_axes-08.png)
+
+[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)で入れ子のリストを使って、Axesを入れ子にすることもできます。この方法は、上のようなサブ図を使わないので、サブ図ごとの`suptitle`や`supxlabel`などは追加できません。これは、下で説明する[`subgridspec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.SubplotSpec.html#matplotlib.gridspec.SubplotSpec.subgridspec)メソッドの便利なラッパーです。
+
+```python title="In [10]"
+inner = [['innerA'],
+         ['innerB']]
+outer = [['upper left',  inner],
+          ['lower left', 'lower right']]
+
+fig, axd = plt.subplot_mosaic(outer, layout="constrained")
+for k, ax in axd.items():
+    annotate_axes(ax, f'axd[{k!r}]')
+```
+
+![Arranging multiple Axes in a Figure：図9](./img/arranging_axes-09.png)
+
+## グリッドの低レベルで高度なメソッド {/* #low-level-and-advanced-grid-methods */}
+
+内部では、Axesのグリッドの配置は、[`GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)と[`SubplotSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.SubplotSpec.html#matplotlib.gridspec.SubplotSpec)のインスタンスを作ることで制御されています。*GridSpec*は、セルの（均一でなくてもよい）グリッドを定義します。*GridSpec*にインデックスを指定すると、1つ以上のグリッドのセルを占めるSubplotSpecが返り、Axesの位置を指定するために使えます。
+
+次の例では、低レベルのメソッドで*GridSpec*オブジェクトを使ってAxesを配置する方法を示します。
+
+### 基本的な2x2のグリッド {/* #basic-2x2-grid-1 */}
+
+`plt.subplots(2, 2)`と同じように、2x2のグリッドを作れます。
+
+```python title="In [11]"
+fig = plt.figure(figsize=(5.5, 3.5), layout="constrained")
+spec = fig.add_gridspec(ncols=2, nrows=2)
+
+ax0 = fig.add_subplot(spec[0, 0])
+annotate_axes(ax0, 'ax0')
+
+ax1 = fig.add_subplot(spec[0, 1])
+annotate_axes(ax1, 'ax1')
+
+ax2 = fig.add_subplot(spec[1, 0])
+annotate_axes(ax2, 'ax2')
+
+ax3 = fig.add_subplot(spec[1, 1])
+annotate_axes(ax3, 'ax3')
+
+fig.suptitle('Manually added subplots using add_gridspec')
+```
+
+![Arranging multiple Axes in a Figure：図10](./img/arranging_axes-10.png)
+
+### グリッドの行や列にまたがるAxes {/* #axes-spanning-rows-or-grids-in-a-grid */}
+
+[NumPyのスライスの構文](https://numpy.org/doc/stable/user/basics.indexing.html)を使って*spec*配列にインデックスを指定すると、新しいAxesがそのスライスにまたがります。これは、`fig, axd = plt.subplot_mosaic([['ax0', 'ax0'], ['ax1', 'ax2']], ...)`と同じです。
+
+```python title="In [12]"
+fig = plt.figure(figsize=(5.5, 3.5), layout="constrained")
+spec = fig.add_gridspec(2, 2)
+
+ax0 = fig.add_subplot(spec[0, :])
+annotate_axes(ax0, 'ax0')
+
+ax10 = fig.add_subplot(spec[1, 0])
+annotate_axes(ax10, 'ax10')
+
+ax11 = fig.add_subplot(spec[1, 1])
+annotate_axes(ax11, 'ax11')
+
+fig.suptitle('Manually added subplots, spanning a column')
+```
+
+![Arranging multiple Axes in a Figure：図11](./img/arranging_axes-11.png)
+
+### *GridSpec*のレイアウトの手動調整 {/* #manual-adjustments-to-a-gridspec-layout */}
+
+*GridSpec*を明示的に使う場合、*GridSpec*から作ったサブプロットのレイアウトの引数を調整できます。このオプションは、*constrained layout*や[`Figure.tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.tight_layout.html#matplotlib.figure.Figure.tight_layout)とは互換性がないことに注意してください。どちらも*left*と*right*を無視し、図を埋めるようにサブプロットの大きさを調整します。通常、このような手動の配置では、Axesの目盛りラベルがAxesに重ならないようにするために、試行を繰り返す必要があります。
+
+これらの間隔の引数は、*gridspec_kw*引数として[`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)と[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)に渡すこともできます。
+
+```python title="In [13]"
+fig = plt.figure(layout=None, facecolor='lightblue')
+gs = fig.add_gridspec(nrows=3, ncols=3, left=0.05, right=0.75,
+                      hspace=0.1, wspace=0.05)
+ax0 = fig.add_subplot(gs[:-1, :])
+annotate_axes(ax0, 'ax0')
+ax1 = fig.add_subplot(gs[-1, :-1])
+annotate_axes(ax1, 'ax1')
+ax2 = fig.add_subplot(gs[-1, -1])
+annotate_axes(ax2, 'ax2')
+fig.suptitle('Manual gridspec with right=0.75')
+```
+
+![Arranging multiple Axes in a Figure：図12](./img/arranging_axes-12.png)
+
+### SubplotSpecによる入れ子のレイアウト {/* #nested-layouts-with-subplotspec */}
+
+[`subgridspec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.SubplotSpec.html#matplotlib.gridspec.SubplotSpec.subgridspec)を使うと、[`subfigures`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subfigures.html#matplotlib.figure.Figure.subfigures)と似た入れ子のレイアウトを作れます。この場合、Axesのスパインは*そろいます*。
+
+もっと冗長な[`gridspec.GridSpecFromSubplotSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpecFromSubplotSpec.html#matplotlib.gridspec.GridSpecFromSubplotSpec)でも同じことができます。
+
+```python title="In [14]"
+fig = plt.figure(layout="constrained")
+gs0 = fig.add_gridspec(1, 2)
+
+gs00 = gs0[0].subgridspec(2, 2)
+gs01 = gs0[1].subgridspec(3, 1)
+
+for a in range(2):
+    for b in range(2):
+        ax = fig.add_subplot(gs00[a, b])
+        annotate_axes(ax, f'axLeft[{a}, {b}]', fontsize=10)
+        if a == 1 and b == 1:
+            ax.set_xlabel('xlabel')
+for a in range(3):
+    ax = fig.add_subplot(gs01[a])
+    annotate_axes(ax, f'axRight[{a}, {b}]')
+    if a == 2:
+        ax.set_ylabel('ylabel')
+
+fig.suptitle('nested gridspecs')
+```
+
+![Arranging multiple Axes in a Figure：図13](./img/arranging_axes-13.png)
+
+次は、入れ子の*GridSpec*のもっと高度な例です。4x4の外側のグリッドを作り、その各セルに、Axesの3x3の内側のグリッドを入れます。内側の各3x3のグリッドで適切なスパインを隠して、4x4の外側のグリッドの輪郭を描きます。
+
+```python title="In [15]"
+def squiggle_xy(a, b, c, d, i=np.arange(0.0, 2*np.pi, 0.05)):
+    return np.sin(i*a)*np.cos(i*b), np.sin(i*c)*np.cos(i*d)
+
+fig = plt.figure(figsize=(8, 8), layout='constrained')
+outer_grid = fig.add_gridspec(4, 4, wspace=0, hspace=0)
+
+for a in range(4):
+    for b in range(4):
+        # gridspec inside gridspec
+        inner_grid = outer_grid[a, b].subgridspec(3, 3, wspace=0, hspace=0)
+        axs = inner_grid.subplots()  # Create all subplots for the inner grid.
+        for (c, d), ax in np.ndenumerate(axs):
+            ax.plot(*squiggle_xy(a + 1, b + 1, c + 1, d + 1))
+            ax.set(xticks=[], yticks=[])
+
+# show only the outside spines
+for ax in fig.get_axes():
+    ss = ax.get_subplotspec()
+    ax.spines.top.set_visible(ss.is_first_row())
+    ax.spines.bottom.set_visible(ss.is_last_row())
+    ax.spines.left.set_visible(ss.is_first_col())
+    ax.spines.right.set_visible(ss.is_last_col())
+
+plt.show()
+```
+
+![Arranging multiple Axes in a Figure：図14](./img/arranging_axes-14.png)
+
+## さらに詳しく {/* #more-reading */}
+
+- [サブプロットのモザイク](https://matplotlib.org/stable/users/explain/axes/mosaic.html#mosaic)についての詳細。
+- [constrained layout](https://matplotlib.org/stable/users/explain/axes/constrainedlayout_guide.html#constrainedlayout-guide)についての詳細。ここでの例のほとんどで、間隔をそろえるために使っています。
+
+:::info[参照]
+
+この例では、次の関数、メソッド、クラス、モジュールの使い方を示しています。
+
+- [`matplotlib.pyplot.subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)
+- [`matplotlib.pyplot.subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)
+- [`matplotlib.figure.Figure.add_gridspec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_gridspec.html#matplotlib.figure.Figure.add_gridspec)
+- [`matplotlib.figure.Figure.add_subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_subplot.html#matplotlib.figure.Figure.add_subplot)
+- [`matplotlib.gridspec.GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)
+- [`matplotlib.gridspec.SubplotSpec.subgridspec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.SubplotSpec.html#matplotlib.gridspec.SubplotSpec.subgridspec)
+- [`matplotlib.gridspec.GridSpecFromSubplotSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpecFromSubplotSpec.html#matplotlib.gridspec.GridSpecFromSubplotSpec)
+
+:::

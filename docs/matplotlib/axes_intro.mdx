@@ -1,0 +1,151 @@
+---
+title: "Axes（またはサブプロット）入門"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/axes_intro.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/axes/axes_intro.html" />
+
+Matplotlibの[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)は、データを可視化するための入り口です。Axesを図に配置すると、多くのメソッドを使ってAxesにデータを追加できます。Axesには、通常、データの座標系を定める2つの[`Axis`](https://matplotlib.org/stable/api/axis_api.html#matplotlib.axis.Axis)のArtistがあります。また、xラベルやyラベル、タイトル、凡例などの注釈を追加するメソッドもあります。
+
+<Anchor id="anatomy-local" />
+
+![Figureの構成要素：タイトル、凡例、軸ラベル、目盛り、グリッド、スパインなどの名前を示した図](./img/anatomy.png)
+
+*Figureの構成要素*
+
+上の図のAxesオブジェクトは、`ax = fig.subplots()`で作られました。図の上のほかのものは、すべてこの`ax`オブジェクトのメソッドで作られたか、`ax`からアクセスできます。x軸のラベルを変えるには`ax.set_xlabel('New Label')`を、データをプロットするには`ax.plot(x, y)`を呼び出します。実際、上の図で、Axesの一部でないArtistはFigure自体だけです。つまり、[`axes.Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)クラスは、Matplotlibの機能の大部分への入り口です。
+
+AxesはMatplotlibの動作の根幹となるものなので、ここでの内容の多くは[クイックスタートガイド](./quick_start.mdx)と重複しています。
+
+## Axesの作成 {/* #creating-axes */}
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+fig, axs = plt.subplots(ncols=2, nrows=2, figsize=(3.5, 2.5),
+                        layout="constrained")
+# for each Axes, add an artist, in this case a nice label in the middle...
+for row in range(2):
+    for col in range(2):
+        axs[row, col].annotate(f'axs[{row}, {col}]', (0.5, 0.5),
+                            transform=axs[row, col].transAxes,
+                            ha='center', va='center', fontsize=18,
+                            color='darkgrey')
+fig.suptitle('plt.subplots()')
+```
+
+![Introduction to Axes (or Subplots)：図1](./img/axes_intro-01.png)
+
+Axesは、[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)オブジェクトのメソッドか、[`~pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)インターフェースを使って追加します。これらのメソッドについては、[Figureの作成](./figure_intro.mdx#creating-figures)と[Figureの中の複数のAxesの配置](./arranging_axes.mdx)で詳しく説明しています。たとえば、[`add_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_axes.html#matplotlib.figure.Figure.add_axes)はページ上に手動でAxesを配置します。上の例では、[`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)が図にサブプロットのグリッドを置いています。`axs`は(2, 2)のAxesの配列で、それぞれにデータを追加できます。
+
+AxesをFigureに追加するメソッドは、ほかにもいくつもあります。
+
+- [`Figure.add_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_axes.html#matplotlib.figure.Figure.add_axes)：手動でAxesを配置します。`fig.add_axes((0, 0, 1, 1))`は、図全体を占めるAxesを作ります。
+- [`pyplot.subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)と[`Figure.subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplots.html#matplotlib.figure.Figure.subplots)：上の例のように、Axesのグリッドを追加します。pyplotのほうは、FigureオブジェクトとAxesの配列の両方を返します。`fig, ax = plt.subplots()`は、1つのAxesをFigureに追加することに注意してください。
+- [`pyplot.subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)と[`Figure.subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplot_mosaic.html#matplotlib.figure.Figure.subplot_mosaic)：名前付きのAxesのグリッドを追加し、Axesの辞書を返します。`fig, axs = plt.subplot_mosaic([['left', 'right'], ['bottom', 'bottom']])`の場合、`axs['left']`は上の行の左側のAxesで、`axs['bottom']`は下の行の両方の列にまたがるAxesです。
+
+FigureにAxesのグリッドを配置する方法について、詳しくは[Figureの中の複数のAxesの配置](./arranging_axes.mdx)を参照してください。
+
+## Axesのプロットメソッド {/* #axes-plotting-methods */}
+
+高レベルのプロットメソッドのほとんどは、[`axes.Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)クラスから使います。整理された完全な一覧はAPIドキュメントを、例は[プロットの種類](https://matplotlib.org/stable/plot_types/index.html#plot-types)を参照してください。基本的な例は[`axes.Axes.plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html#matplotlib.axes.Axes.plot)です。
+
+```python title="In [2]"
+fig, ax = plt.subplots(figsize=(4, 3))
+np.random.seed(19680801)
+t = np.arange(100)
+x = np.cumsum(np.random.randn(100))
+lines = ax.plot(t, x)
+```
+
+![Introduction to Axes (or Subplots)：図2](./img/axes_intro-02.png)
+
+`plot`が*線*のArtistのリストを返すことに注意してください。[Artist入門](https://matplotlib.org/stable/users/explain/artists/artist_intro.html#users-artists)で説明しているように、これらは後から操作できます。
+
+次は、プロットメソッドのごく一部の一覧です。例は[プロットの種類](https://matplotlib.org/stable/plot_types/index.html#plot-types)に、メソッドの完全な一覧は[`axes.Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)にあります。
+
+| 種類 | メソッド |
+| --- | --- |
+| [2つ組のデータ](https://matplotlib.org/stable/plot_types/basic/index.html#basic-plots) | [`plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html#matplotlib.axes.Axes.plot)、[`scatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.scatter.html#matplotlib.axes.Axes.scatter)、[`bar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.bar.html#matplotlib.axes.Axes.bar)、[`step`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.step.html#matplotlib.axes.Axes.step) |
+| [格子状のデータ](https://matplotlib.org/stable/plot_types/arrays/index.html#array-plots) | [`pcolormesh`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.pcolormesh.html#matplotlib.axes.Axes.pcolormesh)、[`contour`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.contour.html#matplotlib.axes.Axes.contour)、[`quiver`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.quiver.html#matplotlib.axes.Axes.quiver)、[`streamplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.streamplot.html#matplotlib.axes.Axes.streamplot)、[`imshow`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.imshow.html#matplotlib.axes.Axes.imshow) |
+| [統計的な分布](https://matplotlib.org/stable/plot_types/stats/index.html#stats-plots) | [`hist`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.hist.html#matplotlib.axes.Axes.hist)、[`errorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.errorbar.html#matplotlib.axes.Axes.errorbar)、[`hist2d`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.hist2d.html#matplotlib.axes.Axes.hist2d)、[`pie`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.pie.html#matplotlib.axes.Axes.pie)、[`boxplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.boxplot.html#matplotlib.axes.Axes.boxplot)、[`violinplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.violinplot.html#matplotlib.axes.Axes.violinplot) |
+| [不規則な格子のデータ](https://matplotlib.org/stable/plot_types/unstructured/index.html#unstructured-plots) | [`tricontour`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.tricontour.html#matplotlib.axes.Axes.tricontour)、[`tripcolor`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.tripcolor.html#matplotlib.axes.Axes.tripcolor) |
+
+## Axesのラベルと注釈 {/* #axes-labelling-and-annotation */}
+
+通常は、Axesにxラベル、yラベル、タイトルを付けます。プロットの要素を区別するために、凡例を付けることもよくあります。[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)クラスには、これらの注釈を作るメソッドがいくつもあります。
+
+```python title="In [3]"
+fig, ax = plt.subplots(figsize=(5, 3), layout='constrained')
+np.random.seed(19680801)
+t = np.arange(200)
+x = np.cumsum(np.random.randn(200))
+y = np.cumsum(np.random.randn(200))
+linesx = ax.plot(t, x, label='Random walk x')
+linesy = ax.plot(t, y, label='Random walk y')
+
+ax.set_xlabel('Time [s]')
+ax.set_ylabel('Distance [km]')
+ax.set_title('Random walk example')
+ax.legend()
+```
+
+![Introduction to Axes (or Subplots)：図3](./img/axes_intro-03.png)
+
+これらのメソッドの使い方は比較的単純ですが、テキストオブジェクトには、*fontsize*、*fontname*、*horizontalalignment*など、多くの[テキストのプロパティ](https://matplotlib.org/stable/users/explain/text/text_props.html#text-props)を設定できます。凡例はもっと複雑になることがあります。詳しくは[凡例ガイド](./legend_guide.mdx)を参照してください。
+
+[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)と[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate)を使って、Axesにテキストを追加することもできます。これはかなり高度なものにできます。詳しくは[テキストのプロパティ](https://matplotlib.org/stable/users/explain/text/text_props.html#text-props)と[注釈](https://matplotlib.org/stable/users/explain/text/annotations.html#annotations)を参照してください。
+
+## Axesの範囲、スケール、目盛り {/* #axes-limits-scales-and-ticking */}
+
+それぞれのAxesには、2つ（以上）の[`Axis`](https://matplotlib.org/stable/api/axis_api.html#matplotlib.axis.Axis)オブジェクトがあり、`matplotlib.axes.Axes.xaxis`プロパティと`matplotlib.axes.Axes.yaxis`プロパティでアクセスできます。これらには非常に多くのメソッドがあるので、Axisを細かくカスタマイズする場合は、[`Axis`](https://matplotlib.org/stable/api/axis_api.html#matplotlib.axis.Axis)のAPIを読むと役に立ちます。ただし、Axesクラスには、これらのメソッドのうち最もよく使うもののための補助メソッドがいくつもあります。実際、上で説明した[`set_xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlabel.html#matplotlib.axes.Axes.set_xlabel)は、[`set_label_text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axis.Axis.set_label_text.html#matplotlib.axis.Axis.set_label_text)のための補助メソッドです。
+
+そのほかの重要なメソッドは、軸の範囲（[`set_xlim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlim.html#matplotlib.axes.Axes.set_xlim)、[`set_ylim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylim.html#matplotlib.axes.Axes.set_ylim)）や、もっと基本的な軸のスケールを設定します。たとえば、Axisを対数スケールにし、データの一部を拡大できます。
+
+```python title="In [4]"
+fig, ax = plt.subplots(figsize=(4, 2.5), layout='constrained')
+np.random.seed(19680801)
+t = np.arange(200)
+x = 2**np.cumsum(np.random.randn(200))
+linesx = ax.plot(t, x)
+ax.set_yscale('log')
+ax.set_xlim(20, 180)
+```
+
+![Introduction to Axes (or Subplots)：図4](./img/axes_intro-04.png)
+
+Axesクラスには、Axisの目盛りとそのラベルを扱う補助メソッドもあります。最も単純なのは[`set_xticks`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xticks.html#matplotlib.axes.Axes.set_xticks)と[`set_yticks`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_yticks.html#matplotlib.axes.Axes.set_yticks)で、目盛りの位置と、必要ならラベルを手動で設定します。補助目盛りは、[`minorticks_on`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.minorticks_on.html#matplotlib.axes.Axes.minorticks_on)と[`minorticks_off`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.minorticks_off.html#matplotlib.axes.Axes.minorticks_off)で切り替えられます。
+
+Axesの目盛りと目盛りラベルの多くの点は、[`tick_params`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.tick_params.html#matplotlib.axes.Axes.tick_params)を使って調整できます。たとえば、Axesの下ではなく上にラベルを付け、目盛りを赤、目盛りラベルを緑にするには、次のようにします。
+
+```python title="In [5]"
+fig, ax = plt.subplots(figsize=(4, 2.5))
+ax.plot(np.arange(10))
+ax.tick_params(top=True, labeltop=True, color='red', axis='x',
+               labelcolor='green')
+```
+
+![Introduction to Axes (or Subplots)：図5](./img/axes_intro-05.png)
+
+目盛り、スケールの設定、Axisは、これらのAxesのレベルの補助メソッドを超えて、もっと細かくカスタマイズできます。
+
+## Axesのレイアウト {/* #axes-layout */}
+
+データ空間でのプロットの縦横比を設定することが重要な場合があります。これには[`set_aspect`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_aspect.html#matplotlib.axes.Axes.set_aspect)を使います。
+
+```python title="In [6]"
+fig, axs = plt.subplots(ncols=2, figsize=(7, 2.5), layout='constrained')
+np.random.seed(19680801)
+t = np.arange(200)
+x = np.cumsum(np.random.randn(200))
+axs[0].plot(t, x)
+axs[0].set_title('aspect="auto"')
+
+axs[1].plot(t, x)
+axs[1].set_aspect(3)
+axs[1].set_title('aspect=3')
+```
+
+![Introduction to Axes (or Subplots)：図6](./img/axes_intro-06.png)

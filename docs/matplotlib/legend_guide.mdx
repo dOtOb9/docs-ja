@@ -1,0 +1,332 @@
+---
+title: "凡例ガイド"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/legend_guide.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/axes/legend_guide.html" />
+
+この凡例ガイドは、[`legend`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)のdocstringを補うものです。先にdocstringを読んでから、このガイドに進んでください。
+
+このガイドでは、いくつかの共通の用語を使います。明確にするために、ここにまとめます。
+
+- **凡例の項目**（legend entry）：凡例は、1つ以上の項目からなります。項目は、ちょうど1つのキーと1つのラベルからなります。
+- **凡例のキー**（legend key）：各ラベルの左にある、色や模様の付いた印。
+- **凡例のラベル**（legend label）：キーが表すハンドルを説明するテキスト。
+- **凡例のハンドル**（legend handle）：凡例に適切な項目を作るために使う、元のオブジェクト。
+
+## 凡例の項目の制御 {/* #controlling-the-legend-entries */}
+
+引数なしで[`legend()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)を呼び出すと、凡例のハンドルとそれに対応するラベルが自動的に取得されます。この機能は次のコードと同じです。
+
+```python
+handles, labels = ax.get_legend_handles_labels()
+ax.legend(handles, labels)
+```
+
+[`get_legend_handles_labels()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.get_legend_handles_labels.html#matplotlib.axes.Axes.get_legend_handles_labels)関数は、Axes上にあり、凡例の項目を作るために使えるハンドル（Artist）のリストを返します。ただし、すべてのArtistを凡例に追加できるわけではなく、その場合は「代理」を作る必要があります（詳しくは[凡例に追加するためのArtistの作成](#proxy-legend-handles)を参照）。
+
+:::note
+
+ラベルが空文字列のArtistと、ラベルがアンダースコア「_」で始まるArtistは無視されます。
+
+:::
+
+凡例に追加するものを完全に制御するには、適切なハンドルを直接[`legend()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)に渡すのが一般的です。
+
+```python
+fig, ax = plt.subplots()
+line_up, = ax.plot([1, 2, 3], label='Line 2')
+line_down, = ax.plot([3, 2, 1], label='Line 1')
+ax.legend(handles=[line_up, line_down])
+```
+
+### 凡例の項目の名前の変更 {/* #renaming-legend-entries */}
+
+ハンドルに直接ラベルを設定できない場合は、[`Axes.legend`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)に直接渡せます。
+
+```python
+fig, ax = plt.subplots()
+line_up, = ax.plot([1, 2, 3], label='Line 2')
+line_down, = ax.plot([3, 2, 1], label='Line 1')
+ax.legend([line_up, line_down], ['Line Up', 'Line Down'])
+```
+
+たとえば[サードパーティーのパッケージ](https://matplotlib.org/mpl-third-party/)を使う場合など、ハンドルに直接アクセスできないときは、[`Axes.get_legend_handles_labels`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.get_legend_handles_labels.html#matplotlib.axes.Axes.get_legend_handles_labels)で取得できます。ここでは、辞書を使って既存のラベルの名前を変えます。
+
+```python
+my_map = {'Line Up':'Up', 'Line Down':'Down'}
+
+handles, labels = ax.get_legend_handles_labels()
+ax.legend(handles, [my_map[l] for l in labels])
+```
+
+## 凡例に追加するためのArtistの作成（代理のArtist） {/* #proxy-legend-handles */}
+
+すべてのハンドルを自動的に凡例の項目に変えられるわけではないので、それが*できる*Artistを作らなければならないことがよくあります。凡例のハンドルとして使うために、FigureやAxesの上に存在している必要はありません。
+
+赤で表すデータの項目を持つ凡例を作りたいとします。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+
+import matplotlib.patches as mpatches
+
+fig, ax = plt.subplots()
+red_patch = mpatches.Patch(color='red', label='The red data')
+ax.legend(handles=[red_patch])
+
+plt.show()
+```
+
+![Legend guide：図1](./img/legend_guide-01.png)
+
+使える凡例のハンドルはたくさんあります。色のパッチを作る代わりに、マーカー付きの線を作ることもできます。
+
+```python title="In [2]"
+import matplotlib.lines as mlines
+
+fig, ax = plt.subplots()
+blue_line = mlines.Line2D([], [], color='blue', marker='*',
+                          markersize=15, label='Blue stars')
+ax.legend(handles=[blue_line])
+
+plt.show()
+```
+
+![Legend guide：図2](./img/legend_guide-02.png)
+
+## 凡例の位置 {/* #legend-location */}
+
+凡例の位置は、キーワード引数*loc*で指定できます。詳しくは[`legend()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)のドキュメントを参照してください。
+
+`bbox_to_anchor`キーワードを使うと、凡例の配置を手動で細かく制御できます。たとえば、Axesの凡例を、Axesの隅ではなく図の右上隅に置きたい場合は、隅の位置と、その位置の座標系を指定するだけです。
+
+```python
+ax.legend(bbox_to_anchor=(1, 1),
+          bbox_transform=fig.transFigure)
+```
+
+凡例の独自の配置の例をさらに示します。
+
+```python title="In [3]"
+fig, ax_dict = plt.subplot_mosaic([['top', 'top'], ['bottom', 'BLANK']],
+                                  empty_sentinel="BLANK")
+ax_dict['top'].plot([1, 2, 3], label="test1")
+ax_dict['top'].plot([3, 2, 1], label="test2")
+# Place a legend above this subplot, expanding itself to
+# fully use the given bounding box.
+ax_dict['top'].legend(bbox_to_anchor=(0., 1.02, 1., .102), loc='lower left',
+                      ncols=2, mode="expand", borderaxespad=0.)
+
+ax_dict['bottom'].plot([1, 2, 3], label="test1")
+ax_dict['bottom'].plot([3, 2, 1], label="test2")
+# Place a legend to the right of this smaller subplot.
+ax_dict['bottom'].legend(bbox_to_anchor=(1.05, 1),
+                         loc='upper left', borderaxespad=0.)
+```
+
+![Legend guide：図3](./img/legend_guide-03.png)
+
+### 図の凡例 {/* #figure-legends */}
+
+凡例を、個々のAxesではなく、（サブ）図を基準に配置するほうがよい場合があります。*constrained layout*を使い、*loc*キーワード引数の先頭に「outside」を指定すると、凡例は（サブ）図の上のAxesの外側に描かれます。
+
+```python title="In [4]"
+fig, axs = plt.subplot_mosaic([['left', 'right']], layout='constrained')
+
+axs['left'].plot([1, 2, 3], label="test1")
+axs['left'].plot([3, 2, 1], label="test2")
+
+axs['right'].plot([1, 2, 3], 'C2', label="test3")
+axs['right'].plot([3, 2, 1], 'C3', label="test4")
+# Place a legend to the right of this smaller subplot.
+fig.legend(loc='outside upper right')
+```
+
+![Legend guide：図4](./img/legend_guide-04.png)
+
+これは、通常の*loc*キーワードとは少し異なる文法を受け付けます。「outside right upper」と「outside upper right」は異なります。
+
+```python title="In [5]"
+ucl = ['upper', 'center', 'lower']
+lcr = ['left', 'center', 'right']
+fig, ax = plt.subplots(figsize=(6, 4), layout='constrained', facecolor='0.95')
+
+ax.plot([1, 2], [1, 2], label='TEST')
+# Place a legend to the right of this smaller subplot.
+for loc in [
+        'outside upper left',
+        'outside upper center',
+        'outside upper right',
+        'outside lower left',
+        'outside lower center',
+        'outside lower right']:
+    fig.legend(loc=loc, title=loc)
+
+fig, ax = plt.subplots(figsize=(6, 4), layout='constrained', facecolor='0.95')
+ax.plot([1, 2], [1, 2], label='test')
+
+for loc in [
+        'outside left upper',
+        'outside right upper',
+        'outside left center',
+        'outside right center',
+        'outside left lower',
+        'outside right lower']:
+    fig.legend(loc=loc, title=loc)
+```
+
+![Legend guide：図5](./img/legend_guide-05.png)
+
+![Legend guide：図6](./img/legend_guide-06.png)
+
+## 同じAxes上の複数の凡例 {/* #multiple-legends-on-the-same-axes */}
+
+凡例の項目を複数の凡例に分けたほうがわかりやすいことがあります。直感的には[`legend()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)関数を複数回呼び出せばよさそうですが、Axes上に存在する凡例は常に1つだけです。これは、[`legend()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)を繰り返し呼び出して、凡例をAxes上の最新のハンドルに更新できるようにするためです。古い凡例のインスタンスを残すには、手動でAxesに追加しなければなりません。
+
+```python title="In [6]"
+fig, ax = plt.subplots()
+line1, = ax.plot([1, 2, 3], label="Line 1", linestyle='--')
+line2, = ax.plot([3, 2, 1], label="Line 2", linewidth=4)
+
+# Create a legend for the first line.
+first_legend = ax.legend(handles=[line1], loc='upper right')
+
+# Add the legend manually to the Axes.
+ax.add_artist(first_legend)
+
+# Create another legend for the second line.
+ax.legend(handles=[line2], loc='lower right')
+
+plt.show()
+```
+
+![Legend guide：図7](./img/legend_guide-07.png)
+
+## 凡例のハンドラー {/* #legend-handlers */}
+
+凡例の項目を作るために、ハンドルは適切な[`HandlerBase`](https://matplotlib.org/stable/api/legend_handler_api.html#matplotlib.legend_handler.HandlerBase)のサブクラスに引数として渡されます。ハンドラーのサブクラスは、次の規則で選ばれます。
+
+1. [`get_legend_handler_map()`](https://matplotlib.org/stable/api/legend_api.html#matplotlib.legend.Legend.get_legend_handler_map)を、`handler_map`キーワードの値で更新する。
+2. 新しく作った`handler_map`に`handle`があるかどうかを調べる。
+3. 新しく作った`handler_map`に`handle`の型があるかどうかを調べる。
+4. 新しく作った`handler_map`に、`handle`のmroの型のどれかがあるかどうかを調べる。
+
+この論理の大部分は、[`get_legend_handler()`](https://matplotlib.org/stable/api/legend_api.html#matplotlib.legend.Legend.get_legend_handler)に実装されています。
+
+このような柔軟性により、独自の種類の凡例のキーのためのハンドラーを実装する仕組みが整っています。
+
+独自のハンドラーを使う最も簡単な例は、既存の[`legend_handler.HandlerBase`](https://matplotlib.org/stable/api/legend_handler_api.html#matplotlib.legend_handler.HandlerBase)のサブクラスの1つをインスタンス化することです。簡単にするために、*numpoints*引数を受け取る[`legend_handler.HandlerLine2D`](https://matplotlib.org/stable/api/legend_handler_api.html#matplotlib.legend_handler.HandlerLine2D)を選びましょう（便利なように、numpointsは[`legend()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)関数のキーワードにもなっています）。インスタンスからハンドラーへの対応は、キーワードとしてlegendに渡せます。
+
+```python title="In [7]"
+from matplotlib.legend_handler import HandlerLine2D
+
+fig, ax = plt.subplots()
+line1, = ax.plot([3, 2, 1], marker='o', label='Line 1')
+line2, = ax.plot([1, 2, 3], marker='o', label='Line 2')
+
+ax.legend(handler_map={line1: HandlerLine2D(numpoints=4)}, handlelength=4)
+```
+
+![Legend guide：図8](./img/legend_guide-08.png)
+
+「Line 1」にはマーカーの点が4つあり、「Line 2」には2つ（デフォルト）あることがわかります。大きくなった凡例の項目に合わせて、`handlelength`キーワードでハンドルの長さも伸ばしました。上のコードで、マップのキーだけを`line1`から`type(line1)`に変えてみてください。今度は、両方の[`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)インスタンスのマーカーが4つになります。
+
+デフォルトの`handler_map`には、エラーバー、ステムプロット、ヒストグラムのような複雑なプロットの種類のハンドラーのほかに、特別な`tuple`のハンドラー（[`legend_handler.HandlerTuple`](https://matplotlib.org/stable/api/legend_handler_api.html#matplotlib.legend_handler.HandlerTuple)）があります。これは、与えられたタプルの各要素のハンドルを、単に重ねてプロットします。次の例では、2つの凡例のキーを重ねて組み合わせます。
+
+```python title="In [8]"
+from numpy.random import randn
+
+z = randn(10)
+
+fig, ax = plt.subplots()
+red_dot, = ax.plot(z, "ro", markersize=15)
+# Put a white cross over some of the data.
+white_cross, = ax.plot(z[:5], "w+", markeredgewidth=3, markersize=15)
+
+ax.legend([red_dot, (red_dot, white_cross)], ["Attr A", "Attr A+B"])
+```
+
+![Legend guide：図9](./img/legend_guide-09.png)
+
+[`legend_handler.HandlerTuple`](https://matplotlib.org/stable/api/legend_handler_api.html#matplotlib.legend_handler.HandlerTuple)クラスを使って、同じ項目に複数の凡例のキーを割り当てることもできます。
+
+```python title="In [9]"
+from matplotlib.legend_handler import HandlerLine2D, HandlerTuple
+
+fig, ax = plt.subplots()
+p1, = ax.plot([1, 2.5, 3], 'r-d')
+p2, = ax.plot([3, 2, 1], 'k-o')
+
+l = ax.legend([(p1, p2)], ['Two keys'], numpoints=1,
+              handler_map={tuple: HandlerTuple(ndivide=None)})
+```
+
+![Legend guide：図10](./img/legend_guide-10.png)
+
+### 独自の凡例のハンドラーの実装 {/* #implementing-a-custom-legend-handler */}
+
+独自のハンドラーを実装すると、任意のハンドルを凡例のキーに変えられます（ハンドルは、必ずしもmatplotlibのArtistでなくてもかまいません）。ハンドラーは、凡例が使う1つのArtistを返す`legend_artist`メソッドを実装しなければなりません。`legend_artist`に必要なシグネチャは、[`legend_artist`](https://matplotlib.org/stable/api/legend_handler_api.html#matplotlib.legend_handler.HandlerBase.legend_artist)に記載されています。
+
+```python title="In [10]"
+import matplotlib.patches as mpatches
+
+
+class AnyObject:
+    pass
+
+
+class AnyObjectHandler:
+    def legend_artist(self, legend, orig_handle, fontsize, handlebox):
+        x0, y0 = handlebox.xdescent, handlebox.ydescent
+        width, height = handlebox.width, handlebox.height
+        patch = mpatches.Rectangle([x0, y0], width, height, facecolor='red',
+                                   edgecolor='black', hatch='xx', lw=3,
+                                   transform=handlebox.get_transform())
+        handlebox.add_artist(patch)
+        return patch
+
+fig, ax = plt.subplots()
+
+ax.legend([AnyObject()], ['My first handler'],
+          handler_map={AnyObject: AnyObjectHandler()})
+```
+
+![Legend guide：図11](./img/legend_guide-11.png)
+
+または、*handler_map*キーワードを毎回手動で設定せずに、`AnyObject`のインスタンスを全体で受け付けるようにしたい場合は、次のように新しいハンドラーを登録できます。
+
+```python
+from matplotlib.legend import Legend
+Legend.update_default_handler_map({AnyObject: AnyObjectHandler()})
+```
+
+この機能は強力ですが、すでに多くのハンドラーが実装されていて、やりたいことが既存のクラスで簡単にできる場合もあることを忘れないでください。たとえば、長方形ではなく楕円形の凡例のキーを作るには次のようにします。
+
+```python title="In [11]"
+from matplotlib.legend_handler import HandlerPatch
+
+
+class HandlerEllipse(HandlerPatch):
+    def create_artists(self, legend, orig_handle,
+                       xdescent, ydescent, width, height, fontsize, trans):
+        center = 0.5 * width - 0.5 * xdescent, 0.5 * height - 0.5 * ydescent
+        p = mpatches.Ellipse(xy=center, width=width + xdescent,
+                             height=height + ydescent)
+        self.update_prop(p, orig_handle, legend)
+        p.set_transform(trans)
+        return [p]
+
+
+c = mpatches.Circle((0.5, 0.5), 0.25, facecolor="green",
+                    edgecolor="red", linewidth=3)
+
+fig, ax = plt.subplots()
+
+ax.add_patch(c)
+ax.legend([c], ["An ellipse, not a rectangle"],
+          handler_map={mpatches.Circle: HandlerEllipse()})
+```
+
+![Legend guide：図12](./img/legend_guide-12.png)

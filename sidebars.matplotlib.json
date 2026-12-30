@@ -5,21 +5,13 @@
     "type": "category",
     "label": "チュートリアル",
     "items": [
-      {
-        "type": "link",
-        "label": "Pyplot tutorial（英語）",
-        "href": "https://matplotlib.org/stable/tutorials/pyplot.html"
-      },
+      "matplotlib/pyplot",
       {
         "type": "link",
         "label": "Image tutorial（英語）",
         "href": "https://matplotlib.org/stable/tutorials/images.html"
       },
-      {
-        "type": "link",
-        "label": "The Lifecycle of a Plot（英語）",
-        "href": "https://matplotlib.org/stable/tutorials/lifecycle.html"
-      },
+      "matplotlib/lifecycle",
       {
         "type": "link",
         "label": "Artist tutorial（英語）",
@@ -36,11 +28,7 @@
     "type": "category",
     "label": "Figureとバックエンド",
     "items": [
-      {
-        "type": "link",
-        "label": "Viewing Figures（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/figure/figure_intro.html"
-      },
+      "matplotlib/figure_intro",
       {
         "type": "link",
         "label": "Backends（英語）",
@@ -77,16 +65,8 @@
     "type": "category",
     "label": "Axesとサブプロット",
     "items": [
-      {
-        "type": "link",
-        "label": "Introduction to Axes (or Subplots)（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/axes/axes_intro.html"
-      },
-      {
-        "type": "link",
-        "label": "Arranging multiple Axes in a Figure（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/axes/arranging_axes.html"
-      },
+      "matplotlib/axes_intro",
+      "matplotlib/arranging_axes",
       {
         "type": "link",
         "label": "Complex and semantic figure composition (subplot_mosaic)（英語）",
@@ -127,11 +107,7 @@
         "label": "Plotting dates and strings（英語）",
         "href": "https://matplotlib.org/stable/users/explain/axes/axes_units.html"
       },
-      {
-        "type": "link",
-        "label": "Legend guide（英語）",
-        "href": "https://matplotlib.org/stable/users/explain/axes/legend_guide.html"
-      }
+      "matplotlib/legend_guide"
     ]
   },
   {
