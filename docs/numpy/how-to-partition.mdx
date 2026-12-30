@@ -1,0 +1,316 @@
+---
+title: "等間隔の値からなる配列の作り方"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/how-to-partition.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/how-to-partition.html" />
+
+NumPyには、用途は似ていても、わずかに異なる結果を返す関数がいくつかあります。いつ、どのように使うかが分からないと、混乱するかもしれません。このガイドでは、これらの関数を一覧にして、推奨の使い方を説明します。
+
+ここで取り上げる関数は次のとおりです。
+
+- [`numpy.linspace`](https://numpy.org/doc/stable/reference/generated/numpy.linspace.html)
+- [`numpy.arange`](https://numpy.org/doc/stable/reference/generated/numpy.arange.html)
+- [`numpy.geomspace`](https://numpy.org/doc/stable/reference/generated/numpy.geomspace.html)
+- [`numpy.logspace`](https://numpy.org/doc/stable/reference/generated/numpy.logspace.html)
+- [`numpy.meshgrid`](https://numpy.org/doc/stable/reference/generated/numpy.meshgrid.html)
+- [`numpy.mgrid`](https://numpy.org/doc/stable/reference/generated/numpy.mgrid.html)
+- [`numpy.ogrid`](https://numpy.org/doc/stable/reference/generated/numpy.ogrid.html)
+
+## 1次元の領域（区間） {/* #1d-domains-intervals */}
+
+### `linspace`と`arange`の違い {/* #linspace-vs-arange */}
+
+[`numpy.linspace`](https://numpy.org/doc/stable/reference/generated/numpy.linspace.html)と[`numpy.arange`](https://numpy.org/doc/stable/reference/generated/numpy.arange.html)は、どちらも区間（1次元の領域）を同じ長さの部分区間に分割する手段です。分割の結果は、選んだ始点と終点、**ステップ**（部分区間の長さ）によって変わります。
+
+- **整数のステップを使いたい場合は、** [`numpy.arange`](https://numpy.org/doc/stable/reference/generated/numpy.arange.html) **を使います。**
+
+  [`numpy.arange`](https://numpy.org/doc/stable/reference/generated/numpy.arange.html)は、ステップの大きさに基づいて、返す配列の要素数を決めます。返す配列に終点は含まれません。これは、`arange`の`step`引数で決まります。
+
+  例：
+
+  ```python title="In [1]"
+  np.arange(0, 10, 2)  # np.arange(start, stop, step)
+  ```
+
+  ```text title="Out[1]"
+  array([0, 2, 4, 6, 8])
+  ```
+
+  `start`引数と`stop`引数は、整数か実数でなければならず、複素数は使えません。[`numpy.arange`](https://numpy.org/doc/stable/reference/generated/numpy.arange.html)は、Pythonの組み込みの[range](https://docs.python.org/ja/3/library/stdtypes.html#range)に似ています。
+
+  浮動小数点の誤差のために、浮動小数点数を使った`arange`の結果が分かりにくくなることがあります。この場合は、代わりに[`numpy.linspace`](https://numpy.org/doc/stable/reference/generated/numpy.linspace.html)を使ってください。
+
+- **終点を結果に含めたい場合や、整数でないステップを使う場合は、** [`numpy.linspace`](https://numpy.org/doc/stable/reference/generated/numpy.linspace.html) **を使います。**
+
+  [`numpy.linspace`](https://numpy.org/doc/stable/reference/generated/numpy.linspace.html)は、終点を含めることが*でき*、ステップの大きさを`num`引数から決めます。`num`は、返す配列の要素数を指定します。
+
+  終点を含めるかどうかは、オプションのブール値の引数`endpoint`で決まり、デフォルトは`True`です。`endpoint=False`を選ぶと、ステップの大きさの計算が変わり、それに伴って関数の出力も変わることに注意してください。
+
+  例：
+
+  ```python title="In [2]"
+  np.linspace(0.1, 0.2, num=5)  # np.linspace(start, stop, num)
+  ```
+
+  ```text title="Out[2]"
+  array([0.1  , 0.125, 0.15 , 0.175, 0.2  ])
+  ```
+
+  ```python title="In [3]"
+  np.linspace(0.1, 0.2, num=5, endpoint=False)
+  ```
+
+  ```text title="Out[3]"
+  array([0.1, 0.12, 0.14, 0.16, 0.18])
+  ```
+
+  [`numpy.linspace`](https://numpy.org/doc/stable/reference/generated/numpy.linspace.html)は、複素数の引数でも使えます。
+
+  ```python title="In [4]"
+  np.linspace(1+1.j, 4, 5, dtype=np.complex64)
+  ```
+
+  ```text title="Out[4]"
+  array([1.  +1.j  , 1.75+0.75j, 2.5 +0.5j , 3.25+0.25j, 4.  +0.j  ],
+        dtype=complex64)
+  ```
+
+### ほかの例 {/* #other-examples */}
+
+1. `numpy.arange`の`step`に浮動小数点の値を使うと、予期しない結果になることがあります。これを避けるには、浮動小数点への変換がすべて、結果を計算したあとに行われるようにします。たとえば、次のコードを、
+
+   ```python title="In [5]"
+   list(np.arange(0.1,0.4,0.1).round(1))
+   ```
+
+   ```text title="Out[5]"
+   [0.1, 0.2, 0.3, 0.4]  # endpoint should not be included!
+   ```
+
+   次のように置き換えます。
+
+   ```python title="In [6]"
+   list(np.arange(1, 4, 1) / 10.0)
+   ```
+
+   ```text title="Out[6]"
+   [0.1, 0.2, 0.3]  # expected result
+   ```
+
+2. 次のコードと、
+
+   ```python title="In [7]"
+   np.arange(0, 1.12, 0.04)
+   ```
+
+   ```text title="Out[7]"
+   array([0.  , 0.04, 0.08, 0.12, 0.16, 0.2 , 0.24, 0.28, 0.32, 0.36, 0.4 ,
+          0.44, 0.48, 0.52, 0.56, 0.6 , 0.64, 0.68, 0.72, 0.76, 0.8 , 0.84,
+          0.88, 0.92, 0.96, 1.  , 1.04, 1.08, 1.12])
+   ```
+
+   次のコードでは、
+
+   ```python title="In [8]"
+   np.arange(0, 1.08, 0.04)
+   ```
+
+   ```text title="Out[8]"
+   array([0.  , 0.04, 0.08, 0.12, 0.16, 0.2 , 0.24, 0.28, 0.32, 0.36, 0.4 ,
+          0.44, 0.48, 0.52, 0.56, 0.6 , 0.64, 0.68, 0.72, 0.76, 0.8 , 0.84,
+          0.88, 0.92, 0.96, 1.  , 1.04])
+   ```
+
+   終点の扱いが異なることに注意してください。この違いは、数値誤差によるものです。浮動小数点の値を使うと、`0 + 0.04 * 28 < 1.12`になることがあり、その場合は`1.12`が区間に含まれます。実際、ここではまさにそうなっています。
+
+   ```python title="In [9]"
+   1.12/0.04
+   ```
+
+   ```text title="Out[9]"
+   28.000000000000004
+   ```
+
+   しかし、`0 + 0.04 * 27 >= 1.08`なので、1.08は含まれません。
+
+   ```python title="In [10]"
+   1.08/0.04
+   ```
+
+   ```text title="Out[10]"
+   27.0
+   ```
+
+   代わりに`np.arange(0, 28)*0.04`を使うこともできます。終点が整数なので、常に終点を正確に制御できます。
+
+   ```python title="In [11]"
+   np.arange(0, 28)*0.04
+   ```
+
+   ```text title="Out[11]"
+   array([0.  , 0.04, 0.08, 0.12, 0.16, 0.2 , 0.24, 0.28, 0.32, 0.36, 0.4 ,
+          0.44, 0.48, 0.52, 0.56, 0.6 , 0.64, 0.68, 0.72, 0.76, 0.8 , 0.84,
+          0.88, 0.92, 0.96, 1.  , 1.04, 1.08])
+   ```
+
+### `geomspace`と`logspace` {/* #geomspace-and-logspace */}
+
+`numpy.geomspace`は`numpy.linspace`に似ていますが、数値は対数スケールで等間隔に並びます（等比数列）。終点は結果に含まれます。
+
+例：
+
+```python title="In [12]"
+np.geomspace(2, 3, num=5)
+```
+
+```text title="Out[12]"
+array([2.        , 2.21336384, 2.44948974, 2.71080601, 3.        ])
+```
+
+`numpy.logspace`は`numpy.geomspace`に似ていますが、始点と終点を対数で指定します（デフォルトの底は10）。
+
+```python title="In [13]"
+np.logspace(2, 3, num=5)
+```
+
+```text title="Out[13]"
+array([ 100.        ,  177.827941  ,  316.22776602,  562.34132519, 1000.        ])
+```
+
+線形空間では、数列は`base ** start`（`base`の`start`乗）で始まり、`base ** stop`で終わります。
+
+```python title="In [14]"
+np.logspace(2, 3, num=5, base=2)
+```
+
+```text title="Out[14]"
+array([4.        , 4.75682846, 5.65685425, 6.72717132, 8.        ])
+```
+
+## N次元の領域 {/* #n-d-domains */}
+
+N次元の領域は*グリッド*に分割できます。これは、次の関数のいずれかを使って行えます。
+
+### `meshgrid` {/* #meshgrid */}
+
+`numpy.meshgrid`の目的は、一連の1次元の座標配列から、長方形のグリッドを作ることです。
+
+次の配列があるとします。
+
+```python title="In [15]"
+x = np.array([0, 1, 2, 3])
+y = np.array([0, 1, 2, 3, 4, 5])
+```
+
+`meshgrid`は2つの座標配列を作ります。これらを使って、このグリッドを決める座標の組を生成できます。
+
+```python title="In [16]"
+xx, yy = np.meshgrid(x, y)
+xx
+```
+
+```text title="Out[16]"
+array([[0, 1, 2, 3],
+       [0, 1, 2, 3],
+       [0, 1, 2, 3],
+       [0, 1, 2, 3],
+       [0, 1, 2, 3],
+       [0, 1, 2, 3]])
+```
+
+```python title="In [17]"
+yy
+```
+
+```text title="Out[17]"
+array([[0, 0, 0, 0],
+       [1, 1, 1, 1],
+       [2, 2, 2, 2],
+       [3, 3, 3, 3],
+       [4, 4, 4, 4],
+       [5, 5, 5, 5]])
+```
+
+```python title="In [18]"
+import matplotlib.pyplot as plt
+plt.plot(xx, yy, marker='.', color='k', linestyle='none')
+```
+
+![How to create arrays with regularly-spaced values：図1](./img/how-to-partition-01.png)
+
+### `mgrid` {/* #mgrid */}
+
+`numpy.mgrid`は、meshgridを作る近道として使えます。これは関数ではありませんが、インデックスを指定すると、多次元のmeshgridを返します。
+
+```python title="In [19]"
+xx, yy = np.meshgrid(np.array([0, 1, 2, 3]), np.array([0, 1, 2, 3, 4, 5]))
+xx.T, yy.T
+```
+
+```text title="Out[19]"
+(array([[0, 0, 0, 0, 0, 0],
+        [1, 1, 1, 1, 1, 1],
+        [2, 2, 2, 2, 2, 2],
+        [3, 3, 3, 3, 3, 3]]),
+ array([[0, 1, 2, 3, 4, 5],
+        [0, 1, 2, 3, 4, 5],
+        [0, 1, 2, 3, 4, 5],
+        [0, 1, 2, 3, 4, 5]]))
+```
+
+```python title="In [20]"
+np.mgrid[0:4, 0:6]
+```
+
+```text title="Out[20]"
+array([[[0, 0, 0, 0, 0, 0],
+        [1, 1, 1, 1, 1, 1],
+        [2, 2, 2, 2, 2, 2],
+        [3, 3, 3, 3, 3, 3]],
+
+       [[0, 1, 2, 3, 4, 5],
+        [0, 1, 2, 3, 4, 5],
+        [0, 1, 2, 3, 4, 5],
+        [0, 1, 2, 3, 4, 5]]])
+```
+
+### `ogrid` {/* #ogrid */}
+
+`numpy.mgrid`に似ていますが、`numpy.ogrid`は*開いた*（open）多次元のmeshgridを返します。つまり、インデックスを指定したとき、返される各配列で1より大きい次元は1つだけです。これにより、データの繰り返しを避けてメモリを節約できます。多くの場合、これは望ましいことです。
+
+これらの疎な座標グリッドは、[ブロードキャスト](./basics_broadcasting.mdx)と組み合わせて使うためのものです。式の中ですべての座標を使うと、ブロードキャストによって、すべての次元を持つ結果の配列が得られます。
+
+```python title="In [21]"
+np.ogrid[0:4, 0:6]
+```
+
+```text title="Out[21]"
+(array([[0],
+        [1],
+        [2],
+        [3]]), array([[0, 1, 2, 3, 4, 5]]))
+```
+
+ここで説明した3つの方法はどれも、グリッド上で関数の値を評価するために使えます。
+
+```python title="In [22]"
+g = np.ogrid[0:4, 0:6]
+zg = np.sqrt(g[0]**2 + g[1]**2)
+g[0].shape, g[1].shape, zg.shape
+```
+
+```text title="Out[22]"
+((4, 1), (1, 6), (4, 6))
+```
+
+```python title="In [23]"
+m = np.mgrid[0:4, 0:6]
+zm = np.sqrt(m[0]**2 + m[1]**2)
+np.array_equal(zm, zg)
+```
+
+```text title="Out[23]"
+True
+```

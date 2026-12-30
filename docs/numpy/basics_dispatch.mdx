@@ -1,0 +1,35 @@
+---
+title: "独自の配列コンテナの作成"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/basics_dispatch.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/basics.dispatch.html" />
+
+NumPyのディスパッチの仕組みは、numpyのバージョンv1.16で導入されました。numpyのAPIと互換性があり、numpyの機能の独自の実装を提供する、独自のN次元配列コンテナを作るための推奨の方法です。用途には、複数のノードに分散したN次元配列である[dask](https://docs.dask.org/en/stable/)の配列や、GPU上のN次元配列である[cupy](https://docs-cupy.chainer.org/en/stable/)の配列があります。
+
+独自の配列コンテナの作成についての包括的なドキュメントは、次を参照してください。
+
+- [NumPyとの相互運用性](./basics_interoperability.mdx)：`__array_ufunc__`プロトコルと`__array_function__`プロトコルを扱う、中心となるガイド
+- [特別な属性とメソッド](https://numpy.org/doc/stable/reference/arrays.classes.html#special-attributes-and-methods)：`__array__()`メソッドを実装するためのドキュメントと例は、`class.__array__()`を参照
+
+NumPyは、`__array_ufunc__`プロトコルと`__array_function__`プロトコルを実装した独自の配列コンテナのテストに役立つユーティリティを、`numpy.testing.overrides`名前空間で提供しています。
+
+NumPyの関数を`__array_ufunc__`でオーバーライドできるかどうかを調べるには、[`allows_array_ufunc_override`](https://numpy.org/doc/stable/reference/generated/numpy.testing.overrides.allows_array_ufunc_override.html)を使えます。
+
+```python title="In [1]"
+from numpy.testing.overrides import allows_array_ufunc_override
+allows_array_ufunc_override(np.add)
+```
+
+```text title="Out[1]"
+True
+```
+
+同様に、[`allows_array_function_override`](https://numpy.org/doc/stable/reference/generated/numpy.testing.overrides.allows_array_function_override.html)を使うと、関数を`__array_function__`でオーバーライドできるかどうかを調べられます。
+
+NumPyのAPIでオーバーライドできるすべての関数の一覧も取得できます。`__array_function__`プロトコルをサポートする関数は[`get_overridable_numpy_array_functions`](https://numpy.org/doc/stable/reference/generated/numpy.testing.overrides.get_overridable_numpy_array_functions.html)で、`__array_ufunc__`プロトコルをサポートする関数は[`get_overridable_numpy_ufuncs`](https://numpy.org/doc/stable/reference/generated/numpy.testing.overrides.get_overridable_numpy_ufuncs.html)で得られます。どちらの関数も、NumPyの公開APIにある関数の集合を返します。利用者が定義したufuncや、NumPyに依存するほかのライブラリで定義されたufuncは、これらの集合に含まれません。
+
+独自の配列コンテナのより本格的な例は、[daskのソースコード](https://github.com/dask/dask)と[cupyのソースコード](https://github.com/cupy/cupy)を参照してください。
+
+[NEP 18](https://numpy.org/neps/nep-0018-array-function-protocol.html)も参照してください。

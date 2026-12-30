@@ -591,7 +591,7 @@ dtype: float64
 
 ### Numbaエンジン {/* #numba-engine */}
 
-さらに、任意の依存ライブラリとして[Numba](https://numba.pydata.org/)がインストールされていれば、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.Rolling.apply.html)で利用できます。`engine='numba'`引数と`engine_kwargs`引数を指定すると、applyの集約をNumbaで実行できます（`raw`も`True`に設定しなければなりません）。引数の一般的な使い方と性能についての注意は、[Numbaによる性能の向上](https://pandas.pydata.org/docs/user_guide/enhancingperf.html#enhancingperf-numba)を参照してください。
+さらに、任意の依存ライブラリとして[Numba](https://numba.pydata.org/)がインストールされていれば、[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.Rolling.apply.html)で利用できます。`engine='numba'`引数と`engine_kwargs`引数を指定すると、applyの集約をNumbaで実行できます（`raw`も`True`に設定しなければなりません）。引数の一般的な使い方と性能についての注意は、[Numbaによる性能の向上](./enhancingperf.mdx#numba-jit-compilation)を参照してください。
 
 Numbaは、最大で2つの処理に適用されます。
 

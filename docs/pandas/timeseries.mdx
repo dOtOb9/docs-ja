@@ -3169,7 +3169,7 @@ Freq: B, dtype: float64
 
 pandasには、頻度の変換の際にリサンプリングの操作（たとえば、1秒ごとのデータを5分ごとのデータに変換する）を行うための、単純で強力かつ効率的な機能があります。これは金融の分野で非常によく使われますが、それに限りません。
 
-[`resample()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.resample.html)は、時間に基づくgroupbyで、各グループに集約のメソッドを適用します。高度な使い方については、[クックブックの例](https://pandas.pydata.org/docs/user_guide/cookbook.html#cookbook-resample)を参照してください。
+[`resample()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.resample.html)は、時間に基づくgroupbyで、各グループに集約のメソッドを適用します。高度な使い方については、[クックブックの例](./cookbook.mdx#resampling)を参照してください。
 
 `resample()`メソッドは、`DataFrameGroupBy`オブジェクトから直接使えます。[groupbyのドキュメント](./groupby.mdx#window-and-resample-operations)を参照してください。
 
@@ -4664,7 +4664,7 @@ DatetimeIndex(['2012-03-05 19:00:00-05:00', '2012-03-06 19:00:00-05:00',
 
 :::warning
 
-タイムゾーンのライブラリのバージョンが異なると、タイムゾーンの定義が等しいとみなされないことがあるので注意してください。あるバージョンを使ってローカライズし、保存したデータを、別のバージョンで操作すると、問題が起こることがあります。このような場合の対処方法は、[こちら](https://pandas.pydata.org/docs/user_guide/io.html#io-hdf5-notes)を参照してください。
+タイムゾーンのライブラリのバージョンが異なると、タイムゾーンの定義が等しいとみなされないことがあるので注意してください。あるバージョンを使ってローカライズし、保存したデータを、別のバージョンで操作すると、問題が起こることがあります。このような場合の対処方法は、[こちら](./io.mdx#notes-caveats)を参照してください。
 
 :::
 

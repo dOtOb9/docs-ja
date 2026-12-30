@@ -50,7 +50,7 @@ fig, axs = plt.subplot_mosaic([['left', 'right_top'],
 
 [`subplots()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)と[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)は、Figureの中にAxesオブジェクトも一緒に作る便利な関数ですが、あとから手動でAxesを追加することもできます。
 
-パンやズームなど、Figureについて詳しくは[Figure入門](https://matplotlib.org/stable/users/explain/figure/figure_intro.html)を参照してください。
+パンやズームなど、Figureについて詳しくは[Figure入門](./figure_intro.mdx)を参照してください。
 
 ### [`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes) {/* #axes */}
 
@@ -102,7 +102,7 @@ ax.set_ylabel('entry b')
 - FigureとAxesを明示的に作り、そのメソッドを呼び出す（「オブジェクト指向（OO）スタイル」）。
 - FigureとAxesの作成と管理をpyplotに暗黙的に任せ、pyplotの関数でプロットする。
 
-暗黙的なインターフェースと明示的なインターフェースの長所と短所は、[Matplotlibのアプリケーションインターフェース](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html)で説明しています。
+暗黙的なインターフェースと明示的なインターフェースの長所と短所は、[Matplotlibのアプリケーションインターフェース](./api_interfaces.mdx)で説明しています。
 
 OOスタイルでは次のように書きます。
 
@@ -191,7 +191,7 @@ l.set_linestyle(':')
 
 ### 色 {/* #colors */}
 
-Matplotlibでは、ほとんどのArtistに対して、とても柔軟に色を指定できます。指定方法の一覧は[使用できる色の定義](https://matplotlib.org/stable/users/explain/colors/colors.html)を参照してください。複数の色を受け取るArtistもあります。たとえば[`scatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.scatter.html#matplotlib.axes.Axes.scatter)プロットでは、マーカーの縁の色を内側と違う色にできます。
+Matplotlibでは、ほとんどのArtistに対して、とても柔軟に色を指定できます。指定方法の一覧は[使用できる色の定義](./colors.mdx)を参照してください。複数の色を受け取るArtistもあります。たとえば[`scatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.scatter.html#matplotlib.axes.Axes.scatter)プロットでは、マーカーの縁の色を内側と違う色にできます。
 
 ```python title="In [9]"
 fig, ax = plt.subplots(figsize=(5, 2.7))
@@ -221,7 +221,7 @@ ax.legend()
 
 ### 軸ラベルとテキスト {/* #axes-labels-and-text */}
 
-[`set_xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlabel.html#matplotlib.axes.Axes.set_xlabel)、[`set_ylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylabel.html#matplotlib.axes.Axes.set_ylabel)、[`set_title`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_title.html#matplotlib.axes.Axes.set_title)は、それぞれ決まった位置にテキストを追加します（詳しくは[Matplotlibのテキスト](https://matplotlib.org/stable/users/explain/text/text_intro.html)を参照）。[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)を使うと、プロットに直接テキストを追加できます。
+[`set_xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlabel.html#matplotlib.axes.Axes.set_xlabel)、[`set_ylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylabel.html#matplotlib.axes.Axes.set_ylabel)、[`set_title`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_title.html#matplotlib.axes.Axes.set_title)は、それぞれ決まった位置にテキストを追加します（詳しくは[Matplotlibのテキスト](./text_intro.mdx)を参照）。[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)を使うと、プロットに直接テキストを追加できます。
 
 ```python title="In [11]"
 mu, sigma = 115, 15
@@ -246,7 +246,7 @@ ax.grid(True)
 t = ax.set_xlabel('my data', fontsize=14, color='red')
 ```
 
-これらの属性は、[テキストの属性とレイアウト](https://matplotlib.org/stable/users/explain/text/text_props.html)で詳しく説明しています。
+これらの属性は、[テキストの属性とレイアウト](./text_props.mdx)で詳しく説明しています。
 
 ### テキストで数式を使う {/* #using-mathematical-expressions-in-text */}
 
@@ -256,7 +256,7 @@ Matplotlibでは、どのテキストでもTeXの数式を使えます。たと�
 ax.set_title(r'$\sigma_i=15$')
 ```
 
-タイトルの文字列の前にある`r`は、これが*raw*文字列であり、バックスラッシュをPythonのエスケープとして扱わないことを示します。Matplotlibには、TeXの数式のパーサーとレイアウトエンジンが組み込まれていて、独自の数式フォントも付属しています。詳しくは[数式の記述](https://matplotlib.org/stable/users/explain/text/mathtext.html)を参照してください。LaTeXを直接使ってテキストを整形し、その出力を画面上の図や保存したPostScriptに取り込むこともできます。[LaTeXによるテキストのレンダリング](https://matplotlib.org/stable/users/explain/text/usetex.html)を参照してください。
+タイトルの文字列の前にある`r`は、これが*raw*文字列であり、バックスラッシュをPythonのエスケープとして扱わないことを示します。Matplotlibには、TeXの数式のパーサーとレイアウトエンジンが組み込まれていて、独自の数式フォントも付属しています。詳しくは[数式の記述](./mathtext.mdx)を参照してください。LaTeXを直接使ってテキストを整形し、その出力を画面上の図や保存したPostScriptに取り込むこともできます。[LaTeXによるテキストのレンダリング](./usetex.mdx)を参照してください。
 
 ### 注釈 {/* #annotations */}
 
@@ -277,7 +277,7 @@ ax.set_ylim(-2, 2)
 
 ![Quick start guide：図10](./img/quick_start-10.png)
 
-この基本的な例では、*xy*も*xytext*もデータ座標で指定しています。ほかにもさまざまな座標系を選べます。詳しくは[注釈のチュートリアル](https://matplotlib.org/stable/users/explain/text/annotations.html)を参照してください。そのほかの例は[注釈のデモ](https://matplotlib.org/stable/gallery/text_labels_and_annotations/annotation_demo.html)にあります。
+この基本的な例では、*xy*も*xytext*もデータ座標で指定しています。ほかにもさまざまな座標系を選べます。詳しくは[注釈のチュートリアル](./annotations.mdx)を参照してください。そのほかの例は[注釈のデモ](https://matplotlib.org/stable/gallery/text_labels_and_annotations/annotation_demo.html)にあります。
 
 ### 凡例 {/* #legends */}
 
@@ -293,7 +293,7 @@ ax.legend()
 
 ![Quick start guide：図11](./img/quick_start-11.png)
 
-Matplotlibの凡例は、レイアウト、配置、表せるArtistの種類の面で、とても柔軟です。詳しくは[凡例ガイド](https://matplotlib.org/stable/users/explain/axes/legend_guide.html)で説明しています。
+Matplotlibの凡例は、レイアウト、配置、表せるArtistの種類の面で、とても柔軟です。詳しくは[凡例ガイド](./legend_guide.mdx)で説明しています。
 
 ## 軸のスケールと目盛り {/* #axis-scales-and-ticks */}
 
@@ -315,7 +315,7 @@ axs[1].plot(xdata, data)
 
 ![Quick start guide：図12](./img/quick_start-12.png)
 
-スケールは、データの値から軸に沿った間隔への対応付けを決めます。この対応付けは両方向に働き、*変換*（transform）にまとめられます。Matplotlibは変換を使って、データ座標をAxes座標、Figure座標、画面座標に対応付けます。[変換のチュートリアル](https://matplotlib.org/stable/users/explain/artists/transforms_tutorial.html)を参照してください。
+スケールは、データの値から軸に沿った間隔への対応付けを決めます。この対応付けは両方向に働き、*変換*（transform）にまとめられます。Matplotlibは変換を使って、データ座標をAxes座標、Figure座標、画面座標に対応付けます。[変換のチュートリアル](./transforms_tutorial.mdx)を参照してください。
 
 ### 目盛りのロケーターとフォーマッター {/* #tick-locators-and-formatters */}
 
@@ -421,15 +421,15 @@ axs[1, 1].set_title('scatter()')
 
 ### カラーマップ {/* #colormaps */}
 
-これらはすべて、[`ScalarMappable`](https://matplotlib.org/stable/api/cm_api.html#matplotlib.cm.ScalarMappable)オブジェクトから派生したArtistの例です。どれも、*vmin*から*vmax*までの値を、*cmap*で指定したカラーマップに線形に対応付けられます。Matplotlibには多くのカラーマップがあり（[カラーマップの選び方](https://matplotlib.org/stable/users/explain/colors/colormaps.html)）、自作することも（[カラーマップの作成](https://matplotlib.org/stable/users/explain/colors/colormap-manipulation.html)）、[サードパーティのパッケージ](https://matplotlib.org/mpl-third-party/#colormaps-and-styles)として入手することもできます。
+これらはすべて、[`ScalarMappable`](https://matplotlib.org/stable/api/cm_api.html#matplotlib.cm.ScalarMappable)オブジェクトから派生したArtistの例です。どれも、*vmin*から*vmax*までの値を、*cmap*で指定したカラーマップに線形に対応付けられます。Matplotlibには多くのカラーマップがあり（[カラーマップの選び方](./colormaps.mdx)）、自作することも（[カラーマップの作成](./colormap-manipulation.mdx)）、[サードパーティのパッケージ](https://matplotlib.org/mpl-third-party/#colormaps-and-styles)として入手することもできます。
 
 ### 正規化 {/* #normalizations */}
 
-上の`LogNorm`の例のように、データをカラーマップに非線形に対応付けたいことがあります。その場合は、ScalarMappableに*vmin*と*vmax*の代わりに引数*norm*を渡します。ほかの正規化は[カラーマップの正規化](https://matplotlib.org/stable/users/explain/colors/colormapnorms.html)で紹介しています。
+上の`LogNorm`の例のように、データをカラーマップに非線形に対応付けたいことがあります。その場合は、ScalarMappableに*vmin*と*vmax*の代わりに引数*norm*を渡します。ほかの正規化は[カラーマップの正規化](./colormapnorms.mdx)で紹介しています。
 
 ### カラーバー {/* #colorbars */}
 
-[`colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)を追加すると、色と元データの対応を示す目印になります。カラーバーはFigureレベルのArtistです。ScalarMappableに結び付けられ（正規化とカラーマップの情報はそこから得ます）、通常は親のAxesの領域を一部使います。カラーバーの配置は複雑になることがあります。詳しくは[カラーバーの配置](https://matplotlib.org/stable/users/explain/axes/colorbar_placement.html)を参照してください。キーワード引数*extend*で両端に矢印を付けたり、*shrink*と*aspect*で大きさを調整したりして、見た目を変えることもできます。カラーバーには、正規化に応じたデフォルトのロケーターとフォーマッターが設定されます。これらは、ほかのAxisオブジェクトと同じように変更できます。
+[`colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)を追加すると、色と元データの対応を示す目印になります。カラーバーはFigureレベルのArtistです。ScalarMappableに結び付けられ（正規化とカラーマップの情報はそこから得ます）、通常は親のAxesの領域を一部使います。カラーバーの配置は複雑になることがあります。詳しくは[カラーバーの配置](./colorbar_placement.mdx)を参照してください。キーワード引数*extend*で両端に矢印を付けたり、*shrink*と*aspect*で大きさを調整したりして、見た目を変えることもできます。カラーバーには、正規化に応じたデフォルトのロケーターとフォーマッターが設定されます。これらは、ほかのAxisオブジェクトと同じように変更できます。
 
 ## 複数のFigureとAxesを使う {/* #working-with-multiple-figures-and-axes */}
 
@@ -447,7 +447,7 @@ axd['right'].set_title('right')
 
 ![Quick start guide：図18](./img/quick_start-18.png)
 
-Matplotlibには、Axesを配置するための高度なツールがあります。[複数のAxesの配置](https://matplotlib.org/stable/users/explain/axes/arranging_axes.html)と[複雑なFigureの構成](https://matplotlib.org/stable/users/explain/axes/mosaic.html)を参照してください。
+Matplotlibには、Axesを配置するための高度なツールがあります。[複数のAxesの配置](./arranging_axes.mdx)と[複雑なFigureの構成](./mosaic.mdx)を参照してください。
 
 ## さらに読む {/* #more-reading */}
 

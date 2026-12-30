@@ -10,7 +10,7 @@ title: "MultiIndexと高度なインデックス指定"
 
 インデックス指定の一般的なドキュメントは、[データのインデックス指定と選択](./indexing.mdx)を参照してください。
 
-いくつかの高度な使い方は、[クックブック](https://pandas.pydata.org/docs/user_guide/cookbook.html#cookbook-selection)を参照してください。
+いくつかの高度な使い方は、[クックブック](./cookbook.mdx#selection)を参照してください。
 
 ## 階層的インデックス（MultiIndex） {/* #hierarchical-indexing-multiindex */}
 
@@ -18,7 +18,7 @@ title: "MultiIndexと高度なインデックス指定"
 
 この節では、「階層的」インデックスが正確には何を意味するのか、上やこれまでの節で説明したpandasのインデックス指定の機能すべてとどのように統合されるのかを示します。後で[group by](./groupby.mdx)や[データのピボットと形状の変更](./reshaping.mdx)を説明するときに、分析のためにデータを構造化するのにどう役立つかを、単純ではない応用例で示します。
 
-いくつかの高度な使い方は、[クックブック](https://pandas.pydata.org/docs/user_guide/cookbook.html#cookbook-multi-index)を参照してください。
+いくつかの高度な使い方は、[クックブック](./cookbook.mdx#multiindexing)を参照してください。
 
 ### MultiIndex（階層的インデックス）オブジェクトの作成 {/* #creating-a-multiindex-hierarchical-index-object */}
 
@@ -1546,7 +1546,7 @@ ser = pd.Series(arr[:, 0])
 
 ## インデックスの種類 {/* #index-types */}
 
-これまでの節で、`MultiIndex`についてかなり詳しく説明しました。`DatetimeIndex`と`PeriodIndex`のドキュメントは[こちら](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-overview)、`TimedeltaIndex`のドキュメントは[こちら](https://pandas.pydata.org/docs/user_guide/timedeltas.html#timedeltas-index)にあります。
+これまでの節で、`MultiIndex`についてかなり詳しく説明しました。`DatetimeIndex`と`PeriodIndex`のドキュメントは[こちら](./timeseries.mdx#overview)、`TimedeltaIndex`のドキュメントは[こちら](./timedeltas.mdx#timedeltaindex)にあります。
 
 以降の節では、そのほかの種類のインデックスをいくつか取り上げます。
 
@@ -2133,7 +2133,7 @@ IntervalIndex([(0 days 00:00:00, 1 days 00:00:00],
               dtype='interval[timedelta64[us], right]')
 ```
 
-`freq`引数を使うと、デフォルト以外の間隔を指定できます。日時のような区間では、さまざまな[頻度の別名](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-offset-aliases)を使えます。
+`freq`引数を使うと、デフォルト以外の間隔を指定できます。日時のような区間では、さまざまな[頻度の別名](./timeseries.mdx#offset-aliases)を使えます。
 
 ```python title="In [154]"
 pd.interval_range(start=0, periods=5, freq=1.5)

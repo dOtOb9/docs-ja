@@ -1,0 +1,83 @@
+---
+title: "そのほか"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/misc.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/misc.html" />
+
+## IEEE 754の浮動小数点の特別な値 {/* #ieee-754-floating-point-special-values */}
+
+numpyで定義されている特別な値：[nan](https://numpy.org/doc/stable/reference/constants.html#numpy.nan)、[inf](https://numpy.org/doc/stable/reference/constants.html#numpy.inf)
+
+NaNは、（元の値が何だったかを気にしないなら）簡易的なマスクとして使えます。
+
+注：NaNかどうかを等価性で調べることはできません。次に例を示します。
+
+```python title="In [1]"
+myarr = np.array([1., 0., np.nan, 3.])
+np.nonzero(myarr == np.nan)
+```
+
+```text title="Out[1]"
+(array([], dtype=int64),)
+```
+
+```python title="In [2]"
+np.nan == np.nan  # is always False! Use special numpy functions instead.
+```
+
+```text title="Out[2]"
+False
+```
+
+```python title="In [3]"
+myarr[myarr == np.nan] = 0. # doesn't work
+myarr
+```
+
+```text title="Out[3]"
+array([  1.,   0.,  nan,   3.])
+```
+
+```python title="In [4]"
+myarr[np.isnan(myarr)] = 0. # use this instead find
+myarr
+```
+
+```text title="Out[4]"
+array([1.,  0.,  0.,  3.])
+```
+
+特別な値に関係するほかの関数は次のとおりです。
+
+- [`isnan`](https://numpy.org/doc/stable/reference/generated/numpy.isnan.html)：値がnanならTrue
+- [`isinf`](https://numpy.org/doc/stable/reference/generated/numpy.isinf.html)：値がinfならTrue
+- [`isfinite`](https://numpy.org/doc/stable/reference/generated/numpy.isfinite.html)：nanでもinfでもなければTrue
+- [`nan_to_num`](https://numpy.org/doc/stable/reference/generated/numpy.nan_to_num.html)：nanを0に、infを浮動小数点数の最大値に、-infを浮動小数点数の最小値に対応付ける
+
+次の関数は通常の関数に対応していますが、nanを結果から除外します。
+
+- [`nansum`](https://numpy.org/doc/stable/reference/generated/numpy.nansum.html)
+- [`nanmax`](https://numpy.org/doc/stable/reference/generated/numpy.nanmax.html)
+- [`nanmin`](https://numpy.org/doc/stable/reference/generated/numpy.nanmin.html)
+- [`nanargmax`](https://numpy.org/doc/stable/reference/generated/numpy.nanargmax.html)
+- [`nanargmin`](https://numpy.org/doc/stable/reference/generated/numpy.nanargmin.html)
+
+```python title="In [5]"
+x = np.arange(10.)
+x[3] = np.nan
+x.sum()
+```
+
+```text title="Out[5]"
+nan
+```
+
+```python title="In [6]"
+np.nansum(x)
+```
+
+```text title="Out[6]"
+42.0
+```

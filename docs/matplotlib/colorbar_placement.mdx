@@ -175,7 +175,7 @@ fig.colorbar(pcm, cax=cax)
 
 ![Placing colorbars：図12](./img/colorbar_placement-12.png)
 
-[`Axes.inset_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.inset_axes.html#matplotlib.axes.Axes.inset_axes)とAxesに対する相対座標（[変換のチュートリアル](https://matplotlib.org/stable/users/explain/artists/transforms_tutorial.html#transforms-tutorial)を参照）を使って、これを手動で行うこともできます。レイアウトエンジンを使わないと、カラーバーは図の右側で切り取られることに注意してください。
+[`Axes.inset_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.inset_axes.html#matplotlib.axes.Axes.inset_axes)とAxesに対する相対座標（[変換のチュートリアル](./transforms_tutorial.mdx)を参照）を使って、これを手動で行うこともできます。レイアウトエンジンを使わないと、カラーバーは図の右側で切り取られることに注意してください。
 
 ```python title="In [13]"
 fig, ax = plt.subplots(layout='constrained', figsize=(4, 4))
@@ -189,7 +189,7 @@ fig.colorbar(pcm, cax=cax)
 
 :::info[関連項目]
 
-[axes_grid1ツールキット](https://matplotlib.org/stable/users/explain/toolkits/axes_grid.html#axes-grid)にも、カラーバー用のAxesを手動で作る方法があります。
+[axes_grid1ツールキット](./axes_grid.mdx)にも、カラーバー用のAxesを手動で作る方法があります。
 
 - [inset_locatorによるカラーバーの大きさの制御](https://matplotlib.org/stable/gallery/axes_grid1/demo_colorbar_with_inset_locator.html#demo-colorbar-with-inset-locator)
 - [AxesDividerによるカラーバー](https://matplotlib.org/stable/gallery/axes_grid1/demo_colorbar_with_axes_divider.html#demo-colorbar-with-axes-divider)

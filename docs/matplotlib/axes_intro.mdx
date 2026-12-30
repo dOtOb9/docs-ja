@@ -62,7 +62,7 @@ lines = ax.plot(t, x)
 
 ![Introduction to Axes (or Subplots)：図2](./img/axes_intro-02.png)
 
-`plot`が*線*のArtistのリストを返すことに注意してください。[Artist入門](https://matplotlib.org/stable/users/explain/artists/artist_intro.html#users-artists)で説明しているように、これらは後から操作できます。
+`plot`が*線*のArtistのリストを返すことに注意してください。[Artist入門](./artist_intro.mdx)で説明しているように、これらは後から操作できます。
 
 次は、プロットメソッドのごく一部の一覧です。例は[プロットの種類](https://matplotlib.org/stable/plot_types/index.html#plot-types)に、メソッドの完全な一覧は[`axes.Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)にあります。
 
@@ -94,9 +94,9 @@ ax.legend()
 
 ![Introduction to Axes (or Subplots)：図3](./img/axes_intro-03.png)
 
-これらのメソッドの使い方は比較的単純ですが、テキストオブジェクトには、*fontsize*、*fontname*、*horizontalalignment*など、多くの[テキストのプロパティ](https://matplotlib.org/stable/users/explain/text/text_props.html#text-props)を設定できます。凡例はもっと複雑になることがあります。詳しくは[凡例ガイド](./legend_guide.mdx)を参照してください。
+これらのメソッドの使い方は比較的単純ですが、テキストオブジェクトには、*fontsize*、*fontname*、*horizontalalignment*など、多くの[テキストのプロパティ](./text_props.mdx)を設定できます。凡例はもっと複雑になることがあります。詳しくは[凡例ガイド](./legend_guide.mdx)を参照してください。
 
-[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)と[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate)を使って、Axesにテキストを追加することもできます。これはかなり高度なものにできます。詳しくは[テキストのプロパティ](https://matplotlib.org/stable/users/explain/text/text_props.html#text-props)と[注釈](https://matplotlib.org/stable/users/explain/text/annotations.html#annotations)を参照してください。
+[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)と[`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate)を使って、Axesにテキストを追加することもできます。これはかなり高度なものにできます。詳しくは[テキストのプロパティ](./text_props.mdx)と[注釈](./annotations.mdx)を参照してください。
 
 ## Axesの範囲、スケール、目盛り {/* #axes-limits-scales-and-ticking */}
 

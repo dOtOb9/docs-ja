@@ -23,7 +23,7 @@ title: "配列の作成"
 5. 文字列やバッファを使って、生のバイト列から配列を作る
 6. 特別なライブラリ関数（randomなど）を使う
 
-これらの方法で、ndarrayや[構造化配列](https://numpy.org/doc/stable/user/basics.rec.html#structured-arrays)を作れます。このページでは、ndarrayを作る一般的な方法を説明します。
+これらの方法で、ndarrayや[構造化配列](./basics_rec.mdx)を作れます。このページでは、ndarrayを作る一般的な方法を説明します。
 
 ## 1) PythonのシーケンスをNumPy配列に変換する {/* #converting-python-sequences-to-numpy-arrays */}
 
@@ -40,7 +40,7 @@ a2D = np.array([[1, 2], [3, 4]])
 a3D = np.array([[[1, 2], [3, 4]], [[5, 6], [7, 8]]])
 ```
 
-[`numpy.array`](https://numpy.org/doc/stable/reference/generated/numpy.array.html)で新しい配列を定義するときは、配列の要素の[dtype](https://numpy.org/doc/stable/user/basics.types.html)を考慮してください。dtypeは明示的に指定できます。これにより、基礎となるデータ構造や、C/C++の関数で要素がどう扱われるかを、より細かく制御できます。`dtype`を指定していて値が収まらない場合、NumPyはエラーを送出することがあります。
+[`numpy.array`](https://numpy.org/doc/stable/reference/generated/numpy.array.html)で新しい配列を定義するときは、配列の要素の[dtype](./basics_types.mdx)を考慮してください。dtypeは明示的に指定できます。これにより、基礎となるデータ構造や、C/C++の関数で要素がどう扱われるかを、より細かく制御できます。`dtype`を指定していて値が収まらない場合、NumPyはエラーを送出することがあります。
 
 ```python title="In [2]"
 import numpy as np
@@ -391,7 +391,7 @@ array([[ 1.,  1.,  1.,  0.],
 
 ## 4) 標準形式または独自形式の配列をディスクから読み込む {/* #reading-arrays-from-disk-either-from-standard-or-custom-formats */}
 
-大きな配列を作るときに最もよくある方法です。詳細は、ディスク上のデータの形式によって大きく変わります。この節では、さまざまな形式の扱い方について、一般的な指針を示します。入出力の詳しい例は、[ファイルの読み書きの方法](https://numpy.org/doc/stable/user/how-to-io.html#how-to-io)を参照してください。
+大きな配列を作るときに最もよくある方法です。詳細は、ディスク上のデータの形式によって大きく変わります。この節では、さまざまな形式の扱い方について、一般的な指針を示します。入出力の詳しい例は、[ファイルの読み書きの方法](./how-to-io.mdx)を参照してください。
 
 ### 標準的なバイナリ形式 {/* #standard-binary-formats */}
 
@@ -406,7 +406,7 @@ FITS: Astropy
 
 ### 一般的なASCII形式 {/* #common-ascii-formats */}
 
-カンマ区切り（csv）やタブ区切り（tsv）などの区切り文字を使ったファイルは、ExcelやLabViewなどのプログラムで使われています。Pythonの関数で、これらのファイルを1行ずつ読み込んで解析できます。NumPyには、区切り文字を使ったデータのファイルを読み込む標準のルーチンが2つあります。[`numpy.loadtxt`](https://numpy.org/doc/stable/reference/generated/numpy.loadtxt.html)と[`numpy.genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)です。これらの関数のより複雑な使い方は、[ファイルの読み書きの方法](https://numpy.org/doc/stable/user/how-to-io.html)にあります。`simple.csv`というファイルを使った、簡単な例を示します。
+カンマ区切り（csv）やタブ区切り（tsv）などの区切り文字を使ったファイルは、ExcelやLabViewなどのプログラムで使われています。Pythonの関数で、これらのファイルを1行ずつ読み込んで解析できます。NumPyには、区切り文字を使ったデータのファイルを読み込む標準のルーチンが2つあります。[`numpy.loadtxt`](https://numpy.org/doc/stable/reference/generated/numpy.loadtxt.html)と[`numpy.genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)です。これらの関数のより複雑な使い方は、[ファイルの読み書きの方法](./how-to-io.mdx)にあります。`simple.csv`というファイルを使った、簡単な例を示します。
 
 ```bash
 $ cat simple.csv

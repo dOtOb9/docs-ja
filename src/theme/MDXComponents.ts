@@ -1,4 +1,6 @@
 import MDXComponents from '@theme-original/MDXComponents';
+import TabItem from '@theme/TabItem';
+import Tabs from '@theme/Tabs';
 import Anchor from '@site/src/components/Anchor';
 import HtmlOutput from '@site/src/components/HtmlOutput';
 import LiveDiagram from '@site/src/components/LiveDiagram';
@@ -18,4 +20,6 @@ export default {
   PageLinks,
   SetOperations,
   SourceLinks,
+  TabItem,
+  Tabs,
 };

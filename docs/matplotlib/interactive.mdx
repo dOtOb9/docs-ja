@@ -31,14 +31,14 @@ Matplotlibは、[`pyplot.figure`](https://matplotlib.org/stable/api/_as_gen/matp
 
 Matplotlibのイベントシステムと、統合されたイベントループについて詳しくは、次を参照してください。
 
-- [対話的な図と非同期プログラミング](https://matplotlib.org/stable/users/explain/figure/interactive_guide.html#interactive-figures-and-eventloops)
-- [イベント処理とピッキング](https://matplotlib.org/stable/users/explain/figure/event_handling.html#id1)
+- [対話的な図と非同期プログラミング](./interactive_guide.mdx)
+- [イベント処理とピッキング](./event_handling.mdx)
 
 :::
 
 ## IPythonとの統合 {/* #ipython-integration */}
 
-対話的なシェルとしては、IPythonをおすすめします。（改良されたタブ補完、マジック、複数行の編集などの）豊富な機能に加えて、GUIツールキットのイベントループがコマンドラインと正しく統合されるようにしてくれます（[コマンドプロンプトとの統合](https://matplotlib.org/stable/users/explain/figure/interactive_guide.html#cp-integration)を参照）。
+対話的なシェルとしては、IPythonをおすすめします。（改良されたタブ補完、マジック、複数行の編集などの）豊富な機能に加えて、GUIツールキットのイベントループがコマンドラインと正しく統合されるようにしてくれます（[コマンドプロンプトとの統合](./interactive_guide.mdx#command-prompt-integration)を参照）。
 
 この例では、IPythonのプロンプトから図を作って変更します。図はQtAggのGUIウィンドウに表示されます。統合を設定して[対話モード](#interactive-mode)を有効にするには、`%matplotlib`マジックを使います。
 
@@ -177,7 +177,7 @@ GUIのイベントループがコマンドプロンプトに統合されてい�
 
 ### ナビゲーションのキーボードショートカット {/* #navigation-keyboard-shortcuts */}
 
-デフォルトで、便利なキーバインドがいくつも登録されています。次の表はデフォルトのキーの一覧です。[matplotlibrc](https://matplotlib.org/stable/users/explain/customizing.html#customizing)を使って上書きできます。
+デフォルトで、便利なキーバインドがいくつも登録されています。次の表はデフォルトのキーの一覧です。[matplotlibrc](./customizing.mdx)を使って上書きできます。
 
 | コマンド | デフォルトのキーバインドとrcParam |
 | --- | --- |

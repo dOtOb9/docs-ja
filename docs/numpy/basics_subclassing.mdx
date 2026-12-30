@@ -1,0 +1,719 @@
+---
+title: "ndarrayのサブクラス化"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/basics_subclassing.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/basics.subclassing.html" />
+
+## はじめに {/* #introduction */}
+
+ndarrayのサブクラス化は比較的簡単ですが、ほかのPythonオブジェクトに比べると、いくつか複雑な点があります。このページでは、ndarrayをサブクラス化できるようにしている仕組みと、サブクラスを実装するときの影響を説明します。
+
+### ndarrayとオブジェクトの作成 {/* #ndarrays-and-object-creation */}
+
+ndarrayのサブクラス化が複雑なのは、ndarrayクラスの新しいインスタンスが3つの異なる方法で作られるためです。その方法は次のとおりです。
+
+1. 明示的なコンストラクターの呼び出し：`MySubClass(params)`のような呼び出しです。Pythonのインスタンスを作成する通常の方法です。
+2. ビューのキャスト：既存のndarrayを、指定したサブクラスにキャストします。
+3. テンプレートからの新規作成：テンプレートのインスタンスから新しいインスタンスを作成します。例えば、サブクラス化した配列のスライスを返すとき、ufuncの戻り値の型を作るとき、配列をコピーするときです。詳細は[テンプレートからの新規作成](#creating-new-from-template)を参照してください。
+
+最後の2つは、配列のスライスのような機能を支えるための、ndarray特有のものです。ndarrayのサブクラス化が複雑なのは、インスタンスを作成するこの2つの方法を支える仕組みがnumpyにあるためです。
+
+### サブクラス化を使う場面 {/* #when-to-use-subclassing */}
+
+NumPyの配列のサブクラス化には、複雑さが増すこと以外にも問題があります。一部の関数がサブクラスを基底クラスに変換し、サブクラスに関連する追加の情報を「忘れる」ことがあるため、予想外の動作になる場合があります。そのため、明示的にテストしていないNumPyのメソッドや関数を使うと、意外な動作になることがあります。
+
+その一方で、相互運用性を実現するほかの方法と比べて、サブクラス化は、多くのことが「そのまま動く」ため便利なことがあります。
+
+つまり、サブクラス化は便利な方法になり得ますし、長い間、利用できる唯一の方法であることもよくありました。しかし、NumPyは現在、「[NumPyとの相互運用性](./basics_interoperability.mdx)」で説明している、相互運用性のための追加のプロトコルを提供しています。多くの用途では、これらのプロトコルのほうが適しているか、サブクラス化を補うものになる可能性があります。
+
+サブクラス化が適しているのは、次のような場合です。
+
+- 保守性や、自分以外の利用者のことをあまり気にしなくてよい場合。サブクラスのほうが速く実装でき、相互運用性は「必要に応じて」後から追加できます。また、利用者が少なければ、意外な動作が起きても問題になりません。
+- サブクラスの情報が無視されたり、通知なしに失われたりしても問題ないと考えられる場合。例えば`np.memmap`では、データがメモリマップされていることを「忘れて」も、間違った結果になることはありません。利用者をときどき混乱させるサブクラスの例に、NumPyのマスク付き配列があります。マスク付き配列が導入されたとき、実装の方法はサブクラス化しかありませんでした。しかし今であれば、おそらくサブクラス化を避け、相互運用性のプロトコルだけに頼ろうとするでしょう。
+
+サブクラスの作者も、より複雑な用途に対応したり、意外な動作を回避したりするために、[NumPyとの相互運用性](./basics_interoperability.mdx)を調べるとよいかもしれません。
+
+`astropy.units.Quantity`と`xarray`は、NumPyとうまく相互運用できる、配列に似たオブジェクトの例です。Astropyの`Quantity`は、サブクラス化と相互運用性のプロトコルの両方を使う例です。
+
+## ビューのキャスト {/* #view-casting */}
+
+*ビューのキャスト*は、ndarrayの標準の仕組みです。任意のサブクラスのndarrayを、別の（指定した）サブクラスとして見た配列のビューを返します。
+
+```python title="In [1]"
+import numpy as np
+class C(np.ndarray): pass
+arr = np.zeros((3,))
+c_arr = arr.view(C)
+type(c_arr)
+```
+
+```text title="Out[1]"
+<class '__main__.C'>
+```
+
+## テンプレートからの新規作成 {/* #creating-new-from-template */}
+
+numpyがテンプレートのインスタンスから新しいインスタンスを作る必要があると判断したときにも、[ビューのキャスト](#view-casting)とよく似た仕組みで、ndarrayのサブクラスの新しいインスタンスが作られます。これが必要になる最もわかりやすい場面は、サブクラス化した配列のスライスを取るときです。次に例を示します。
+
+```python title="In [2]"
+v = c_arr[1:]
+type(v) # the view is of type 'C'
+```
+
+```text title="Out[2]"
+<class '__main__.C'>
+```
+
+```python title="In [3]"
+v is c_arr # but it's a new instance
+```
+
+```text title="Out[3]"
+False
+```
+
+スライスは、元の`c_arr`のデータへの*ビュー*です。そのため、ndarrayからビューを取ると、元のデータを指す、同じクラスの新しいndarrayが返されます。
+
+ndarrayを使っていてこのようなビューが必要になる場面は、ほかにもあります。配列のコピー（`c_arr.copy()`）、ufuncの出力の配列の作成（[ufuncとその他の関数のための`__array_wrap__`](#array-wrap-for-ufuncs-and-other-functions)も参照）、縮約のメソッド（`c_arr.mean()`など）です。
+
+## ビューのキャストとテンプレートからの新規作成の関係 {/* #relationship-of-view-casting-and-new-from-template */}
+
+この2つの経路は、どちらも同じ仕組みを使います。ここで区別するのは、メソッドへの入力が異なるためです。具体的には、[ビューのキャスト](#view-casting)は、ndarrayの任意のサブクラスになり得るものから、自分の配列型の新しいインスタンスを作成したことを意味します。[テンプレートからの新規作成](#creating-new-from-template)は、既存のインスタンスから自分のクラスの新しいインスタンスを作成したことを意味し、例えば、自分のサブクラスに固有の属性をコピーできます。
+
+## サブクラス化への影響 {/* #implications-for-subclassing */}
+
+ndarrayをサブクラス化する場合は、自分の配列型の明示的な構築だけでなく、[ビューのキャスト](#view-casting)や[テンプレートからの新規作成](#creating-new-from-template)にも対応する必要があります。NumPyにはそのための仕組みがあり、サブクラス化が少し標準的でなくなるのは、この仕組みのためです。
+
+サブクラスでビューとテンプレートからの新規作成を支えるためにndarrayが使う仕組みには、2つの側面があります。
+
+1つ目は、オブジェクトの初期化の主な作業に、より一般的な`__init__`メソッドではなく`ndarray.__new__`メソッドを使うことです。2つ目は、`__array_finalize__`メソッドを使うことです。これにより、ビューやテンプレートからの新しいインスタンスが作られたあとに、サブクラスが後処理をできるようになります。
+
+### Pythonの`__new__`と`__init__`の簡単な入門 {/* #a-brief-python-primer-on-new-and-init */}
+
+`__new__`はPythonの標準のメソッドで、存在する場合は、クラスのインスタンスを作成するときに`__init__`より前に呼び出されます。詳細は[Pythonの`__new__`のドキュメント](https://docs.python.org/ja/3/reference/datamodel.html#object.__new__)を参照してください。
+
+例えば、次のPythonコードを考えます。
+
+```python title="In [4]"
+class C:
+    def __new__(cls, *args):
+        print('Cls in __new__:', cls)
+        print('Args in __new__:', args)
+        # The `object` type __new__ method takes a single argument.
+        return object.__new__(cls)
+    def __init__(self, *args):
+        print('type(self) in __init__:', type(self))
+        print('Args in __init__:', args)
+```
+
+これは次のように動作します。
+
+```python title="In [5]"
+c = C('hello')
+```
+
+```text title="Out[5]"
+Cls in __new__: <class '__main__.C'>
+Args in __new__: ('hello',)
+type(self) in __init__: <class '__main__.C'>
+Args in __init__: ('hello',)
+```
+
+`C('hello')`を呼び出すと、`__new__`メソッドは、第1引数として自身のクラスを、続いて渡された引数である文字列`'hello'`を受け取ります。Pythonは`__new__`を呼び出したあと、通常は（後述）`__init__`メソッドを呼び出します。このとき、`__new__`の出力（クラスのインスタンスになっています）が第1引数になり、渡された引数がそれに続きます。
+
+見てのとおり、オブジェクトは`__new__`メソッドでも`__init__`メソッドでも、その両方でも初期化できます。実際、ndarrayには`__init__`メソッドがありません。すべての初期化を`__new__`メソッドで行っているためです。
+
+なぜ普通の`__init__`だけでなく`__new__`を使うのでしょうか。それは、ndarrayのように、別のクラスのオブジェクトを返せるようにしたい場合があるためです。次の例を考えます。
+
+```python
+class D(C):
+    def __new__(cls, *args):
+        print('D cls is:', cls)
+        print('D args in __new__:', args)
+        return C.__new__(C, *args)
+
+    def __init__(self, *args):
+        # we never get here
+        print('In D __init__')
+```
+
+これは次のように動作します。
+
+```python title="In [6]"
+obj = D('hello')
+```
+
+```text title="Out[6]"
+D cls is: <class 'D'>
+D args in __new__: ('hello',)
+Cls in __new__: <class 'C'>
+Args in __new__: ('hello',)
+```
+
+```python title="In [7]"
+type(obj)
+```
+
+```text title="Out[7]"
+<class 'C'>
+```
+
+`C`の定義は前と同じですが、`D`では、`__new__`メソッドが`D`ではなくクラス`C`のインスタンスを返します。`D`の`__init__`メソッドが呼び出されないことに注意してください。一般に、`__new__`メソッドが、それが定義されているクラス以外のクラスのオブジェクトを返すと、そのクラスの`__init__`メソッドは呼び出されません。
+
+ndarrayクラスのサブクラスは、この方法で、クラスの型を保ったビューを返せるようになっています。ビューを取ると、ndarrayの標準の仕組みは、次のような処理で新しいndarrayオブジェクトを作成します。
+
+```python
+obj = ndarray.__new__(subtype, shape, ...
+```
+
+ここで`subtype`はサブクラスです。そのため、返されるビューは、クラス`ndarray`ではなく、サブクラスと同じクラスになります。
+
+これで同じ型のビューを返すという問題は解決しますが、新しい問題が生まれます。ndarrayの仕組みは、ビューを取る標準のメソッドの中で、この方法でクラスを設定できます。しかし、ndarrayの`__new__`メソッドは、属性の設定など、自分の`__new__`メソッドで行ったことを何も知りません（余談ですが、それならなぜ`obj = subdtype.__new__(...`を呼び出さないのでしょうか。同じ呼び出しシグネチャの`__new__`メソッドがあるとは限らないためです）。
+
+### `__array_finalize__`の役割 {/* #the-role-of-array-finalize */}
+
+`__array_finalize__`は、新しいインスタンスが作られるさまざまな方法にサブクラスが対応できるように、numpyが提供している仕組みです。
+
+サブクラスのインスタンスは、次の3つの方法で作られることを思い出してください。
+
+1. 明示的なコンストラクターの呼び出し（`obj = MySubClass(params)`）。通常の順番どおり、`MySubClass.__new__`が呼び出され、次に（存在すれば）`MySubClass.__init__`が呼び出されます。
+2. [ビューのキャスト](#view-casting)
+3. [テンプレートからの新規作成](#creating-new-from-template)
+
+`MySubClass.__new__`メソッドは、明示的なコンストラクターの呼び出しの場合にしか呼び出されません。そのため、ビューのキャストとテンプレートからの新規作成への対応を、`MySubClass.__new__`や`MySubClass.__init__`に任せることはできません。一方、`MySubClass.__array_finalize__`は、オブジェクトを作成する3つの方法すべてで呼び出されます。そのため、オブジェクトの作成に伴う雑務は、通常ここに置きます。
+
+- 明示的なコンストラクターの呼び出しでは、サブクラスは、自身のクラスの新しいndarrayインスタンスを作成する必要があります。実際には、コードの作者が`ndarray.__new__(MySubClass,...)`を呼び出すか、クラス階層に対応した`super().__new__(cls, ...)`を呼び出すか、既存の配列をビューのキャストで変換する（後述）必要があります。
+- ビューのキャストとテンプレートからの新規作成では、`ndarray.__new__(MySubClass,...`に相当する処理がCのレベルで呼び出されます。
+
+`__array_finalize__`が受け取る引数は、上に挙げたインスタンスの作成方法3つのそれぞれで異なります。
+
+次のコードを使うと、呼び出しの順番と引数を確認できます。
+
+```python
+import numpy as np
+
+class C(np.ndarray):
+    def __new__(cls, *args, **kwargs):
+        print('In __new__ with class %s' % cls)
+        return super().__new__(cls, *args, **kwargs)
+
+    def __init__(self, *args, **kwargs):
+        # in practice you probably will not need or want an __init__
+        # method for your subclass
+        print('In __init__ with class %s' % self.__class__)
+
+    def __array_finalize__(self, obj):
+        print('In array_finalize:')
+        print('   self type is %s' % type(self))
+        print('   obj type is %s' % type(obj))
+```
+
+実行すると次のようになります。
+
+```python title="In [8]"
+c = C((10,))
+```
+
+```text title="Out[8]"
+In __new__ with class <class 'C'>
+In array_finalize:
+   self type is <class 'C'>
+   obj type is <type 'NoneType'>
+In __init__ with class <class 'C'>
+```
+
+```python title="In [9]"
+a = np.arange(10)
+cast_a = a.view(C)
+```
+
+```text title="Out[9]"
+In array_finalize:
+   self type is <class 'C'>
+   obj type is <type 'numpy.ndarray'>
+```
+
+```python title="In [10]"
+cv = c[:1]
+```
+
+```text title="Out[10]"
+In array_finalize:
+   self type is <class 'C'>
+   obj type is <class 'C'>
+```
+
+`__array_finalize__`のシグネチャは次のとおりです。
+
+```python
+def __array_finalize__(self, obj):
+```
+
+`ndarray.__new__`に渡る`super`の呼び出しは、`__array_finalize__`に、自分のクラスの新しいオブジェクト（`self`）と、ビューの取得元のオブジェクト（`obj`）を渡すことがわかります。上の出力からわかるように、`self`は常に、新しく作成されたサブクラスのインスタンスです。`obj`の型は、インスタンスの作成方法3つで次のように異なります。
+
+- 明示的なコンストラクターから呼び出された場合、`obj`は`None`です。
+- ビューのキャストから呼び出された場合、`obj`は、自分のサブクラスを含む、ndarrayの任意のサブクラスのインスタンスになり得ます。
+- テンプレートからの新規作成で呼び出された場合、`obj`は自分のサブクラスの別のインスタンスで、新しい`self`インスタンスを更新するために使えます。
+
+新しいインスタンスの作成に必ず立ち会うメソッドは`__array_finalize__`だけなので、新しいオブジェクトの属性にデフォルト値を設定するなどの作業は、ここで行うのが適切です。
+
+例を見ると、もっとわかりやすくなるでしょう。
+
+## 簡単な例：ndarrayに属性を追加する {/* #simple-example-adding-an-extra-attribute-to-ndarray */}
+
+```python
+import numpy as np
+
+class InfoArray(np.ndarray):
+
+    def __new__(subtype, shape, dtype=np.float64, buffer=None, offset=0,
+                strides=None, order=None, info=None):
+        # Create the ndarray instance of our type, given the usual
+        # ndarray input arguments.  This will call the standard
+        # ndarray constructor, but return an object of our type.
+        # It also triggers a call to InfoArray.__array_finalize__
+        obj = super().__new__(subtype, shape, dtype,
+                              buffer, offset, strides, order)
+        # set the new 'info' attribute to the value passed
+        obj.info = info
+        # Finally, we must return the newly created object:
+        return obj
+
+    def __array_finalize__(self, obj):
+        # ``self`` is a new object resulting from
+        # ndarray.__new__(InfoArray, ...), therefore it only has
+        # attributes that the ndarray.__new__ constructor gave it -
+        # i.e. those of a standard ndarray.
+        #
+        # We could have got to the ndarray.__new__ call in 3 ways:
+        # From an explicit constructor - e.g. InfoArray():
+        #    obj is None
+        #    (we're in the middle of the InfoArray.__new__
+        #    constructor, and self.info will be set when we return to
+        #    InfoArray.__new__)
+        if obj is None: return
+        # From view casting - e.g arr.view(InfoArray):
+        #    obj is arr
+        #    (type(obj) can be InfoArray)
+        # From new-from-template - e.g infoarr[:3]
+        #    type(obj) is InfoArray
+        #
+        # Note that it is here, rather than in the __new__ method,
+        # that we set the default value for 'info', because this
+        # method sees all creation of default objects - with the
+        # InfoArray.__new__ constructor, but also with
+        # arr.view(InfoArray).
+        self.info = getattr(obj, 'info', None)
+        # We do not need to return anything
+```
+
+このオブジェクトは次のように使います。
+
+```python title="In [11]"
+obj = InfoArray(shape=(3,)) # explicit constructor
+type(obj)
+```
+
+```text title="Out[11]"
+<class 'InfoArray'>
+```
+
+```python title="In [12]"
+obj.info is None
+```
+
+```text title="Out[12]"
+True
+```
+
+```python title="In [13]"
+obj = InfoArray(shape=(3,), info='information')
+obj.info
+```
+
+```text title="Out[13]"
+'information'
+```
+
+```python title="In [14]"
+v = obj[1:] # new-from-template - here - slicing
+type(v)
+```
+
+```text title="Out[14]"
+<class 'InfoArray'>
+```
+
+```python title="In [15]"
+v.info
+```
+
+```text title="Out[15]"
+'information'
+```
+
+```python title="In [16]"
+arr = np.arange(10)
+cast_arr = arr.view(InfoArray) # view casting
+type(cast_arr)
+```
+
+```text title="Out[16]"
+<class 'InfoArray'>
+```
+
+```python title="In [17]"
+cast_arr.info is None
+```
+
+```text title="Out[17]"
+True
+```
+
+このクラスはあまり役に立ちません。バッファや形状などを渡すことも含めて、コンストラクターが元のndarrayオブジェクトと同じだからです。通常のnumpyの呼び出しである`np.array`で作った既存のndarrayを受け取ってオブジェクトを返すコンストラクターのほうが、おそらく望ましいでしょう。
+
+## もう少し現実的な例：既存の配列に属性を追加する {/* #slightly-more-realistic-example-attribute-added-to-existing-array */}
+
+次のクラスは、すでに存在する標準のndarrayを受け取って、自分の型にキャストし、属性を追加します。
+
+```python
+import numpy as np
+
+class RealisticInfoArray(np.ndarray):
+
+    def __new__(cls, input_array, info=None):
+        # Input array is an already formed ndarray instance
+        # We first cast to be our class type
+        obj = np.asarray(input_array).view(cls)
+        # add the new attribute to the created instance
+        obj.info = info
+        # Finally, we must return the newly created object:
+        return obj
+
+    def __array_finalize__(self, obj):
+        # see InfoArray.__array_finalize__ for comments
+        if obj is None: return
+        self.info = getattr(obj, 'info', None)
+```
+
+使うと次のようになります。
+
+```python title="In [18]"
+arr = np.arange(5)
+obj = RealisticInfoArray(arr, info='information')
+type(obj)
+```
+
+```text title="Out[18]"
+<class 'RealisticInfoArray'>
+```
+
+```python title="In [19]"
+obj.info
+```
+
+```text title="Out[19]"
+'information'
+```
+
+```python title="In [20]"
+v = obj[1:]
+type(v)
+```
+
+```text title="Out[20]"
+<class 'RealisticInfoArray'>
+```
+
+```python title="In [21]"
+v.info
+```
+
+```text title="Out[21]"
+'information'
+```
+
+## ufuncのための`__array_ufunc__` {/* #array-ufunc-for-ufuncs */}
+
+サブクラスは、デフォルトの`ndarray.__array_ufunc__`メソッドをオーバーライドすることで、numpyのufuncが適用されたときの動作を変えられます。このメソッドはufuncの*代わりに*実行され、操作の結果を返すか、要求された操作が実装されていない場合は[NotImplemented](https://docs.python.org/ja/3/library/constants.html#NotImplemented)を返します。
+
+`__array_ufunc__`のシグネチャは次のとおりです。
+
+```python
+def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+```
+
+- *ufunc*は、呼び出されたufuncオブジェクトです。
+- *method*は、ufuncがどのように呼び出されたかを示す文字列です。直接呼び出されたことを示す`"__call__"`か、[メソッド](https://numpy.org/doc/stable/reference/ufuncs.html#ufuncs-methods)の`"reduce"`、`"accumulate"`、`"reduceat"`、`"outer"`、`"at"`のどれかです。
+- *inputs*は、`ufunc`の入力の引数のタプルです。
+- *kwargs*は、関数に渡された省略可能な引数やキーワード引数を含みます。`out`引数も含まれ、これは常にタプルに入っています。
+
+典型的な実装では、自分のクラスのインスタンスである入力や出力を変換し、すべてを`super()`でスーパークラスに渡し、必要であれば逆の変換をしてから結果を返します。次の例は、`_core/tests/test_umath.py`のテストケース`test_ufunc_override_with_super`から取ったものです。
+
+```python
+input numpy as np
+
+class A(np.ndarray):
+    def __array_ufunc__(self, ufunc, method, *inputs, out=None, **kwargs):
+        args = []
+        in_no = []
+        for i, input_ in enumerate(inputs):
+            if isinstance(input_, A):
+                in_no.append(i)
+                args.append(input_.view(np.ndarray))
+            else:
+                args.append(input_)
+
+        outputs = out
+        out_no = []
+        if outputs:
+            out_args = []
+            for j, output in enumerate(outputs):
+                if isinstance(output, A):
+                    out_no.append(j)
+                    out_args.append(output.view(np.ndarray))
+                else:
+                    out_args.append(output)
+            kwargs['out'] = tuple(out_args)
+        else:
+            outputs = (None,) * ufunc.nout
+
+        info = {}
+        if in_no:
+            info['inputs'] = in_no
+        if out_no:
+            info['outputs'] = out_no
+
+        results = super().__array_ufunc__(ufunc, method, *args, **kwargs)
+        if results is NotImplemented:
+            return NotImplemented
+
+        if method == 'at':
+            if isinstance(inputs[0], A):
+                inputs[0].info = info
+            return
+
+        if ufunc.nout == 1:
+            results = (results,)
+
+        results = tuple((np.asarray(result).view(A)
+                         if output is None else output)
+                        for result, output in zip(results, outputs))
+        if results and isinstance(results[0], A):
+            results[0].info = info
+
+        return results[0] if len(results) == 1 else results
+```
+
+このクラスは、実際には興味深いことを何もしません。自分のインスタンスを通常のndarrayに変換し（そうしなければ無限再帰になります）、どの入力と出力を変換したかを示す`info`辞書を追加するだけです。例えば、次のようになります。
+
+```python title="In [22]"
+a = np.arange(5.).view(A)
+b = np.sin(a)
+b.info
+```
+
+```text title="Out[22]"
+{'inputs': [0]}
+```
+
+```python title="In [23]"
+b = np.sin(np.arange(5.), out=(a,))
+b.info
+```
+
+```text title="Out[23]"
+{'outputs': [0]}
+```
+
+```python title="In [24]"
+a = np.arange(5.).view(A)
+b = np.ones(1).view(A)
+c = a + b
+c.info
+```
+
+```text title="Out[24]"
+{'inputs': [0, 1]}
+```
+
+```python title="In [25]"
+a += b
+a.info
+```
+
+```text title="Out[25]"
+{'inputs': [0, 1], 'outputs': [0]}
+```
+
+別の方法として、`super`の呼び出しの代わりに`getattr(ufunc, methods)(*inputs, **kwargs)`を使うこともできます。この例では結果は同じですが、別のオペランドも`__array_ufunc__`を定義している場合は違いが出ます。例えば、`np.add(a, b)`を評価するとき、`b`が、オーバーライドを持つ別のクラス`B`のインスタンスだとします。例のように`super`を使うと、`ndarray.__array_ufunc__`は、`b`がオーバーライドを持つこと、つまり自分では結果を評価できないことに気づきます。そのため、`ndarray.__array_ufunc__`は`NotImplemented`を返し、クラス`A`も同じく`NotImplemented`を返します。その後、制御は`b`に渡ります。`b`は、こちらの扱い方を知っていて結果を返すか、知らずに`NotImplemented`を返して`TypeError`を発生させるかのどちらかです。
+
+代わりに、`super`の呼び出しを`getattr(ufunc, method)`に置き換えると、実質的に`np.add(a.view(np.ndarray), b)`を実行することになります。この場合も`B.__array_ufunc__`が呼び出されますが、今度はもう一方の引数が`ndarray`に見えます。おそらく`B`はその扱い方を知っていて、クラス`B`の新しいインスタンスを返します。この例のクラスはそれに対応する作りになっていませんが、例えば`__array_ufunc__`を使って`MaskedArray`を再実装する場合は、これが最善の方法かもしれません。
+
+最後に、`super`を使う方法が適しているクラスであれば、クラス階層を構築しやすくなるという利点があります。例えば、別のクラス`B`も`__array_ufunc__`の実装で`super`を使っていて、両方に依存するクラス`C`、つまり`class C(A, B)`を作ったとします（簡単にするため、`__array_ufunc__`はさらにオーバーライドしないとします）。すると、`C`のインスタンスに対するufuncはすべて`A.__array_ufunc__`に渡り、`A`の`super`の呼び出しは`B.__array_ufunc__`に、`B`の`super`の呼び出しは`ndarray.__array_ufunc__`に渡ります。このようにして、`A`と`B`が協調できます。
+
+## ufuncとその他の関数のための`__array_wrap__` {/* #array-wrap-for-ufuncs-and-other-functions */}
+
+numpy 1.13より前は、ufuncの動作を調整する方法は`__array_wrap__`と`__array_prepare__`（後者は現在では削除されています）しかありませんでした。この2つではufuncの出力の型を変えられましたが、`__array_ufunc__`とは異なり、入力は何も変えられませんでした。いずれは非推奨にすることが望まれていますが、`__array_wrap__`は、`squeeze`のようなnumpyのほかの関数やメソッドでも使われているため、現時点では、完全に機能させるためにまだ必要です。
+
+概念的には、`__array_wrap__`は「処理を締めくくる」ものです。つまり、サブクラスが戻り値の型を設定し、属性やメタデータを更新できるようにします。例を使って、この動作を示します。まず、より単純な例のサブクラスに戻りますが、名前を変え、print文をいくつか加えます。
+
+```python
+import numpy as np
+
+class MySubClass(np.ndarray):
+
+    def __new__(cls, input_array, info=None):
+        obj = np.asarray(input_array).view(cls)
+        obj.info = info
+        return obj
+
+    def __array_finalize__(self, obj):
+        print('In __array_finalize__:')
+        print('   self is %s' % repr(self))
+        print('   obj is %s' % repr(obj))
+        if obj is None: return
+        self.info = getattr(obj, 'info', None)
+
+    def __array_wrap__(self, out_arr, context=None, return_scalar=False):
+        print('In __array_wrap__:')
+        print('   self is %s' % repr(self))
+        print('   arr is %s' % repr(out_arr))
+        # then just call the parent
+        return super().__array_wrap__(self, out_arr, context, return_scalar)
+```
+
+新しい配列のインスタンスに対してufuncを実行します。
+
+```python title="In [26]"
+obj = MySubClass(np.arange(5), info='spam')
+```
+
+```text title="Out[26]"
+In __array_finalize__:
+   self is MySubClass([0, 1, 2, 3, 4])
+   obj is array([0, 1, 2, 3, 4])
+```
+
+```python title="In [27]"
+arr2 = np.arange(5)+1
+ret = np.add(arr2, obj)
+```
+
+```text title="Out[27]"
+In __array_wrap__:
+   self is MySubClass([0, 1, 2, 3, 4])
+   arr is array([1, 3, 5, 7, 9])
+In __array_finalize__:
+   self is MySubClass([1, 3, 5, 7, 9])
+   obj is MySubClass([0, 1, 2, 3, 4])
+```
+
+```python title="In [28]"
+ret
+```
+
+```text title="Out[28]"
+MySubClass([1, 3, 5, 7, 9])
+```
+
+```python title="In [29]"
+ret.info
+```
+
+```text title="Out[29]"
+'spam'
+```
+
+ufunc（`np.add`）が、`self`を`obj`、`out_arr`を加算の結果（ndarray）として、`__array_wrap__`メソッドを呼び出していることに注目してください。次に、デフォルトの`__array_wrap__`（`ndarray.__array_wrap__`）が、結果をクラス`MySubClass`にキャストし、`__array_finalize__`を呼び出しました。そのため、`info`属性がコピーされています。これはすべてCのレベルで行われました。
+
+とはいえ、好きなことを何でもできます。
+
+```python
+class SillySubClass(np.ndarray):
+
+    def __array_wrap__(self, arr, context=None, return_scalar=False):
+        return 'I lost your data'
+```
+
+```python title="In [30]"
+arr1 = np.arange(5)
+obj = arr1.view(SillySubClass)
+arr2 = np.arange(5)
+ret = np.multiply(obj, arr2)
+ret
+```
+
+```text title="Out[30]"
+'I lost your data'
+```
+
+このように、サブクラスに専用の`__array_wrap__`メソッドを定義すると、ufuncの出力を調整できます。`__array_wrap__`メソッドには、`self`と、ufuncやその他のNumPyの関数の結果である引数、省略可能なパラメーター*context*が必要です。このパラメーターは、ufuncからは3要素のタプル（ufuncの名前、ufuncの引数、ufuncの定義域）として渡されますが、numpyのほかの関数からは渡されません。上で見たように、別のものを返すこともできますが、`__array_wrap__`は、それが含まれるクラスのインスタンスを返すべきです。実装の例は、マスク付き配列のサブクラスを参照してください。`__array_wrap__`には、常にNumPyの配列が渡されます。それはサブクラス（通常は呼び出し元のサブクラス）のこともあれば、そうでないこともあります。
+
+## その他の注意点：独自の`__del__`メソッドとndarray.base {/* #extra-gotchas-custom-del-methods-and-ndarray-base */}
+
+ndarrayが解決している問題の1つに、ndarrayとそのビューのメモリの所有権を追跡することがあります。ndarrayの`arr`を作成し、`v = arr[1:]`でスライスを取った場合を考えます。この2つのオブジェクトは同じメモリを見ています。NumPyは、ある配列やビューのデータがどこから来たのかを、`base`属性で追跡します。
+
+```python title="In [31]"
+arr = np.zeros((4,))
+arr.base is None
+```
+
+```text title="Out[31]"
+True
+```
+
+```python title="In [32]"
+v1 = arr[1:]
+v1.base is arr
+```
+
+```text title="Out[32]"
+True
+```
+
+```python title="In [33]"
+v2 = v1[1:]
+v2.base is arr
+```
+
+```text title="Out[33]"
+True
+```
+
+一般に、この例の`arr`のように配列が自分のメモリを所有している場合、`arr.base`はNoneになります。ただし、これにはいくつか例外があります。詳細はnumpyの書籍を参照してください。
+
+`base`属性は、それがビューなのか元の配列なのかを見分けるのに役立ちます。これは、サブクラス化した配列が削除されるときに、特定の後始末をするかどうかを知る必要がある場合に役立ちます。例えば、元の配列が削除されるときだけ後始末をして、ビューのときはしたくないことがあります。これがどのように機能するかの例は、`numpy._core`の`memmap`クラスを参照してください。
+
+## サブクラス化と下流の互換性 {/* #subclassing-and-downstream-compatibility */}
+
+`ndarray`をサブクラス化したり、`ndarray`のインターフェイスをまねたダックタイプを作成したりする場合、そのAPIをnumpyのAPIにどれだけ合わせるかを決めるのは、作者の責任です。便利なように、対応する`ndarray`のメソッドがあるnumpyの関数の多く（`sum`、`mean`、`take`、`reshape`など）は、関数の第1引数に同じ名前のメソッドがあるかどうかを調べます。存在する場合は、引数をnumpyの配列に強制変換する代わりに、そのメソッドを呼び出します。
+
+例えば、サブクラスやダックタイプをnumpyの`sum`関数と互換にしたい場合、そのオブジェクトの`sum`メソッドのシグネチャは次のようにします。
+
+```python
+def sum(self, axis=None, dtype=None, out=None, keepdims=False):
+...
+```
+
+これは`np.sum`のメソッドシグネチャとまったく同じです。そのため、利用者がこのオブジェクトに対して`np.sum`を呼び出すと、numpyはオブジェクト自身の`sum`メソッドを呼び出し、シグネチャに並んだこれらの引数を渡します。シグネチャは互いに完全に互換なので、エラーは発生しません。
+
+一方、このシグネチャから外れて、次のようにしたとします。
+
+```python
+def sum(self, axis=None, dtype=None):
+...
+```
+
+このオブジェクトは、もう`np.sum`と互換ではありません。`np.sum`を呼び出すと、想定外の引数`out`と`keepdims`が渡され、TypeErrorが発生するためです。
+
+numpyとその後のバージョン（新しいキーワード引数が追加される可能性があります）との互換性を保ちたいけれども、numpyの引数をすべて公開したくはない場合は、関数のシグネチャで`**kwargs`を受け取るようにします。次に例を示します。
+
+```python
+def sum(self, axis=None, dtype=None, **unused_kwargs):
+...
+```
+
+このオブジェクトは、再び`np.sum`と互換になります。余分な引数（`axis`でも`dtype`でもないキーワード）は、`**unused_kwargs`パラメーターに入って見えなくなるためです。

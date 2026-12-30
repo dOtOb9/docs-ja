@@ -29,7 +29,7 @@ title: "group by：分割-適用-結合"
   - 要素が少ししかないグループのデータを捨てる
   - グループの合計や平均に基づいてデータを絞り込む
 
-これらの操作の多くは、GroupByオブジェクトに定義されています。[集約のAPI](./basics.mdx#aggregation-api)、[ウィンドウのAPI](https://pandas.pydata.org/docs/user_guide/window.html#window-overview)、[リサンプリングのAPI](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-aggregate)の操作に似ています。
+これらの操作の多くは、GroupByオブジェクトに定義されています。[集約のAPI](./basics.mdx#aggregation-api)、[ウィンドウのAPI](./window.mdx#overview)、[リサンプリングのAPI](./timeseries.mdx#aggregation)の操作に似ています。
 
 操作によっては、これらの分類のどれにも当てはまらないことや、いくつかの組み合わせになることがあります。そのような場合は、GroupByの`apply`メソッドを使って計算できるかもしれません。このメソッドは、適用の段階の結果を調べ、上の3つの分類のどれにも当てはまらない場合は、結果を妥当な形で1つにまとめようとします。
 
@@ -49,7 +49,7 @@ GROUP BY Column1, Column2
 
 pandasは、このような操作を自然に、簡単に書けるようにすることを目指しています。GroupByの機能を分野ごとに説明した後、単純ではない例や使い道を紹介します。
 
-いくつかの高度な使い方は、[クックブック](https://pandas.pydata.org/docs/user_guide/cookbook.html#cookbook-grouping)を参照してください。
+いくつかの高度な使い方は、[クックブック](./cookbook.mdx#grouping)を参照してください。
 
 ## オブジェクトをグループに分割する {/* #splitting-an-object-into-groups */}
 
@@ -701,7 +701,7 @@ for name, group in df.groupby(['A', 'B']):
 4  foo  two  1.193555 -0.441652
 ```
 
-[リサンプリングしたグループの反復](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-iterating-label)も参照してください。
+[リサンプリングしたグループの反復](./timeseries.mdx#iterating-through-groups)も参照してください。
 
 ## グループを選択する {/* #selecting-a-group */}
 
@@ -992,7 +992,7 @@ df.groupby(["A", "B"]).agg("sum").reset_index()
 
 :::warning
 
-UDFで集約するとき、UDFは渡された`Series`を変更してはいけません。詳しくは[UDFによる変更](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-udf-mutation)を参照してください。
+UDFで集約するとき、UDFは渡された`Series`を変更してはいけません。詳しくは[UDFによる変更](./gotchas.mdx#mutating-with-user-defined-function-udf-methods)を参照してください。
 
 :::
 
@@ -1423,7 +1423,7 @@ leopard      138.2
 
 - グループの塊と同じ大きさか、グループの塊の大きさにブロードキャスト可能な結果を返す（たとえばスカラー。`grouped.transform(lambda x: x.iloc[-1])`）
 - グループの塊に対して、列ごとに動作する。変換は、chunk.applyを使って最初のグループの塊に適用される
-- グループの塊に対して、その場での操作を行わない。グループの塊は不変なものとして扱うこと。グループの塊を変更すると、予期しない結果になることがある。詳しくは[UDFによる変更](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-udf-mutation)を参照
+- グループの塊に対して、その場での操作を行わない。グループの塊は不変なものとして扱うこと。グループの塊を変更すると、予期しない結果になることがある。詳しくは[UDFによる変更](./gotchas.mdx#mutating-with-user-defined-function-udf-methods)を参照
 - （省略可能）グループの塊全体のすべての列を一度に処理する。これに対応していれば、*2つ目*の塊から高速な処理が使われる
 
 :::note
@@ -2143,7 +2143,7 @@ df.groupby("A", group_keys=False).apply(lambda x: x)
 
 ## Numbaによる高速化 {/* #numba-accelerated-routines */}
 
-任意の依存ライブラリとして[Numba](https://numba.pydata.org/)がインストールされている場合、`transform`メソッドと`aggregate`メソッドで、`engine='numba'`引数と`engine_kwargs`引数を使えます。引数の一般的な使い方と性能についての注意は、[Numbaによる性能の向上](https://pandas.pydata.org/docs/user_guide/enhancingperf.html#enhancingperf-numba)を参照してください。
+任意の依存ライブラリとして[Numba](https://numba.pydata.org/)がインストールされている場合、`transform`メソッドと`aggregate`メソッドで、`engine='numba'`引数と`engine_kwargs`引数を使えます。引数の一般的な使い方と性能についての注意は、[Numbaによる性能の向上](./enhancingperf.mdx#numba-jit-compilation)を参照してください。
 
 関数のシグネチャは、**正確に**`values, index`で始まっていなければなりません。各グループに属するデータが`values`に、グループのインデックスが`index`に渡されるからです。
 
@@ -2783,11 +2783,11 @@ dtype: object
 
 ![Group by: split-apply-combine：図2](./img/groupby-02.png)
 
-`boxplot`を呼び出した結果は辞書で、キーはグループ化した列`g`の値（「A」と「B」）です。結果の辞書の値は、`boxplot`の`return_type`キーワードで制御できます。詳しくは[可視化のドキュメント](https://pandas.pydata.org/docs/user_guide/visualization.html#visualization-box)を参照してください。
+`boxplot`を呼び出した結果は辞書で、キーはグループ化した列`g`の値（「A」と「B」）です。結果の辞書の値は、`boxplot`の`return_type`キーワードで制御できます。詳しくは[可視化のドキュメント](./visualization.mdx#box-plots)を参照してください。
 
 :::warning
 
-歴史的な理由から、`df.groupby("g").boxplot()`は`df.boxplot(by="g")`と同じではありません。説明は[こちら](https://pandas.pydata.org/docs/user_guide/visualization.html#visualization-box-return)を参照してください。
+歴史的な理由から、`df.groupby("g").boxplot()`は`df.boxplot(by="g")`と同じではありません。説明は[こちら](./visualization.mdx#visualization-box-return)を参照してください。
 
 :::
 
@@ -2859,7 +2859,7 @@ Store_2 Product_1  32.972837  5.237589
 
 ### 複数の列の因子化 {/* #multi-column-factorization */}
 
-[`DataFrameGroupBy.ngroup()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.ngroup.html)を使うと、[`factorize()`](https://pandas.pydata.org/docs/reference/api/pandas.factorize.html)（詳しくは[形状の変更のAPI](./reshaping.mdx#factorize)で説明しています）と似た方法で、グループについての情報を取り出せます。しかも、型や元が異なる複数の列に自然に適用できます。これは、グループの行の内容よりも行どうしの関係のほうが重要な場合に、処理の途中のカテゴリカルのような段階として役立ちます。整数による符号化だけを受け付けるアルゴリズムへの入力としても役立ちます（カテゴリカルデータ全般へのpandasの対応については、[カテゴリカルデータの紹介](https://pandas.pydata.org/docs/user_guide/categorical.html#categorical)と[APIのドキュメント](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-categorical)を参照してください）。
+[`DataFrameGroupBy.ngroup()`](https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.ngroup.html)を使うと、[`factorize()`](https://pandas.pydata.org/docs/reference/api/pandas.factorize.html)（詳しくは[形状の変更のAPI](./reshaping.mdx#factorize)で説明しています）と似た方法で、グループについての情報を取り出せます。しかも、型や元が異なる複数の列に自然に適用できます。これは、グループの行の内容よりも行どうしの関係のほうが重要な場合に、処理の途中のカテゴリカルのような段階として役立ちます。整数による符号化だけを受け付けるアルゴリズムへの入力としても役立ちます（カテゴリカルデータ全般へのpandasの対応については、[カテゴリカルデータの紹介](./categorical.mdx)と[APIのドキュメント](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-categorical)を参照してください）。
 
 ```python title="In [163]"
 dfg = pd.DataFrame({"A": [1, 1, 2, 3, 2], "B": list("aaaba")})

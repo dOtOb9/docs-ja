@@ -1769,9 +1769,9 @@ array([0, 1, 2, 0], dtype=int8)
 
 ## データの読み書き {/* #getting-data-in-out */}
 
-`category` dtypeを含むデータは、`HDFStore`に書き込めます。例と注意点は[こちら](https://pandas.pydata.org/docs/user_guide/io.html#io-hdf5-categorical)を参照してください。
+`category` dtypeを含むデータは、`HDFStore`に書き込めます。例と注意点は[こちら](./io.mdx#categorical-data)を参照してください。
 
-*Stata*形式のファイルへの書き込みと、ファイルからの読み込みもできます。例と注意点は[こちら](https://pandas.pydata.org/docs/user_guide/io.html#io-stata-categorical)を参照してください。
+*Stata*形式のファイルへの書き込みと、ファイルからの読み込みもできます。例と注意点は[こちら](./io.mdx#categorical-data-1)を参照してください。
 
 CSVファイルに書き込むとデータが変換され、カテゴリカルについての情報（カテゴリーと順序）は実質的にすべて失われます。そのため、CSVファイルを読み戻した場合は、関係する列を`category`に変換し直し、正しいカテゴリーとその順序を割り当てる必要があります。
 

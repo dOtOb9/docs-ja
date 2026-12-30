@@ -472,7 +472,7 @@ TypeError: boolean value of NA is ambiguous
 
 代わりに、ビット演算子`&`、`|`、`~`を使ってください。これらは`__and__`、`__or__`、`__invert__`を呼び出し、上で説明したクリーネの論理に従います。
 
-`if`文で[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)オブジェクトを使うときにも、似た状況が生じます。[pandasでのif文と真偽値の判定](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-truth)を参照してください。
+`if`文で[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)オブジェクトを使うときにも、似た状況が生じます。[pandasでのif文と真偽値の判定](./gotchas.mdx#using-if-truth-statements-with-pandas)を参照してください。
 
 NULL許容の配列をNumPyに変換すると、結果のobject dtypeの配列に[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)が残ります。そのため、ブール値の結果を作らなければならないNumPyの操作でも、同じ`TypeError`になります。よくあるのは、要素ごとの比較です。NumPyは要素の組をそれぞれ比較し、欠損している要素については[`NA`](https://pandas.pydata.org/docs/reference/api/pandas.NA.html)を受け取り、結果をbool dtypeに変換するときに失敗します。
 

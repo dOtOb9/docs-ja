@@ -20,9 +20,9 @@ PythonとNumPyのインデックス指定演算子`[]`と属性演算子`.`を�
 
 :::
 
-`MultiIndex`と、より高度なインデックス指定については、[MultiIndexと高度なインデックス指定](https://pandas.pydata.org/docs/user_guide/advanced.html#advanced)を参照してください。
+`MultiIndex`と、より高度なインデックス指定については、[MultiIndexと高度なインデックス指定](./advanced.mdx)を参照してください。
 
-いくつかの高度な使い方は、[クックブック](https://pandas.pydata.org/docs/user_guide/cookbook.html#cookbook-selection)を参照してください。
+いくつかの高度な使い方は、[クックブック](./cookbook.mdx#selection)を参照してください。
 
 ## インデックス指定の方法の選択 {/* #different-choices-for-indexing */}
 
@@ -32,7 +32,7 @@ PythonとNumPyのインデックス指定演算子`[]`と属性演算子`.`を�
 
   - 1つのラベル。例：`5`や`'a'`（`5`は、インデックスの*ラベル*と解釈されることに注意してください。インデックスに沿った整数の位置では**ありません**）
   - ラベルのリストまたは配列。例：`['a', 'b', 'c']`
-  - ラベルのスライスオブジェクト。例：`'a':'f'`（通常のPythonのスライスと違い、インデックスに存在する場合は、開始と終了の**両方**が含まれることに注意してください！[ラベルによるスライス](#slicing-with-labels)と[端点は含まれる](https://pandas.pydata.org/docs/user_guide/advanced.html#advanced-endpoints-are-inclusive)を参照してください）
+  - ラベルのスライスオブジェクト。例：`'a':'f'`（通常のPythonのスライスと違い、インデックスに存在する場合は、開始と終了の**両方**が含まれることに注意してください！[ラベルによるスライス](#slicing-with-labels)と[端点は含まれる](./advanced.mdx#endpoints-are-inclusive)を参照してください）
   - ブール配列（`NA`の値は`False`として扱われます）
   - 引数が1つ（呼び出し元のSeriesまたはDataFrame）で、インデックス指定に使える有効な出力（上のどれか）を返す`callable`関数
   - 行（と列）のインデックスのタプル。要素は上の入力のどれか
@@ -48,7 +48,7 @@ PythonとNumPyのインデックス指定演算子`[]`と属性演算子`.`を�
   - 引数が1つ（呼び出し元のSeriesまたはDataFrame）で、インデックス指定に使える有効な出力（上のどれか）を返す`callable`関数
   - 行（と列）のインデックスのタプル。要素は上の入力のどれか
 
-  詳しくは、[位置による選択](#selection-by-position)、[高度なインデックス指定](https://pandas.pydata.org/docs/user_guide/advanced.html#advanced)、[階層的インデックスによる高度なインデックス指定](https://pandas.pydata.org/docs/user_guide/advanced.html#advanced-advanced-hierarchical)を参照してください。
+  詳しくは、[位置による選択](#selection-by-position)、[高度なインデックス指定](./advanced.mdx)、[階層的インデックスによる高度なインデックス指定](./advanced.mdx#advanced-indexing-with-hierarchical-index)を参照してください。
 
 - `.loc`、`.iloc`、`[]`によるインデックス指定には、インデクサーとして`callable`を渡せます。詳しくは[呼び出し可能オブジェクトによる選択](#selection-by-callable)を参照してください。
 
@@ -86,7 +86,7 @@ e  21  23
 
 ## 基本 {/* #basics */}
 
-[前の節](https://pandas.pydata.org/docs/user_guide/basics.html#basics)でデータ構造を紹介したときに述べたように、`[]`（Pythonでクラスの動作を実装することに慣れている方にとっては`__getitem__`）によるインデックス指定の主な役割は、より低い次元のスライスを選択することです。次の表は、pandasのオブジェクトを`[]`でインデックス指定したときに返る値の型を示します。
+[前の節](./basics.mdx)でデータ構造を紹介したときに述べたように、`[]`（Pythonでクラスの動作を実装することに慣れている方にとっては`__getitem__`）によるインデックス指定の主な役割は、より低い次元のスライスを選択することです。次の表は、pandasのオブジェクトを`[]`でインデックス指定したときに返る値の型を示します。
 
 | オブジェクトの型 | 選択 | 返る値の型 |
 | --- | --- | --- |
@@ -836,7 +836,7 @@ dtype: str
 
 しかし、2つのラベルのうち少なくとも1つが存在せず、*かつ*インデックスが並べ替えられていない場合は、エラーが送出されます（そうしないと計算コストが高くなり、型が混在するインデックスでは曖昧にもなりうるからです）。たとえば、上の例で`s.loc[1:6]`とすると、`KeyError`が送出されます。
 
-この動作の理由については、[端点は含まれる](https://pandas.pydata.org/docs/user_guide/advanced.html#advanced-endpoints-are-inclusive)を参照してください。
+この動作の理由については、[端点は含まれる](./advanced.mdx#endpoints-are-inclusive)を参照してください。
 
 ```python title="In [49]"
 s = pd.Series(list('abcdef'), index=[0, 3, 2, 5, 4, 2])
@@ -852,7 +852,7 @@ dtype: str
 
 また、インデックスに重複するラベルがあり、*かつ*開始または終了のラベルが重複している場合も、エラーが送出されます。たとえば、上の例で`s.loc[2:5]`とすると、`KeyError`が送出されます。
 
-重複するラベルについて詳しくは、[重複するラベル](https://pandas.pydata.org/docs/user_guide/duplicates.html#duplicates)を参照してください。
+重複するラベルについて詳しくは、[重複するラベル](./duplicates.mdx)を参照してください。
 
 `.loc[start:stop:step]`のように刻み幅付きのスライスを使う場合、*start*と*stop*は**ラベル**と解釈されますが、*step*は、そのラベルの範囲の中の**位置のインデックス**に適用されることに注意してください。つまり、インデックスが連続する整数でない場合、刻み幅付きのスライスは、ラベル`range(start, stop, step)`を使う場合とは異なる動作をします。
 
@@ -1377,7 +1377,7 @@ c  3  6
 
 ### 再インデックス {/* #reindexing */}
 
-見つからないかもしれない要素を選択する慣用的な方法は、`.reindex()`です。[再インデックス](https://pandas.pydata.org/docs/user_guide/basics.html#basics-reindexing)の節も参照してください。
+見つからないかもしれない要素を選択する慣用的な方法は、`.reindex()`です。[再インデックス](./basics.mdx#reindexing-and-altering-labels)の節も参照してください。
 
 ```python title="In [89]"
 s = pd.Series([1, 2, 3])
@@ -1834,7 +1834,7 @@ df2[criterion & (df2['b'] == 'x')]
 3  three  x  0.831311
 ```
 
-[ラベルによる選択](#selection-by-label)、[位置による選択](#selection-by-position)、[高度なインデックス指定](https://pandas.pydata.org/docs/user_guide/advanced.html#advanced)の方法を使うと、ブールベクトルとほかのインデックス指定の式を組み合わせて、複数の軸に沿って選択できます。
+[ラベルによる選択](#selection-by-label)、[位置による選択](#selection-by-position)、[高度なインデックス指定](./advanced.mdx)の方法を使うと、ブールベクトルとほかのインデックス指定の式を組み合わせて、複数の軸に沿って選択できます。
 
 ```python title="In [123]"
 df2.loc[criterion & (df2['b'] == 'x'), 'b':'c']
@@ -3492,7 +3492,7 @@ Name: A, dtype: float64
 
 インデックスは「ほとんど不変」ですが、`name`属性は設定したり変更したりできます。`rename`や`set_names`を使ってこれらの属性を直接設定でき、デフォルトではコピーが返ります。
 
-MultiIndexの使い方は、[高度なインデックス指定](https://pandas.pydata.org/docs/user_guide/advanced.html#advanced)を参照してください。
+MultiIndexの使い方は、[高度なインデックス指定](./advanced.mdx)を参照してください。
 
 ```python title="In [231]"
 ind = pd.Index([1, 2, 3])
@@ -3817,7 +3817,7 @@ a
 
 ### 連鎖インデックス指定で代入が失敗する理由 {/* #why-does-assignment-fail-when-using-chained-indexing */}
 
-pandas 3.0では、[Copy-on-Write](https://pandas.pydata.org/docs/user_guide/migration.html#copy-on-write)が新しいデフォルトになりました。つまり、連鎖インデックス指定による代入は、決して機能しません。背景については、[この節](https://pandas.pydata.org/docs/user_guide/migration.html#copy-on-write-chained-assignment)を参照してください。
+pandas 3.0では、[Copy-on-Write](./migration.mdx#copy-on-write)が新しいデフォルトになりました。つまり、連鎖インデックス指定による代入は、決して機能しません。背景については、[この節](./migration.mdx#chained-assignment)を参照してください。
 
 ## Seriesの代入とインデックスの整列 {/* #series-assignment-and-index-alignment */}
 

@@ -6,7 +6,7 @@ title: "pandas 10分間入門"
 
 <SourceLinks source="https://pandas.pydata.org/docs/user_guide/10min.html" />
 
-主に初めての方に向けた、pandasの短い入門です。より複雑な例は[クックブック](https://pandas.pydata.org/docs/user_guide/cookbook.html#cookbook)にあります。
+主に初めての方に向けた、pandasの短い入門です。より複雑な例は[クックブック](./cookbook.mdx)にあります。
 
 慣例として、次のようにインポートします。
 
@@ -24,7 +24,7 @@ pandasには、データを扱うためのクラスが2種類あります。
 
 ## オブジェクトの作成 {/* #object-creation */}
 
-[データ構造入門](https://pandas.pydata.org/docs/user_guide/dsintro.html#dsintro)も参照してください。
+[データ構造入門](./dsintro.mdx)も参照してください。
 
 値のリストを渡して[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)を作成します。インデックスには、pandasがデフォルトの[`RangeIndex`](https://pandas.pydata.org/docs/reference/api/pandas.RangeIndex.html)を作ります。
 
@@ -95,7 +95,7 @@ df2
 3  1.0 2013-01-02  1.0  3  train  foo
 ```
 
-できあがった[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列は、それぞれ異なる[dtype](https://pandas.pydata.org/docs/user_guide/basics.html#basics-dtypes)を持ちます。
+できあがった[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列は、それぞれ異なる[dtype](./basics.mdx#dtypes)を持ちます。
 
 ```python title="In [6]"
 df2.dtypes
@@ -132,7 +132,7 @@ df2.diff               df2.duplicated
 
 ## データの表示 {/* #viewing-data */}
 
-[基本機能の節](https://pandas.pydata.org/docs/user_guide/basics.html#basics)も参照してください。
+[基本機能の節](./basics.mdx)も参照してください。
 
 フレームの先頭と末尾の行を見るには、それぞれ[`DataFrame.head()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.head.html)と[`DataFrame.tail()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.tail.html)を使います。
 
@@ -299,7 +299,7 @@ df.sort_values(by="B")
 
 :::
 
-[データのインデックス指定と選択](https://pandas.pydata.org/docs/user_guide/indexing.html#indexing)と、[MultiIndexと高度なインデックス指定](https://pandas.pydata.org/docs/user_guide/advanced.html#advanced)も参照してください。
+[データのインデックス指定と選択](./indexing.mdx)と、[MultiIndexと高度なインデックス指定](./advanced.mdx)も参照してください。
 
 ### 要素の取得（`[]`） {/* #getitem */}
 
@@ -377,7 +377,7 @@ df["20130102":"20130104"]
 
 ### ラベルによる選択 {/* #selection-by-label */}
 
-[`DataFrame.loc`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.loc.html)や[`DataFrame.at`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.at.html)を使う[ラベルによる選択](https://pandas.pydata.org/docs/user_guide/indexing.html#indexing-label)も参照してください。
+[`DataFrame.loc`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.loc.html)や[`DataFrame.at`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.at.html)を使う[ラベルによる選択](./indexing.mdx#selection-by-label)も参照してください。
 
 ラベルに一致する行を選択します。
 
@@ -444,7 +444,7 @@ np.float64(0.4691122999071863)
 
 ### 位置による選択 {/* #selection-by-position */}
 
-[`DataFrame.iloc`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iloc.html)や[`DataFrame.iat`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iat.html)を使う[位置による選択](https://pandas.pydata.org/docs/user_guide/indexing.html#indexing-integer)も参照してください。
+[`DataFrame.iloc`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iloc.html)や[`DataFrame.iat`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.iat.html)を使う[位置による選択](./indexing.mdx#selection-by-position)も参照してください。
 
 渡した整数の位置で選択します。
 
@@ -671,7 +671,7 @@ df2
 
 ## 欠損データ {/* #missing-data */}
 
-NumPyのデータ型では、`np.nan`が欠損データを表します。デフォルトでは計算に含まれません。[欠損データの節](https://pandas.pydata.org/docs/user_guide/missing_data.html#missing-data)も参照してください。
+NumPyのデータ型では、`np.nan`が欠損データを表します。デフォルトでは計算に含まれません。[欠損データの節](./missing_data.mdx)も参照してください。
 
 再インデックスを使うと、指定した軸のインデックスを変更、追加、削除できます。データのコピーが返されます。
 
@@ -730,7 +730,7 @@ pd.isna(df1)
 
 ## 演算 {/* #operations */}
 
-[二項演算の基本の節](https://pandas.pydata.org/docs/user_guide/basics.html#basics-binop)も参照してください。
+[二項演算の基本の節](./basics.mdx#flexible-binary-operations)も参照してください。
 
 ### 統計量 {/* #stats */}
 
@@ -831,7 +831,7 @@ df.transform(lambda x: x * 101.2)
 
 ### 値の出現回数 {/* #value-counts */}
 
-[ヒストグラムと離散化](https://pandas.pydata.org/docs/user_guide/basics.html#basics-discretization)も参照してください。
+[ヒストグラムと離散化](./basics.mdx#value-counts-histogramming-mode)も参照してください。
 
 ```python title="In [56]"
 s = pd.Series(np.random.randint(0, 7, size=10))
@@ -866,7 +866,7 @@ Name: count, dtype: int64
 
 ### 文字列メソッド {/* #string-methods */}
 
-[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)の`str`属性には文字列処理のメソッドがそろっていて、次のコードのように、配列の各要素を簡単に操作できます。[ベクトル化された文字列メソッド](https://pandas.pydata.org/docs/user_guide/text.html#text-string-methods)も参照してください。
+[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)の`str`属性には文字列処理のメソッドがそろっていて、次のコードのように、配列の各要素を簡単に操作できます。[ベクトル化された文字列メソッド](./text.mdx#string-methods)も参照してください。
 
 ```python title="In [58]"
 s = pd.Series(["A", "B", "C", "Aaba", "Baca", np.nan, "CABA", "dog", "cat"])
@@ -892,7 +892,7 @@ dtype: str
 
 pandasには、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)オブジェクトを簡単に組み合わせるための機能がいろいろあります。インデックスにはさまざまな集合演算を、join／merge型の操作には関係代数の機能を使えます。
 
-[結合の節](https://pandas.pydata.org/docs/user_guide/merging.html#merging)も参照してください。
+[結合の節](./merging.mdx)も参照してください。
 
 [`concat()`](https://pandas.pydata.org/docs/reference/api/pandas.concat.html)で、pandasのオブジェクトを行方向に連結します。
 
@@ -943,7 +943,7 @@ pd.concat(pieces)
 
 ### ジョイン {/* #join */}
 
-[`merge()`](https://pandas.pydata.org/docs/reference/api/pandas.merge.html)を使うと、特定の列をもとにSQL形式のジョインができます。[データベース形式のジョインの節](https://pandas.pydata.org/docs/user_guide/merging.html#merging-join)も参照してください。
+[`merge()`](https://pandas.pydata.org/docs/reference/api/pandas.merge.html)を使うと、特定の列をもとにSQL形式のジョインができます。[データベース形式のジョインの節](./merging.mdx#merge)も参照してください。
 
 ```python title="In [61]"
 left = pd.DataFrame({"key": ["foo", "foo"], "lval": [1, 2]})
@@ -1021,7 +1021,7 @@ pd.merge(left, right, on="key")
 - 各グループに独立に関数を**適用**する
 - 結果を1つのデータ構造に**結合**する
 
-[グループ化の節](https://pandas.pydata.org/docs/user_guide/groupby.html#groupby)も参照してください。
+[グループ化の節](./groupby.mdx)も参照してください。
 
 ```python title="In [67]"
 df = pd.DataFrame(
@@ -1081,7 +1081,7 @@ foo one    1.614581 -1.658537
 
 ## 形状の変更 {/* #reshaping */}
 
-[階層的インデックス](https://pandas.pydata.org/docs/user_guide/advanced.html#advanced-hierarchical)と[形状の変更](https://pandas.pydata.org/docs/user_guide/reshaping.html#reshaping-stacking)の節も参照してください。
+[階層的インデックス](./advanced.mdx#hierarchical-indexing-multiindex)と[形状の変更](./reshaping.mdx#stack-and-unstack)の節も参照してください。
 
 ### スタック {/* #stack */}
 
@@ -1168,7 +1168,7 @@ two    A  0.339969  0.884345
 
 ### ピボットテーブル {/* #pivot-tables */}
 
-[ピボットテーブルの節](https://pandas.pydata.org/docs/user_guide/reshaping.html#reshaping-pivot)も参照してください。
+[ピボットテーブルの節](./reshaping.mdx#pivot-table)も参照してください。
 
 ```python title="In [75]"
 df = pd.DataFrame(
@@ -1221,7 +1221,7 @@ two   A       NaN  0.007207
 
 ## 時系列 {/* #time-series */}
 
-pandasには、頻度変換にともなうリサンプリング（たとえば1秒ごとのデータから5分ごとのデータへの変換）のための、簡単で強力かつ効率的な機能があります。これは金融分野で非常によく使われますが、用途はそれに限りません。[時系列の節](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries)も参照してください。
+pandasには、頻度変換にともなうリサンプリング（たとえば1秒ごとのデータから5分ごとのデータへの変換）のための、簡単で強力かつ効率的な機能があります。これは金融分野で非常によく使われますが、用途はそれに限りません。[時系列の節](./timeseries.mdx)も参照してください。
 
 ```python title="In [77]"
 rng = pd.date_range("1/1/2012", periods=100, freq="s")
@@ -1304,7 +1304,7 @@ DatetimeIndex(['2012-03-13', '2012-03-14', '2012-03-15', '2012-03-16',
 
 ## カテゴリカルデータ {/* #categoricals */}
 
-pandasでは、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)にカテゴリカルデータを含められます。詳しい説明は[カテゴリカルデータ入門](https://pandas.pydata.org/docs/user_guide/categorical.html#categorical)と[APIドキュメント](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-categorical)にあります。
+pandasでは、[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)にカテゴリカルデータを含められます。詳しい説明は[カテゴリカルデータ入門](./categorical.mdx)と[APIドキュメント](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-categorical)にあります。
 
 ```python title="In [83]"
 df = pd.DataFrame(
@@ -1391,7 +1391,7 @@ dtype: int64
 
 ## プロット {/* #plotting */}
 
-[プロット](https://pandas.pydata.org/docs/user_guide/visualization.html#visualization)のドキュメントも参照してください。
+[プロット](./visualization.mdx)のドキュメントも参照してください。
 
 matplotlibのAPIは、標準的な慣例に従って参照します。
 
@@ -1432,18 +1432,18 @@ plt.legend(loc='best');
 
 ## データの読み込みと書き出し {/* #importing-and-exporting-data */}
 
-[入出力ツール](https://pandas.pydata.org/docs/user_guide/io.html#io)の節も参照してください。
+[入出力ツール](./io.mdx)の節も参照してください。
 
 ### CSV {/* #csv */}
 
-[CSVファイルへの書き出し](https://pandas.pydata.org/docs/user_guide/io.html#io-store-in-csv)には、[`DataFrame.to_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_csv.html)を使います。
+[CSVファイルへの書き出し](./io.mdx#writing-to-csv-format)には、[`DataFrame.to_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_csv.html)を使います。
 
 ```python title="In [92]"
 df = pd.DataFrame(np.random.randint(0, 5, (10, 5)))
 df.to_csv("foo.csv")
 ```
 
-[CSVファイルからの読み込み](https://pandas.pydata.org/docs/user_guide/io.html#io-read-csv-table)には、[`read_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)を使います。
+[CSVファイルからの読み込み](./io.mdx#csv-text-files)には、[`read_csv()`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)を使います。
 
 ```python title="In [93]"
 pd.read_csv("foo.csv")
@@ -1493,7 +1493,7 @@ pd.read_parquet("foo.parquet")
 
 ### Excel {/* #excel */}
 
-[Excel](https://pandas.pydata.org/docs/user_guide/io.html#io-excel)の読み書きです。
+[Excel](./io.mdx#excel-files)の読み書きです。
 
 [`DataFrame.to_excel()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_excel.html)で、Excelファイルに書き出します。
 
@@ -1536,4 +1536,4 @@ Traceback (most recent call last):
 ValueError: The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().
 ```
 
-説明と対処法は、[比較](https://pandas.pydata.org/docs/user_guide/basics.html#basics-compare)と[注意点](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas)を参照してください。
+説明と対処法は、[比較](./basics.mdx#flexible-comparisons)と[注意点](./gotchas.mdx)を参照してください。

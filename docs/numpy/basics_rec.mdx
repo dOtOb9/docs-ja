@@ -1,0 +1,823 @@
+---
+title: "構造化配列"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/basics_rec.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/basics.rec.html" />
+
+## はじめに {/* #introduction */}
+
+構造化配列は、より単純なデータ型を名前付きの[フィールド](https://numpy.org/doc/stable/glossary.html#term-field)の並びとして組み合わせたデータ型を持つndarrayです。次に例を示します。
+
+```python title="In [1]"
+x = np.array([('Rex', 9, 81.0), ('Fido', 3, 27.0)],
+             dtype=[('name', 'U10'), ('age', 'i4'), ('weight', 'f4')])
+x
+```
+
+```text title="Out[1]"
+array([('Rex', 9, 81.), ('Fido', 3, 27.)],
+      dtype=[('name', '<U10'), ('age', '<i4'), ('weight', '<f4')])
+```
+
+ここで`x`は長さ2の1次元配列で、そのデータ型は3つのフィールドを持つ構造体です。フィールドは、1. 長さ10以下の文字列'name'、2. 32ビット整数'age'、3. 32ビット浮動小数点数'weight'です。
+
+`x`の位置1をインデックスで指定すると、構造体が得られます。
+
+```python title="In [2]"
+x[1]
+```
+
+```text title="Out[2]"
+np.void(('Fido', 3, 27.0), dtype=[('name', '<U10'), ('age', '<i4'), ('weight', '<f4')])
+```
+
+フィールド名をインデックスに使うと、構造化配列の個々のフィールドを参照したり変更したりできます。
+
+```python title="In [3]"
+x['age']
+```
+
+```text title="Out[3]"
+array([9, 3], dtype=int32)
+```
+
+```python title="In [4]"
+x['age'] = 5
+x
+```
+
+```text title="Out[4]"
+array([('Rex', 5, 81.), ('Fido', 5, 27.)],
+      dtype=[('name', '<U10'), ('age', '<i4'), ('weight', '<f4')])
+```
+
+構造化データ型は、C言語の「構造体」をまねられるように設計されていて、似たメモリレイアウトを持ちます。Cのコードとのやり取りや、バイナリの塊の解釈のような、構造化されたバッファの低レベルの操作を目的としています。そのために、サブ配列、入れ子のデータ型、共用体のような専用の機能を備え、構造体のメモリレイアウトを制御できます。
+
+csvファイルに保存されているような表形式のデータを操作したい場合は、xarray、pandas、DataArrayなど、ほかのpydataプロジェクトのほうが適していることがあります。これらは表形式データの分析のための高レベルのインターフェイスを提供し、その用途によりよく最適化されています。例えば、numpyの構造化配列が持つCの構造体のようなメモリレイアウトは、これらに比べてキャッシュの効率が悪くなることがあります。
+
+## 構造化データ型 {/* #structured-datatypes */}
+
+構造化データ型は、ある長さ（構造体の[itemsize](https://numpy.org/doc/stable/glossary.html#term-itemsize)）のバイトの並びを、フィールドの集まりとして解釈したものと考えられます。各フィールドは、名前、データ型、構造体の中でのバイトオフセットを持ちます。フィールドのデータ型には、ほかの構造化データ型を含むnumpyの任意のデータ型を使えます。また、指定した形状のndarrayのように振る舞う[サブ配列データ型](https://numpy.org/doc/stable/glossary.html#term-subarray-data-type)も使えます。フィールドのオフセットは任意で、フィールドが重なっていても構いません。これらのオフセットは通常numpyが自動的に決めますが、指定することもできます。
+
+### 構造化データ型の作成 {/* #structured-datatype-creation */}
+
+構造化データ型は、関数[`numpy.dtype`](https://numpy.org/doc/stable/reference/generated/numpy.dtype.html)で作成できます。指定の形式は4種類あり、柔軟さと簡潔さが異なります。詳細はリファレンスの[データ型オブジェクト](https://numpy.org/doc/stable/reference/arrays.dtypes.html#arrays-dtypes-constructing)のページにあり、要約すると次のとおりです。
+
+1. タプルのリスト（フィールドごとに1つのタプル）
+
+   各タプルは`(fieldname, datatype, shape)`の形で、shapeは省略できます。`fieldname`は文字列です（タイトルを使う場合はタプルです。後述の[フィールドのタイトル](#field-titles)を参照）。`datatype`はデータ型に変換できる任意のオブジェクト、`shape`はサブ配列の形状を指定する整数のタプルです。
+
+   ```python title="In [5]"
+   np.dtype([('x', 'f4'), ('y', np.float32), ('z', 'f4', (2, 2))])
+   ```
+
+   ```text title="Out[5]"
+   dtype([('x', '<f4'), ('y', '<f4'), ('z', '<f4', (2, 2))])
+   ```
+
+   `fieldname`が空文字列`''`の場合、そのフィールドには`f#`の形のデフォルトの名前が付きます。`#`は、左から0始まりで数えたフィールドの整数インデックスです。
+
+   ```python title="In [6]"
+   np.dtype([('x', 'f4'), ('', 'i4'), ('z', 'i8')])
+   ```
+
+   ```text title="Out[6]"
+   dtype([('x', '<f4'), ('f1', '<i4'), ('z', '<i8')])
+   ```
+
+   構造体の中でのフィールドのバイトオフセットと、構造体全体のitemsizeは自動的に決まります。
+
+2. カンマ区切りのdtype指定の文字列
+
+   この短縮記法では、任意の[dtype指定の文字列](https://numpy.org/doc/stable/reference/arrays.dtypes.html#arrays-dtypes-constructing)を、カンマで区切って1つの文字列に並べられます。itemsizeとフィールドのバイトオフセットは自動的に決まり、フィールド名には`f0`、`f1`などのデフォルトの名前が付きます。
+
+   ```python title="In [7]"
+   np.dtype('i8, f4, S3')
+   ```
+
+   ```text title="Out[7]"
+   dtype([('f0', '<i8'), ('f1', '<f4'), ('f2', 'S3')])
+   ```
+
+   ```python title="In [8]"
+   np.dtype('3int8, float32, (2, 3)float64')
+   ```
+
+   ```text title="Out[8]"
+   dtype([('f0', 'i1', (3,)), ('f1', '<f4'), ('f2', '<f8', (2, 3))])
+   ```
+
+3. フィールドのパラメーターの配列を持つ辞書
+
+   フィールドのバイトオフセットと構造体のitemsizeを制御できるため、最も柔軟な指定の形式です。
+
+   この辞書には、必須のキー'names'と'formats'の2つと、省略できるキー'offsets'、'itemsize'、'aligned'、'titles'の4つがあります。'names'と'formats'の値は、それぞれフィールド名のリストとdtype指定のリストで、同じ長さにします。省略できる'offsets'の値は、整数のバイトオフセットのリストで、構造体の中の各フィールドに1つずつ指定します。'offsets'を指定しなければ、オフセットは自動的に決まります。省略できる'itemsize'の値は、dtypeの合計サイズをバイト単位で表す整数で、すべてのフィールドが収まる大きさでなければなりません。
+
+   ```python title="In [9]"
+   np.dtype({'names': ['col1', 'col2'], 'formats': ['i4', 'f4']})
+   ```
+
+   ```text title="Out[9]"
+   dtype([('col1', '<i4'), ('col2', '<f4')])
+   ```
+
+   ```python title="In [10]"
+   np.dtype({'names': ['col1', 'col2'],
+             'formats': ['i4', 'f4'],
+             'offsets': [0, 4],
+             'itemsize': 12})
+   ```
+
+   ```text title="Out[10]"
+   dtype({'names': ['col1', 'col2'], 'formats': ['<i4', '<f4'], 'offsets': [0, 4], 'itemsize': 12})
+   ```
+
+   フィールドが重なるようにオフセットを選ぶこともできますが、その場合、あるフィールドに代入すると、重なっているフィールドのデータを上書きすることがあります。例外として、[numpy.object_](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.object_)型のフィールドは、ほかのフィールドと重ねられません。内部のオブジェクトポインターを上書きし、その後で参照外しをしてしまう恐れがあるためです。
+
+   省略できる'aligned'の値を`True`にすると、[`numpy.dtype`](https://numpy.org/doc/stable/reference/generated/numpy.dtype.html)のキーワード引数'align'をTrueにしたときと同じように、オフセットの自動計算で整列したオフセットを使います（[バイトオフセットの自動決定とアライメント](#automatic-byte-offsets-and-alignment)を参照）。
+
+   省略できる'titles'の値は、'names'と同じ長さのタイトルのリストにします。後述の[フィールドのタイトル](#field-titles)を参照してください。
+
+4. フィールド名の辞書
+
+   辞書のキーはフィールド名、値は型とオフセットを指定するタプルです。
+
+   ```python title="In [11]"
+   np.dtype({'col1': ('i1', 0), 'col2': ('f4', 1)})
+   ```
+
+   ```text title="Out[11]"
+   dtype([('col1', 'i1'), ('col2', '<f4')])
+   ```
+
+   Python 3.6より前のバージョンのPythonでは、辞書が順序を保たなかったため、この形式は推奨されていませんでした。3要素のタプルを使うと、[フィールドのタイトル](#field-titles)を指定できます。後述します。
+
+### 構造化データ型の操作と表示 {/* #manipulating-and-displaying-structured-datatypes */}
+
+構造化データ型のフィールド名のリストは、dtypeオブジェクトの`names`属性で得られます。
+
+```python title="In [12]"
+d = np.dtype([('x', 'i8'), ('y', 'f4')])
+d.names
+```
+
+```text title="Out[12]"
+('x', 'y')
+```
+
+個々のフィールドのdtypeは、名前で調べられます。
+
+```python title="In [13]"
+d['x']
+```
+
+```text title="Out[13]"
+dtype('int64')
+```
+
+同じ長さの文字列のシーケンスを`names`属性に代入すると、フィールド名を変更できます。
+
+dtypeオブジェクトには、辞書に似た属性`fields`もあります。キーはフィールド名（と、後述の[フィールドのタイトル](#field-titles)）で、値は各フィールドのdtypeとバイトオフセットを含むタプルです。
+
+```python title="In [14]"
+d.fields
+```
+
+```text title="Out[14]"
+mappingproxy({'x': (dtype('int64'), 0), 'y': (dtype('float32'), 8)})
+```
+
+構造化されていない配列では、`names`属性も`fields`属性も`None`になります。dtypeが構造化されているかどうかを調べるには、フィールドが0個のdtypeも考慮して、`if dt.names`ではなく`if dt.names is not None`を使うことを推奨します。
+
+構造化データ型の文字列表現は、可能であれば「タプルのリスト」の形式で表示されます。そうでなければ、numpyはより一般的な辞書の形式を使います。
+
+### バイトオフセットの自動決定とアライメント {/* #automatic-byte-offsets-and-alignment */}
+
+numpyは、構造化データ型のフィールドのバイトオフセットと全体のitemsizeを、2つの方法のどちらかで自動的に決めます。どちらを使うかは、[`numpy.dtype`](https://numpy.org/doc/stable/reference/generated/numpy.dtype.html)のキーワード引数に`align=True`を指定したかどうかで決まります。
+
+デフォルト（`align=False`）では、numpyはフィールドを詰めて配置します。各フィールドは直前のフィールドが終わったバイトオフセットから始まり、フィールドはメモリ上で連続します。
+
+```python title="In [15]"
+def print_offsets(d):
+    print("offsets:", [d.fields[name][1] for name in d.names])
+    print("itemsize:", d.itemsize)
+print_offsets(np.dtype('u1, u1, i4, u1, i8, u2'))
+```
+
+```text title="Out[15]"
+offsets: [0, 1, 2, 6, 7, 15]
+itemsize: 17
+```
+
+`align=True`を指定すると、numpyは、多くのCコンパイラーがCの構造体にパディングを入れるのと同じ方法でパディングを入れます。整列した構造体は、データ型のサイズが大きくなる代わりに、性能が向上する場合があります。各フィールドのバイトオフセットがそのフィールドのアライメントの倍数になるように、フィールドの間にパディングバイトが挿入されます。単純なデータ型のアライメントは、通常はフィールドのバイト単位のサイズと等しくなります（[`PyArray_Descr.alignment`](https://numpy.org/doc/stable/reference/c-api/types-and-structures.html#c.PyArray_Descr.alignment)を参照）。さらに、itemsizeが最大のフィールドのアライメントの倍数になるように、構造体の末尾にもパディングが追加されます。
+
+```python title="In [16]"
+print_offsets(np.dtype('u1, u1, i4, u1, i8, u2', align=True))
+```
+
+```text title="Out[16]"
+offsets: [0, 1, 4, 8, 16, 24]
+itemsize: 32
+```
+
+現代のCコンパイラーのほぼすべてがデフォルトでこの方法のパディングを行いますが、Cの構造体のパディングはCの実装に依存します。そのため、このメモリレイアウトが、Cプログラムの対応する構造体のものと正確に一致することは保証されません。正確に対応させるには、numpy側かC側のどちらかで作業が必要になることがあります。
+
+辞書によるdtype指定で、省略できる`offsets`キーを使ってオフセットを指定した場合、`align=True`を設定すると、各フィールドのオフセットがそのサイズの倍数であることと、itemsizeが最大のフィールドのサイズの倍数であることを検査し、そうでなければ例外を発生させます。
+
+構造化配列のフィールドのオフセットとitemsizeがアライメントの条件を満たしていれば、その配列には`ALIGNED`[`フラグ`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.flags.html)が設定されます。
+
+便利な関数[numpy.lib.recfunctions.repack_fields](#recarray-helper-functions)は、整列したdtypeや配列を詰めたものに変換し、その逆の変換もします。引数としてdtypeか構造化ndarrayを取り、パディングバイトを入れるか入れないかを選んでフィールドを詰め直したコピーを返します。
+
+### フィールドのタイトル {/* #field-titles */}
+
+フィールドには、フィールド名に加えて[タイトル](https://numpy.org/doc/stable/glossary.html#term-title)も付けられます。これは別名で、フィールドの追加の説明やエイリアスとして使われることがあります。タイトルも、フィールド名と同じように配列のインデックスに使えます。
+
+タプルのリストの形式でdtypeを指定するときにタイトルを付けるには、フィールド名を1つの文字列ではなく、2つの文字列のタプルで指定します。それぞれ、フィールドのタイトルとフィールド名になります。次に例を示します。
+
+```python title="In [17]"
+np.dtype([(('my title', 'name'), 'f4')])
+```
+
+```text title="Out[17]"
+dtype([(('my title', 'name'), '<f4')])
+```
+
+1つ目の辞書の形式では、前述のように、追加の`'titles'`キーでタイトルを指定できます。2つ目の（推奨されない）辞書の形式では、通常の2要素のタプルの代わりに3要素のタプル`(datatype, offset, title)`を渡すと、タイトルを指定できます。
+
+```python title="In [18]"
+np.dtype({'name': ('i4', 0, 'my title')})
+```
+
+```text title="Out[18]"
+dtype([(('my title', 'name'), '<i4')])
+```
+
+タイトルを使っている場合、`dtype.fields`の辞書にはタイトルもキーとして含まれます。つまり、タイトルのあるフィールドは、fieldsの辞書に2回現れます。これらのフィールドのタプルの値には、3つ目の要素としてフィールドのタイトルも含まれます。このことと、`names`属性はフィールドの順序を保ちますが`fields`属性は保たないことがあるという理由から、dtypeのフィールドを順に処理するときは、タイトルが含まれないdtypeの`names`属性を使うことを推奨します。次に例を示します。
+
+```python title="In [19]"
+for name in d.names:
+    print(d.fields[name][:2])
+```
+
+```text title="Out[19]"
+(dtype('int64'), 0)
+(dtype('float32'), 8)
+```
+
+### 共用体型 {/* #union-types */}
+
+numpyの構造化データ型は、デフォルトでは基底の型が[numpy.void](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.void)になるように実装されています。しかし、[データ型オブジェクト](https://numpy.org/doc/stable/reference/arrays.dtypes.html#arrays-dtypes-constructing)で説明している`(base_dtype, dtype)`の形のdtype指定を使うと、ほかのnumpyの型を構造化された型として解釈できます。ここで`base_dtype`は使いたい基底のdtypeで、フィールドとフラグは`dtype`からコピーされます。このdtypeは、Cの「共用体」に似ています。
+
+## 構造化配列のインデックス指定と代入 {/* #indexing-and-assignment-to-structured-arrays */}
+
+### 構造化配列へのデータの代入 {/* #assigning-data-to-a-structured-array */}
+
+構造化配列に値を代入するには、Pythonのタプルを使う方法、スカラー値を使う方法、ほかの構造化配列を使う方法があります。
+
+#### Pythonのネイティブの型（タプル）からの代入 {/* #assignment-from-python-native-types-tuples */}
+
+構造化配列に値を代入する最も簡単な方法は、Pythonのタプルを使うことです。代入する各値は、配列のフィールド数と等しい長さのタプルにします。リストや配列にすると、numpyのブロードキャスト規則が適用されるため、使えません。タプルの要素は、配列のフィールドに左から右へ順番に代入されます。
+
+```python title="In [20]"
+x = np.array([(1, 2, 3), (4, 5, 6)], dtype='i8, f4, f8')
+x[1] = (7, 8, 9)
+x
+```
+
+```text title="Out[20]"
+array([(1, 2., 3.), (7, 8., 9.)],
+     dtype=[('f0', '<i8'), ('f1', '<f4'), ('f2', '<f8')])
+```
+
+#### スカラーからの代入 {/* #assignment-from-scalars */}
+
+構造化された要素にスカラーを代入すると、すべてのフィールドに代入されます。これは、構造化配列にスカラーを代入したときや、構造化されていない配列を構造化配列に代入したときに起こります。
+
+```python title="In [21]"
+x = np.zeros(2, dtype='i8, f4, ?, S1')
+x[:] = 3
+x
+```
+
+```text title="Out[21]"
+array([(3, 3., True, b'3'), (3, 3., True, b'3')],
+      dtype=[('f0', '<i8'), ('f1', '<f4'), ('f2', '?'), ('f3', 'S1')])
+```
+
+```python title="In [22]"
+x[:] = np.arange(2)
+x
+```
+
+```text title="Out[22]"
+array([(0, 0., False, b'0'), (1, 1., True, b'1')],
+      dtype=[('f0', '<i8'), ('f1', '<f4'), ('f2', '?'), ('f3', 'S1')])
+```
+
+構造化配列を構造化されていない配列に代入することもできますが、構造化データ型のフィールドが1つだけの場合に限ります。
+
+```python title="In [23]"
+twofield = np.zeros(2, dtype=[('A', 'i4'), ('B', 'i4')])
+onefield = np.zeros(2, dtype=[('A', 'i4')])
+nostruct = np.zeros(2, dtype='i4')
+nostruct[:] = twofield
+```
+
+```text title="Out[23]"
+Traceback (most recent call last):
+...
+TypeError: Cannot cast array data from dtype([('A', '<i4'), ('B', '<i4')]) to dtype('int32') according to the rule 'unsafe'
+```
+
+#### ほかの構造化配列からの代入 {/* #assignment-from-other-structured-arrays */}
+
+2つの構造化配列の間の代入は、代入元の要素をタプルに変換してから代入先の要素に代入したかのように行われます。つまり、フィールド名に関係なく、代入元の配列の1つ目のフィールドが代入先の配列の1つ目のフィールドに、2つ目のフィールドが2つ目のフィールドに、というように代入されます。フィールドの数が異なる構造化配列は、互いに代入できません。代入先の構造体のバイトのうち、どのフィールドにも含まれないものは影響を受けません。
+
+```python title="In [24]"
+a = np.zeros(3, dtype=[('a', 'i8'), ('b', 'f4'), ('c', 'S3')])
+b = np.ones(3, dtype=[('x', 'f4'), ('y', 'S3'), ('z', 'O')])
+b[:] = a
+b
+```
+
+```text title="Out[24]"
+array([(0., b'0.0', b''), (0., b'0.0', b''), (0., b'0.0', b'')],
+      dtype=[('x', '<f4'), ('y', 'S3'), ('z', 'O')])
+```
+
+#### サブ配列を含む代入 {/* #assignment-involving-subarrays */}
+
+サブ配列であるフィールドに代入すると、代入する値は、まずサブ配列の形状にブロードキャストされます。
+
+### 構造化配列のインデックス指定 {/* #indexing-structured-arrays */}
+
+#### 個々のフィールドへのアクセス {/* #accessing-individual-fields */}
+
+フィールド名で配列をインデックス指定すると、構造化配列の個々のフィールドを参照したり変更したりできます。
+
+```python title="In [25]"
+x = np.array([(1, 2), (3, 4)], dtype=[('foo', 'i8'), ('bar', 'f4')])
+x['foo']
+```
+
+```text title="Out[25]"
+array([1, 3])
+```
+
+```python title="In [26]"
+x['foo'] = 10
+x
+```
+
+```text title="Out[26]"
+array([(10, 2.), (10, 4.)],
+      dtype=[('foo', '<i8'), ('bar', '<f4')])
+```
+
+得られる配列は、元の配列へのビューです。同じメモリを共有していて、ビューに書き込むと元の配列が変更されます。
+
+```python title="In [27]"
+y = x['bar']
+y[:] = 11
+x
+```
+
+```text title="Out[27]"
+array([(10, 11.), (10, 11.)],
+      dtype=[('foo', '<i8'), ('bar', '<f4')])
+```
+
+このビューは、インデックス指定したフィールドと同じdtypeとitemsizeを持つため、入れ子の構造体の場合を除き、通常は構造化されていない配列になります。
+
+```python title="In [28]"
+y.dtype, y.shape, y.strides
+```
+
+```text title="Out[28]"
+(dtype('float32'), (2,), (12,))
+```
+
+アクセスしたフィールドがサブ配列の場合、サブ配列の次元が結果の形状の後ろに付け加えられます。
+
+```python title="In [29]"
+x = np.zeros((2, 2), dtype=[('a', np.int32), ('b', np.float64, (3, 3))])
+x['a'].shape
+```
+
+```text title="Out[29]"
+(2, 2)
+```
+
+```python title="In [30]"
+x['b'].shape
+```
+
+```text title="Out[30]"
+(2, 2, 3, 3)
+```
+
+#### 複数のフィールドへのアクセス {/* #accessing-multiple-fields */}
+
+複数フィールドのインデックスを使って、構造化配列のインデックス指定や代入ができます。このインデックスは、フィールド名のリストです。
+
+:::warning[警告]
+複数フィールドのインデックスの動作は、NumPy 1.15からNumPy 1.16で変わりました。
+:::
+
+複数フィールドのインデックスを指定した結果は、次のように元の配列へのビューになります。
+
+```python title="In [31]"
+a = np.zeros(3, dtype=[('a', 'i4'), ('b', 'i4'), ('c', 'f4')])
+a[['a', 'c']]
+```
+
+```text title="Out[31]"
+array([(0, 0.), (0, 0.), (0, 0.)],
+     dtype={'names': ['a', 'c'], 'formats': ['<i4', '<f4'], 'offsets': [0, 8], 'itemsize': 12})
+```
+
+ビューに代入すると、元の配列が変更されます。ビューのフィールドは、インデックスで指定した順に並びます。単一フィールドのインデックス指定とは異なり、ビューのdtypeのitemsizeは元の配列と同じで、フィールドのオフセットも元の配列と同じです。インデックスで指定しなかったフィールドは、単に欠けているだけです。
+
+:::warning[警告]
+NumPy 1.15では、複数フィールドのインデックスで配列をインデックス指定すると、上の結果のコピーが返されていました。ただし、フィールドは、[numpy.lib.recfunctions.repack_fields](#recarray-helper-functions)に渡したかのように、メモリ上で詰めて配置されていました。
+
+NumPy 1.16以降の新しい動作では、1.15と比べて、インデックスで指定しなかったフィールドの位置に余分な「パディング」のバイトが入ります。データが「詰められた」レイアウトであることに依存しているコードは、更新が必要です。例えば、次のようなコードは変更が必要です。
+
+```python title="In [32]"
+a[['a', 'c']].view('i8')  # Fails in Numpy 1.16
+```
+
+```text title="Out[32]"
+Traceback (most recent call last):
+   File "<stdin>", line 1, in <module>
+ValueError: When changing to a smaller dtype, its size must be a divisor of the size of original dtype
+```
+
+このコードはNumPy 1.12から`FutureWarning`を出しており、似たコードは1.7から`FutureWarning`を出しています。
+
+1.16では、この変更に対応しやすくするために、[numpy.lib.recfunctions](#recarray-helper-functions)モジュールに多くの関数が導入されました。それらは、[numpy.lib.recfunctions.repack_fields](#recarray-helper-functions)、[numpy.lib.recfunctions.structured_to_unstructured](#recarray-helper-functions)、[numpy.lib.recfunctions.unstructured_to_structured](#recarray-helper-functions)、[numpy.lib.recfunctions.apply_along_fields](#recarray-helper-functions)、[numpy.lib.recfunctions.assign_fields_by_name](#recarray-helper-functions)、[numpy.lib.recfunctions.require_fields](#recarray-helper-functions)です。
+
+関数[numpy.lib.recfunctions.repack_fields](#recarray-helper-functions)は、構造化配列を詰めたコピーを返すため、以前の動作を再現するためにいつでも使えます。例えば、上のコードは次のように置き換えられます。
+
+```python title="In [33]"
+from numpy.lib.recfunctions import repack_fields
+repack_fields(a[['a', 'c']]).view('i8')  # supported in 1.16
+```
+
+```text title="Out[33]"
+array([0, 0, 0])
+```
+
+さらに、numpyは新しい関数[numpy.lib.recfunctions.structured_to_unstructured](#recarray-helper-functions)も提供しています。これは、上のビューの目的であることが多い、構造化配列から構造化されていない配列への変換を行いたい場合に、より安全で効率的な方法です。ビューとは異なり、パディングを考慮して構造化されていない型に安全に変換でき、多くの場合コピーを避け、必要に応じてデータ型のキャストも行います。次のようなコードは、
+
+```python title="In [34]"
+b = np.zeros(3, dtype=[('x', 'f4'), ('y', 'f4'), ('z', 'f4')])
+b[['x', 'z']].view('f4')
+```
+
+```text title="Out[34]"
+array([0., 0., 0., 0., 0., 0., 0., 0., 0.], dtype=float32)
+```
+
+次のように置き換えると、より安全になります。
+
+```python title="In [35]"
+from numpy.lib.recfunctions import structured_to_unstructured
+structured_to_unstructured(b[['x', 'z']])
+```
+
+```text title="Out[35]"
+array([[0., 0.],
+       [0., 0.],
+       [0., 0.]], dtype=float32)
+```
+:::
+
+複数フィールドのインデックスで配列に代入すると、元の配列が変更されます。
+
+```python title="In [36]"
+a[['a', 'c']] = (2, 3)
+a
+```
+
+```text title="Out[36]"
+array([(2, 0, 3.), (2, 0, 3.), (2, 0, 3.)],
+      dtype=[('a', '<i4'), ('b', '<i4'), ('c', '<f4')])
+```
+
+これは、前述の構造化配列の代入の規則に従います。例えば、適切な複数フィールドのインデックスを使うと、2つのフィールドの値を入れ替えられます。
+
+```python title="In [37]"
+a[['a', 'c']] = a[['c', 'a']]
+```
+
+#### 整数によるインデックス指定で構造化スカラーを得る {/* #indexing-with-an-integer-to-get-a-structured-scalar */}
+
+構造化配列の単一の要素を（整数インデックスで）インデックス指定すると、構造化スカラーが返されます。
+
+```python title="In [38]"
+x = np.array([(1, 2., 3.)], dtype='i, f, f')
+scalar = x[0]
+scalar
+```
+
+```text title="Out[38]"
+np.void((1, 2.0, 3.0), dtype=[('f0', '<i4'), ('f1', '<f4'), ('f2', '<f4')])
+```
+
+```python title="In [39]"
+type(scalar)
+```
+
+```text title="Out[39]"
+<class 'numpy.void'>
+```
+
+ほかのnumpyのスカラーとは異なり、構造化スカラーはミュータブルで、元の配列へのビューのように振る舞います。そのため、スカラーを変更すると元の配列が変更されます。構造化スカラーは、フィールド名による参照と代入にも対応しています。
+
+```python title="In [40]"
+x = np.array([(1, 2), (3, 4)], dtype=[('foo', 'i8'), ('bar', 'f4')])
+s = x[0]
+s['bar'] = 100
+x
+```
+
+```text title="Out[40]"
+array([(1, 100.), (3, 4.)],
+      dtype=[('foo', '<i8'), ('bar', '<f4')])
+```
+
+タプルと同じように、構造化スカラーも整数でインデックス指定できます。
+
+```python title="In [41]"
+scalar = np.array([(1, 2., 3.)], dtype='i, f, f')[0]
+scalar[0]
+```
+
+```text title="Out[41]"
+np.int32(1)
+```
+
+```python title="In [42]"
+scalar[1] = 4
+```
+
+したがって、Pythonのネイティブの整数がnumpyの整数型に相当するのと同じように、タプルは、numpyの構造化された型に相当するPythonのネイティブの型と考えられます。[`numpy.ndarray.item`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.item.html)を呼び出すと、構造化スカラーをタプルに変換できます。
+
+```python title="In [43]"
+scalar.item(), type(scalar.item())
+```
+
+```text title="Out[43]"
+((1, 4.0, 3.0), <class 'tuple'>)
+```
+
+### オブジェクトを含む構造化配列のビュー {/* #viewing-structured-arrays-containing-objects */}
+
+[object](https://docs.python.org/ja/3/library/functions.html#object)型のフィールドのオブジェクトポインターが上書きされるのを防ぐため、numpyは現在、オブジェクトを含む構造化配列のビューを許可していません。
+
+### 構造体の比較と昇格 {/* #structure-comparison-and-promotion */}
+
+2つのvoidの構造化配列のdtypeが等しい場合、配列の等価性を調べると、元の配列と同じ次元のブール配列が得られます。対応する構造体のすべてのフィールドが等しい要素は`True`になります。
+
+```python title="In [44]"
+a = np.array([(1, 1), (2, 2)], dtype=[('a', 'i4'), ('b', 'i4')])
+b = np.array([(1, 1), (2, 3)], dtype=[('a', 'i4'), ('b', 'i4')])
+a == b
+```
+
+```text title="Out[44]"
+array([True, False])
+```
+
+NumPyは、比較のために個々のフィールドのデータ型を昇格させます。そのため、次の比較も有効です（`'a'`フィールドのdtypeが`'f4'`であることに注意してください）。
+
+```python title="In [45]"
+b = np.array([(1.0, 1), (2.5, 2)], dtype=[("a", "f4"), ("b", "i4")])
+a == b
+```
+
+```text title="Out[45]"
+array([True, False])
+```
+
+2つの構造化配列を比較するには、[`numpy.result_type`](https://numpy.org/doc/stable/reference/generated/numpy.result_type.html)と[`numpy.promote_types`](https://numpy.org/doc/stable/reference/generated/numpy.promote_types.html)が返すような共通のdtypeに昇格できなければなりません。そのためには、フィールドの数、フィールド名、フィールドのタイトルが正確に一致している必要があります。フィールド名が一致しないなどの理由で昇格できない場合、NumPyはエラーを発生させます。2つの構造化dtypeの間の昇格は、すべてのフィールドがネイティブのバイト順になる正準的なdtypeを返します。
+
+```python title="In [46]"
+np.result_type(np.dtype("i,>i"))
+```
+
+```text title="Out[46]"
+dtype([('f0', '<i4'), ('f1', '<i4')])
+```
+
+```python title="In [47]"
+np.result_type(np.dtype("i,>i"), np.dtype("i,i"))
+```
+
+```text title="Out[47]"
+dtype([('f0', '<i4'), ('f1', '<i4')])
+```
+
+昇格の結果のdtypeは、詰められていることも保証されます。つまり、すべてのフィールドが連続して並び、不要なパディングは取り除かれます。
+
+```python title="In [48]"
+dt = np.dtype("i1,V3,i4,V1")[["f0", "f2"]]
+dt
+```
+
+```text title="Out[48]"
+dtype({'names': ['f0', 'f2'], 'formats': ['i1', '<i4'], 'offsets': [0, 4], 'itemsize': 9})
+```
+
+```python title="In [49]"
+np.result_type(dt)
+```
+
+```text title="Out[49]"
+dtype([('f0', 'i1'), ('f2', '<i4')])
+```
+
+結果の表示に`offsets`や`itemsize`がないのは、余分なパディングがないことを示しています。構造化dtypeを`align=True`で作成し、`dtype.isalignedstruct`がtrueになるようにした場合、この性質は保たれます。
+
+```python title="In [50]"
+dt = np.dtype("i1,V3,i4,V1", align=True)[["f0", "f2"]]
+dt
+```
+
+```text title="Out[50]"
+dtype({'names': ['f0', 'f2'], 'formats': ['i1', '<i4'], 'offsets': [0, 4], 'itemsize': 12}, align=True)
+```
+
+```python title="In [51]"
+np.result_type(dt)
+```
+
+```text title="Out[51]"
+dtype([('f0', 'i1'), ('f2', '<i4')], align=True)
+```
+
+```python title="In [52]"
+np.result_type(dt).isalignedstruct
+```
+
+```text title="Out[52]"
+True
+```
+
+複数のdtypeを昇格させる場合、入力のどれかが整列していれば、結果も整列します。
+
+```python title="In [53]"
+np.result_type(np.dtype("i,i"), np.dtype("i,i", align=True))
+```
+
+```text title="Out[53]"
+dtype([('f0', '<i4'), ('f1', '<i4')], align=True)
+```
+
+`<`演算子と`>`演算子は、voidの構造化配列を比較すると常に`False`を返します。算術演算とビット演算はサポートしていません。
+
+:::note[バージョン1.23で変更]
+NumPy 1.23より前は、共通のdtypeへの昇格に失敗すると、警告が出て`False`が返されていました。また、昇格の制限もはるかに厳しく、上の浮動小数点数と整数が混ざった比較の例は拒否されていました。
+:::
+
+## レコード配列 {/* #record-arrays */}
+
+numpyは、省略可能な便利な機能として、ndarrayのサブクラス[`numpy.recarray`](https://numpy.org/doc/stable/reference/generated/numpy.recarray.html)を提供しています。これを使うと、構造化配列のフィールドに、インデックスだけでなく属性でもアクセスできます。レコード配列は、特別なデータ型[`numpy.record`](https://numpy.org/doc/stable/reference/generated/numpy.record.html)を使います。このデータ型により、配列から得られる構造化スカラーのフィールドに属性でアクセスできます。`numpy.rec`モジュールは、さまざまなオブジェクトからrecarrayを作成する関数を提供します。構造化配列を作成、操作するためのその他の補助関数は、[numpy.lib.recfunctions](#recarray-helper-functions)にあります。
+
+レコード配列を作成する最も簡単な方法は、[`numpy.rec.array`](https://numpy.org/doc/stable/reference/generated/numpy.rec.array.html)を使うことです。
+
+```python title="In [54]"
+recordarr = np.rec.array([(1, 2., 'Hello'), (2, 3., "World")],
+                   dtype=[('foo', 'i4'),('bar', 'f4'), ('baz', 'S10')])
+recordarr.bar
+```
+
+```text title="Out[54]"
+array([2., 3.], dtype=float32)
+```
+
+```python title="In [55]"
+recordarr[1:2]
+```
+
+```text title="Out[55]"
+rec.array([(2, 3., b'World')],
+      dtype=[('foo', '<i4'), ('bar', '<f4'), ('baz', 'S10')])
+```
+
+```python title="In [56]"
+recordarr[1:2].foo
+```
+
+```text title="Out[56]"
+array([2], dtype=int32)
+```
+
+```python title="In [57]"
+recordarr.foo[1:2]
+```
+
+```text title="Out[57]"
+array([2], dtype=int32)
+```
+
+```python title="In [58]"
+recordarr[1].baz
+```
+
+```text title="Out[58]"
+b'World'
+```
+
+[`numpy.rec.array`](https://numpy.org/doc/stable/reference/generated/numpy.rec.array.html)は、構造化配列を含むさまざまな引数をレコード配列に変換できます。
+
+```python title="In [59]"
+arr = np.array([(1, 2., 'Hello'), (2, 3., "World")],
+            dtype=[('foo', 'i4'), ('bar', 'f4'), ('baz', 'S10')])
+recordarr = np.rec.array(arr)
+```
+
+`numpy.rec`モジュールは、レコード配列を作成するためのその他の便利な関数も数多く提供しています。[レコード配列の作成ルーチン](https://numpy.org/doc/stable/reference/routines.array-creation.html#routines-array-creation-rec)を参照してください。
+
+適切な[`view`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.view.html)を使うと、構造化配列のレコード配列としての表現を得られます。
+
+```python title="In [60]"
+arr = np.array([(1, 2., 'Hello'), (2, 3., "World")],
+               dtype=[('foo', 'i4'),('bar', 'f4'), ('baz', 'S10')])
+recordarr = arr.view(dtype=np.dtype((np.record, arr.dtype)),
+                     type=np.recarray)
+```
+
+便利なように、ndarrayを[`numpy.recarray`](https://numpy.org/doc/stable/reference/generated/numpy.recarray.html)型としてビューにすると、データ型は自動的に[`numpy.record`](https://numpy.org/doc/stable/reference/generated/numpy.record.html)に変換されます。そのため、ビューのdtypeは省略できます。
+
+```python title="In [61]"
+recordarr = arr.view(np.recarray)
+recordarr.dtype
+```
+
+```text title="Out[61]"
+dtype((numpy.record, [('foo', '<i4'), ('bar', '<f4'), ('baz', 'S10')]))
+```
+
+通常のndarrayに戻すには、dtypeと型の両方を元に戻す必要があります。次のビューは、recordarrが構造化された型ではなかったという珍しい場合も考慮して、これを行います。
+
+```python title="In [62]"
+arr2 = recordarr.view(recordarr.dtype.fields or recordarr.dtype, np.ndarray)
+```
+
+インデックスか属性でアクセスしたレコード配列のフィールドは、そのフィールドが構造化された型であればレコード配列として、そうでなければ通常のndarrayとして返されます。
+
+```python title="In [63]"
+recordarr = np.rec.array([('Hello', (1, 2)), ("World", (3, 4))],
+                dtype=[('foo', 'S6'),('bar', [('A', int), ('B', int)])])
+type(recordarr.foo)
+```
+
+```text title="Out[63]"
+<class 'numpy.ndarray'>
+```
+
+```python title="In [64]"
+type(recordarr.bar)
+```
+
+```text title="Out[64]"
+<class 'numpy.rec.recarray'>
+```
+
+フィールドがndarrayの属性と同じ名前の場合、ndarrayの属性が優先されます。そのようなフィールドには属性でアクセスできませんが、インデックスでは引き続きアクセスできます。
+
+### recarrayの補助関数 {/* #recarray-helper-functions */}
+
+`numpy.lib.recfunctions`は、構造化配列を作成、操作するためのユーティリティを集めたモジュールです。関数は次のとおりです。
+
+| 関数 | 説明 |
+| --- | --- |
+| [`append_fields`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.append_fields) | 既存の配列に新しいフィールドを追加します。 |
+| [`apply_along_fields`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.apply_along_fields) | 構造化配列のフィールドにわたるリダクションとして、関数`func`を適用します。 |
+| [`assign_fields_by_name`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.assign_fields_by_name) | ある構造化配列の値を、フィールド名を使って別の構造化配列に代入します。 |
+| [`drop_fields`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.drop_fields) | `drop_names`のフィールドを取り除いた新しい配列を返します。 |
+| [`find_duplicates`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.find_duplicates) | 指定したキーに沿って、構造化配列の重複を見つけます。 |
+| [`flatten_descr`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.flatten_descr) | 構造化データ型の記述を平坦化します。 |
+| [`get_fieldstructure`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.get_fieldstructure) | 各フィールドに、その親フィールドのリストを対応させた辞書を返します。 |
+| [`get_names`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.get_names) | 入力のデータ型のフィールド名をタプルで返します。入力のデータ型にフィールドがなければエラーになります。 |
+| [`get_names_flat`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.get_names_flat) | 入力のデータ型のフィールド名をタプルで返します。入力のデータ型にフィールドがなければエラーになります。入れ子の構造は、あらかじめ平坦化されます。 |
+| [`join_by`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.join_by) | 配列`r1`と`r2`をキー`key`で結合します。 |
+| [`merge_arrays`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.merge_arrays) | 配列をフィールドごとにマージします。 |
+| [`rec_append_fields`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.rec_append_fields) | 既存の配列に新しいフィールドを追加します。 |
+| [`rec_drop_fields`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.rec_drop_fields) | `drop_names`のフィールドを取り除いた新しいnumpy.recarrayを返します。 |
+| [`rec_join`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.rec_join) | 配列`r1`と`r2`をキーで結合します。join_byの代わりになる関数で、常にnp.recarrayを返します。 |
+| [`recursive_fill_fields`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.recursive_fill_fields) | 入力のフィールドで出力のフィールドを埋めます。入れ子の構造にも対応しています。 |
+| [`rename_fields`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.rename_fields) | 柔軟なデータ型のndarrayやrecarrayのフィールド名を変更します。 |
+| [`repack_fields`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.repack_fields) | 構造化配列やdtypeのフィールドを、メモリ上で詰め直します。 |
+| [`require_fields`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.require_fields) | フィールド名による代入を使って、構造化配列を新しいdtypeにキャストします。 |
+| [`stack_arrays`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.stack_arrays) | 配列をフィールドごとに積み重ねます。 |
+| [`structured_to_unstructured`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.structured_to_unstructured) | N次元の構造化配列を、(N+1)次元の構造化されていない配列に変換します。 |
+| [`unstructured_to_structured`](https://numpy.org/doc/stable/user/basics.rec.html#numpy.lib.recfunctions.unstructured_to_structured) | N次元の構造化されていない配列を、(N-1)次元の構造化配列に変換します。 |
+
+:::note[訳注]
+原文のこの節には、各関数の引数と使用例を含むリファレンスが載っています。この訳では関数の一覧だけを示し、詳細は関数名のリンク先（英語）に譲ります。
+:::

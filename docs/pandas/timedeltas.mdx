@@ -128,7 +128,7 @@ pd.Timedelta("P0DT0H0M0.000000123S")
 Timedelta('0 days 00:00:00.000000123')
 ```
 
-作成には、[DateOffset](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-offsets)（`Hour, Minute, Second, Milli, Micro, Nano`）も使えます。
+作成には、[DateOffset](./timeseries.mdx#dateoffset-objects)（`Hour, Minute, Second, Milli, Micro, Nano`）も使えます。
 
 ```python title="In [14]"
 pd.Timedelta(pd.offsets.Second(2))
@@ -1032,7 +1032,7 @@ TimedeltaIndex(['7 days', '8 days', '9 days', '10 days'],
                dtype='timedelta64[us]', freq='D')
 ```
 
-`freq`引数には、さまざまな[頻度の別名](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-offset-aliases)を渡せます。
+`freq`引数には、さまざまな[頻度の別名](./timeseries.mdx#offset-aliases)を渡せます。
 
 ```python title="In [93]"
 pd.timedelta_range(start="1 days", end="2 days", freq="30min")
@@ -1282,7 +1282,7 @@ Index([1.0, nan, 2.0], dtype='float64')
 
 ## リサンプリング {/* #resampling */}
 
-[時系列のリサンプリング](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-resampling)と同じように、`TimedeltaIndex`でリサンプリングできます。
+[時系列のリサンプリング](./timeseries.mdx#resampling)と同じように、`TimedeltaIndex`でリサンプリングできます。
 
 ```python title="In [113]"
 s.resample("D").mean()

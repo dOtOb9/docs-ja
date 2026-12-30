@@ -1,0 +1,260 @@
+---
+title: "ユニバーサル関数（ufunc）の基本"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/basics_ufuncs.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/basics.ufuncs.html" />
+
+:::info[関連項目]
+
+[ユニバーサル関数（ufunc）](https://numpy.org/doc/stable/reference/ufuncs.html#ufuncs)
+
+:::
+
+ユニバーサル関数（略して[ufunc](https://numpy.org/doc/stable/glossary.html#term-ufunc)）は、[`ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)を要素ごとに処理する関数で、[配列のブロードキャスト](#broadcasting)、[型のキャスト](#type-casting-rules)などの標準的な機能をサポートしています。つまりufuncは、決まった数の特定の入力を受け取り、決まった数の特定の出力を生成する関数を「[ベクトル化した](https://numpy.org/doc/stable/glossary.html#term-vectorization)」ラッパーです。
+
+[一般化ufunc](https://numpy.org/doc/stable/reference/c-api/generalized-ufuncs.html#c-api-generalized-ufuncs)もあります。これは、1つの要素のスカラーではなく、ベクトル（または配列）に対する関数です。たとえば、[`numpy.add`](https://numpy.org/doc/stable/reference/generated/numpy.add.html)は要素ごとに処理するufuncで、[`numpy.matmul`](https://numpy.org/doc/stable/reference/generated/numpy.matmul.html)はベクトルや行列を処理するgufuncです。
+
+```python title="In [1]"
+a = np.arange(6).reshape(3, 2)
+a
+```
+
+```text title="Out[1]"
+array([[0, 1],
+       [2, 3],
+       [4, 5]])
+```
+
+```python title="In [2]"
+np.add(a, a)  # element-wise addition
+```
+
+```text title="Out[2]"
+array([[ 0,  2],
+       [ 4,  6],
+       [ 8, 10]])
+```
+
+```python title="In [3]"
+np.matmul(a, a.T)  # matrix multiplication (3x2) @ (2x3) -> (3x3)
+```
+
+```text title="Out[3]"
+array([[ 1,  3,  5],
+       [ 3, 13, 23],
+       [ 5, 23, 41]])
+```
+
+NumPyのユニバーサル関数は、[`numpy.ufunc`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.html)クラスのインスタンスです。組み込みの関数の多くは、コンパイルされたCのコードで実装されています。基本のufuncはスカラーを処理しますが、基本の要素が部分配列（ベクトル、行列など）で、ほかの次元に対してブロードキャストを行う、一般化された種類もあります。最も簡単な例は加算演算子です。
+
+```python title="In [4]"
+np.array([0,2,3,4]) + np.array([1,1,-1,2])
+```
+
+```text title="Out[4]"
+array([1, 3, 2, 6])
+```
+
+ファクトリー関数[`numpy.frompyfunc`](https://numpy.org/doc/stable/reference/generated/numpy.frompyfunc.html)を使うと、独自の[`numpy.ufunc`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.html)インスタンスを作ることもできます。
+
+## ufuncのメソッド {/* #ufunc-methods */}
+
+すべてのufuncには5つのメソッドがあります。reduceのような4つのメソッド（[`reduce`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.reduce.html)、[`accumulate`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.accumulate.html)、[`reduceat`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.reduceat.html)、[`outer`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.outer.html)）と、インプレースの演算のための1つのメソッド（[`at`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.at.html)）です。詳しくは[ufuncのメソッド](https://numpy.org/doc/stable/reference/ufuncs.html#ufuncs-methods)を参照してください。ただし、これらのメソッドが意味を持つのは、2つの入力引数を受け取り、1つの出力引数を返すufunc（内側のループが1つのスカラー値を処理するため、いわゆる「スカラー」ufunc）だけです。ほかのufuncでこれらのメソッドを呼び出そうとすると、[ValueError](https://docs.python.org/ja/3/library/exceptions.html#ValueError)が発生します。
+
+たとえば、[`numpy.add`](https://numpy.org/doc/stable/reference/generated/numpy.add.html)は2つの入力を受け取って1つの出力を返すので、メソッドは動作します。
+
+```python title="In [5]"
+np.add.reduce([1, 2, 3])
+```
+
+```text title="Out[5]"
+6
+```
+
+しかし、[`numpy.divmod`](https://numpy.org/doc/stable/reference/generated/numpy.divmod.html)は2つの出力（商と余り）を返すので、メソッドを呼び出すとエラーになります。
+
+```python title="In [6]"
+np.divmod.reduce([1, 2, 3])
+```
+
+```text title="Out[6]"
+Traceback (most recent call last):
+    ...
+ValueError: reduce only supported for functions returning a single value
+```
+
+reduceのようなメソッドはすべて、*axis*キーワード、*dtype*キーワード、*out*キーワードを受け取り、配列の次元はすべて1以上でなければなりません。*axis*キーワードは、縮約を行う配列の軸を指定します（負の値は後ろから数えます）。通常は整数ですが、[`numpy.ufunc.reduce`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.reduce.html)では、複数の軸を一度に縮約するために`int`のタプルを、すべての軸を縮約するために`None`を指定することもできます。次に例を示します。
+
+```python title="In [7]"
+x = np.arange(9).reshape(3,3)
+x
+```
+
+```text title="Out[7]"
+array([[0, 1, 2],
+      [3, 4, 5],
+      [6, 7, 8]])
+```
+
+```python title="In [8]"
+np.add.reduce(x, 1)
+```
+
+```text title="Out[8]"
+array([ 3, 12, 21])
+```
+
+```python title="In [9]"
+np.add.reduce(x, (0, 1))
+```
+
+```text title="Out[9]"
+36
+```
+
+*dtype*キーワードを使うと、[`ufunc.reduce`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.reduce.html)を単純に使ったときによく起こる問題に対処できます。ある特定のデータ型の配列の要素をすべて足し合わせたいのに、結果が配列のデータ型に収まらないことがあります。これは、1バイト整数の配列でよく起こります。*dtype*キーワードを使うと、縮約を行うデータ型（したがって出力の型）を変えられます。そのため、出力を、結果を扱うのに十分な精度のデータ型にできます。縮約の型を変えるのは、ほとんどの場合、利用者の責任です。例外が1つあります。「add」または「multiply」演算の縮約で*dtype*を指定しない場合、入力の型が整数（またはブール値）のデータ型で、[numpy.int_](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.int_)データ型より小さければ、内部で[int_](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.int_)（または[numpy.uint](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.uint)）データ型にアップキャストされます。前の例では次のようになります。
+
+```python title="In [10]"
+x.dtype
+```
+
+```text title="Out[10]"
+dtype('int64')
+```
+
+```python title="In [11]"
+np.multiply.reduce(x, dtype=np.float64)
+```
+
+```text title="Out[11]"
+array([ 0., 28., 80.])
+```
+
+最後に、*out*キーワードを使うと、出力の配列（複数の出力を持つufuncでは、出力の配列のタプル）を指定できます。*out*を指定すると、*dtype*引数は内部の計算にだけ使われます。前の例の`x`を使うと、次のようになります。
+
+```python title="In [12]"
+y = np.zeros(3, dtype=np.int_)
+y
+```
+
+```text title="Out[12]"
+array([0, 0, 0])
+```
+
+```python title="In [13]"
+np.multiply.reduce(x, dtype=np.float64, out=y)
+```
+
+```text title="Out[13]"
+array([ 0, 28, 80])
+```
+
+ufuncには5つ目のメソッド[`numpy.ufunc.at`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.at.html)もあります。これを使うと、高度なインデックス指定を使ってインプレースの演算を行えます。高度なインデックス指定を使う次元では[バッファリング](#use-of-internal-buffers)が使われないので、高度なインデックスに同じ項目を複数回含めることができ、その項目に対する前の演算の結果に対して演算が行われます。
+
+## 出力の型の決定 {/* #output-type-determination */}
+
+ufunc（またはそのメソッド）の入力引数が[`ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)なら、出力も[`ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)になります。例外は結果が0次元の場合で、このとき出力は[配列スカラー](https://numpy.org/doc/stable/reference/arrays.scalars.html#arrays-scalars)に変換されます。`out=...`または`out=Ellipsis`を渡すと、これを避けられます。
+
+入力引数の一部またはすべてが[`ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)でない場合は、出力も[`ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)にならないことがあります。実際、入力のどれかが[`__array_ufunc__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_ufunc__)メソッドを定義していると、制御は完全にその関数に渡されます。つまり、ufuncは[オーバーライド](#overriding-ufunc-behavior)されます。
+
+ufuncをオーバーライドする入力がない場合、出力の配列はすべて、[`__array_wrap__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_wrap__)を定義していて、**かつ**、ユニバーサル関数のほかのどの入力よりも[`__array_priority__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_priority__)が高い入力（[`ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)とスカラーを除く）の[`__array_wrap__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_wrap__)メソッドに渡されます。ndarrayのデフォルトの[`__array_priority__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_priority__)は0.0で、サブタイプのデフォルトの[`__array_priority__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_priority__)も0.0です。行列の[`__array_priority__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_priority__)は10.0です。
+
+すべてのufuncは出力引数も受け取れます。出力引数は配列またはそのサブクラスでなければなりません。必要に応じて、結果は、渡された出力の配列のデータ型にキャストされます。出力に[`__array_wrap__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_wrap__)メソッドがある場合は、入力にあるものの代わりにそれが呼び出されます。
+
+## ブロードキャスト {/* #broadcasting */}
+
+:::info[関連項目]
+
+[ブロードキャストの基本](./basics_broadcasting.mdx)
+
+:::
+
+ユニバーサル関数は、入力の配列を受け取り、入力に対して要素ごとに中心となる関数を実行して、出力の配列を生成します（要素は一般にスカラーですが、一般化ufuncではベクトルやより高次の部分配列の場合もあります）。標準の[ブロードキャストの規則](./basics_broadcasting.mdx#general-broadcasting-rules)が適用されるので、形状が完全に同じでない入力も、うまく処理できます。
+
+この規則により、入力の形状に大きさが1の次元があると、その次元に沿ったすべての計算に、その次元の最初のデータが使われます。つまり、[ufunc](https://numpy.org/doc/stable/glossary.html#term-ufunc)のステップの仕組みは、その次元に沿っては進みません（その次元の[ストライド](https://numpy.org/doc/stable/reference/arrays.ndarray.html#memory-layout)は0になります）。
+
+## 型のキャストの規則 {/* #type-casting-rules */}
+
+:::note
+
+NumPy 1.6.0で、出力の型を決める仕組みをカプセル化する、型昇格のAPIが作られました。詳しくは、関数[`numpy.result_type`](https://numpy.org/doc/stable/reference/generated/numpy.result_type.html)、[`numpy.promote_types`](https://numpy.org/doc/stable/reference/generated/numpy.promote_types.html)、[`numpy.min_scalar_type`](https://numpy.org/doc/stable/reference/generated/numpy.min_scalar_type.html)を参照してください。
+
+:::
+
+すべてのufuncの中心には、特定の型の組み合わせに対して実際の関数を実装した、ストライド付きの1次元のループがあります。ufuncを作るときには、内側のループの静的なリストと、それに対応する、ufuncが処理する型シグネチャのリストを渡します。ufuncの仕組みは、このリストを使って、特定の場合にどの内側のループを使うかを決めます。特定のufuncの[`.types`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.types.html)属性を見ると、どの型の組み合わせに内側のループが定義されているか、それらがどの出力の型を生成するかを調べられます（簡潔にするため、出力には[文字コード](https://numpy.org/doc/stable/reference/arrays.scalars.html#arrays-scalars-character-codes)が使われます）。
+
+渡された入力の型に対する中心のループの実装がufuncにない場合は、必ず1つ以上の入力をキャストしなければなりません。入力の型に対する実装が見つからない場合、アルゴリズムは、すべての入力を「安全に」キャストできる型シグネチャを持つ実装を探します。内部のループのリストの中で最初に見つかったものが選ばれ、必要な型のキャストをすべて行ったあとで実行されます。ufuncの内部のコピーは、（キャストの場合も）内部バッファの大きさ（利用者が設定できます）までに制限されることを思い出してください。
+
+:::note
+
+NumPyのユニバーサル関数は、型が混在したシグネチャを持てるほど柔軟です。そのため、たとえば、浮動小数点数と整数の値を扱うユニバーサル関数を定義できます。例として[`numpy.ldexp`](https://numpy.org/doc/stable/reference/generated/numpy.ldexp.html)を参照してください。
+
+:::
+
+上の説明のとおり、キャストの規則は、基本的に、あるデータ型を別のデータ型に「安全に」キャストできるのはいつか、という問いによって実装されています。この問いの答えは、Pythonで[`can_cast(fromtype, totype)`](https://numpy.org/doc/stable/reference/generated/numpy.can_cast.html)という関数を呼び出して調べられます。下の例は、内部でサポートしている24の型について、この呼び出しの結果を筆者の64ビットシステムで示したものです。例のコードを使うと、自分のシステムでこの表を生成できます。
+
+**例**
+
+64ビットシステムでの「安全にキャストできる」型の表を表示するコード片です。一般に、出力はシステムによって異なります。お使いのシステムでは、異なる表になるかもしれません。
+
+```python title="In [14]"
+mark = {False: ' -', True: ' Y'}
+def print_table(ntypes):
+    print('X ' + ' '.join(ntypes))
+    for row in ntypes:
+        print(row, end='')
+        for col in ntypes:
+            print(mark[np.can_cast(row, col)], end='')
+        print()
+print_table(np.typecodes['All'])
+```
+
+```text title="Out[14]"
+X ? b h i l q n p B H I L Q N P e f d g F D G S U V O M m
+? Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y - Y
+b - Y Y Y Y Y Y Y - - - - - - - Y Y Y Y Y Y Y Y Y Y Y - Y
+h - - Y Y Y Y Y Y - - - - - - - - Y Y Y Y Y Y Y Y Y Y - Y
+i - - - Y Y Y Y Y - - - - - - - - - Y Y - Y Y Y Y Y Y - Y
+l - - - - Y Y Y Y - - - - - - - - - Y Y - Y Y Y Y Y Y - Y
+q - - - - Y Y Y Y - - - - - - - - - Y Y - Y Y Y Y Y Y - Y
+n - - - - Y Y Y Y - - - - - - - - - Y Y - Y Y Y Y Y Y - Y
+p - - - - Y Y Y Y - - - - - - - - - Y Y - Y Y Y Y Y Y - Y
+B - - Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y Y - Y
+H - - - Y Y Y Y Y - Y Y Y Y Y Y - Y Y Y Y Y Y Y Y Y Y - Y
+I - - - - Y Y Y Y - - Y Y Y Y Y - - Y Y - Y Y Y Y Y Y - Y
+L - - - - - - - - - - - Y Y Y Y - - Y Y - Y Y Y Y Y Y - -
+Q - - - - - - - - - - - Y Y Y Y - - Y Y - Y Y Y Y Y Y - -
+N - - - - - - - - - - - Y Y Y Y - - Y Y - Y Y Y Y Y Y - -
+P - - - - - - - - - - - Y Y Y Y - - Y Y - Y Y Y Y Y Y - -
+e - - - - - - - - - - - - - - - Y Y Y Y Y Y Y Y Y Y Y - -
+f - - - - - - - - - - - - - - - - Y Y Y Y Y Y Y Y Y Y - -
+d - - - - - - - - - - - - - - - - - Y Y - Y Y Y Y Y Y - -
+g - - - - - - - - - - - - - - - - - - Y - - Y Y Y Y Y - -
+F - - - - - - - - - - - - - - - - - - - Y Y Y Y Y Y Y - -
+D - - - - - - - - - - - - - - - - - - - - Y Y Y Y Y Y - -
+G - - - - - - - - - - - - - - - - - - - - - Y Y Y Y Y - -
+S - - - - - - - - - - - - - - - - - - - - - - Y Y Y Y - -
+U - - - - - - - - - - - - - - - - - - - - - - - Y Y Y - -
+V - - - - - - - - - - - - - - - - - - - - - - - - Y Y - -
+O - - - - - - - - - - - - - - - - - - - - - - - - - Y - -
+M - - - - - - - - - - - - - - - - - - - - - - - - Y Y Y -
+m - - - - - - - - - - - - - - - - - - - - - - - - Y Y - Y
+```
+
+完全を期して表に含めていますが、「S」、「U」、「V」の型はufuncで処理できないことに注意してください。また、32ビットシステムでは整数型の大きさが異なることがあり、表が少し変わることにも注意してください。
+
+スカラーと配列が混在する演算では、別のキャストの規則が使われます。この規則により、スカラーが配列とは根本的に異なる種類のデータ（つまり、データ型の階層の中で別の階層に属するもの）でない限り、スカラーが配列を「アップキャスト」することはありません。この規則のおかげで、スカラー定数の精度が原因で大きな（精度の低い）配列がアップキャストされることを心配せずに、コードでスカラー定数を使えます（スカラー定数はPythonの型なので、ufuncでそれに応じて解釈されます）。
+
+## 内部バッファの使用 {/* #use-of-internal-buffers */}
+
+内部では、整列されていないデータ、バイトスワップされたデータ、あるデータ型から別のデータ型に変換する必要があるデータのために、バッファが使われます。内部バッファの大きさは、スレッドごとに設定できます。ufuncのすべての入力と出力のデータを扱うために、指定した大きさのバッファが最大で$$2 (n_{\mathrm{inputs}} + n_{\mathrm{outputs}})$$個作られます。バッファのデフォルトの大きさは10,000要素です。バッファを使った計算が必要でも、入力の配列がすべてバッファの大きさより小さい場合は、条件を満たさない配列や型が正しくない配列は、計算の前にコピーされます。したがって、バッファの大きさを調整すると、さまざまなufuncの計算の速度が変わることがあります。この変数を設定する簡単なインターフェイスは、関数[`numpy.setbufsize`](https://numpy.org/doc/stable/reference/generated/numpy.setbufsize.html)で使えます。
+
+## エラー処理 {/* #error-handling */}
+
+ユニバーサル関数は、（ゼロ除算など）ハードウェアの浮動小数点の特別なステータスレジスタを作動させることがあります。プラットフォームで使えれば、これらのレジスタは計算中に定期的に確認されます。エラー処理はスレッドごとに制御され、関数[`numpy.seterr`](https://numpy.org/doc/stable/reference/generated/numpy.seterr.html)と[`numpy.seterrcall`](https://numpy.org/doc/stable/reference/generated/numpy.seterrcall.html)を使って設定できます。
+
+## ufuncの動作のオーバーライド {/* #overriding-ufunc-behavior */}
+
+クラス（ndarrayのサブクラスを含む）は、特定の特殊メソッドを定義すると、ufuncが自分をどう処理するかをオーバーライドできます。詳しくは[標準的な配列のサブクラス](https://numpy.org/doc/stable/reference/arrays.classes.html#arrays-classes)を参照してください。

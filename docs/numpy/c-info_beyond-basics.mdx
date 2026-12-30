@@ -1,0 +1,223 @@
+---
+title: "基礎の先へ"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/c-info_beyond-basics.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/c-info.beyond-basics.html" />
+
+> 発見の旅とは、新しい景色を探すことではなく、新しい目を持つことである。
+>
+> — *Marcel Proust*
+
+> 発見とは、誰もが見てきたものを見て、誰も考えなかったことを考えることである。
+>
+> — *Albert Szent-Gyorgi*
+
+## 配列の要素の反復処理 {/* #iterating-over-elements-in-the-array */}
+
+### 基本的な反復処理 {/* #basic-iteration */}
+
+アルゴリズムでよく必要になることの1つに、多次元配列のすべての要素をたどることがあります。配列イテレータオブジェクトを使うと、任意の次元の配列で動作する汎用的な方法で、これを簡単に行えます。使う次元の数がわかっていれば、もちろん、入れ子のforループを書いて反復処理をいつでも行えます。しかし、任意の数の次元で動作するコードを書きたい場合は、配列イテレータを利用できます。配列の.flat属性にアクセスすると、配列イテレータオブジェクトが返されます。
+
+基本的な使い方は、[`PyArray_IterNew`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_IterNew)`(array)`を呼び出すことです。arrayは、ndarrayオブジェクト（またはそのサブクラス）です。返されるオブジェクトは、配列イテレータオブジェクト（ndarrayの.flat属性が返すものと同じオブジェクト）です。このオブジェクトは、メンバーにアクセスできるように、通常は`PyArrayIterObject*`にキャストします。必要なメンバーは、配列の合計サイズを持つ`iter->size`、配列への現在の1次元インデックスを持つ`iter->index`、配列の現在の要素のデータへのポインターである`iter->dataptr`だけです。元のndarrayオブジェクトへのポインターである`iter->ao`にアクセスすると便利なこともあります。
+
+配列の現在の要素のデータを処理したら、マクロ[`PyArray_ITER_NEXT`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_ITER_NEXT)`(iter)`で、配列の次の要素を取得できます。反復は、常にCスタイルの連続した順序（最後のインデックスが最も速く変化する）で進みます。[`PyArray_ITER_GOTO`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_ITER_GOTO)`(iter, destination)`を使うと、配列の特定の位置に移動できます。`destination`はnpy_intpデータ型の配列で、少なくとも元の配列の次元数を扱える大きさが必要です。[`PyArray_ITER_GOTO1D`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_ITER_GOTO1D)`(iter, index)`を使うと便利なこともあります。これは、`index`の値で指定した1次元インデックスに移動します。ただし、最も一般的な使い方は、次の例に示すものです。
+
+```c
+PyObject *obj; /* assumed to be some ndarray object */
+PyArrayIterObject *iter;
+...
+iter = (PyArrayIterObject *)PyArray_IterNew(obj);
+if (iter == NULL) goto fail;   /* Assume fail has clean-up code */
+while (iter->index < iter->size) {
+    /* do something with the data at it->dataptr */
+    PyArray_ITER_NEXT(it);
+}
+...
+```
+
+[`PyArrayIter_Check`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArrayIter_Check)`(obj)`を使ってイテレータオブジェクトであることを確認したり、[`PyArray_ITER_RESET`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_ITER_RESET)`(iter)`を使ってイテレータオブジェクトを配列の先頭に戻したりすることもできます。
+
+ここで強調しておきたいのは、配列がすでに連続していれば、配列イテレータは必要ない場合があることです（配列イテレータを使っても動作しますが、書ける中で最も速いコードよりは遅くなります）。配列イテレータの主な目的は、任意のストライドを持つN次元配列の反復処理をカプセル化することです。NumPyのソースコード自体の、非常に多くの場所で使われています。配列が（FortranかCの順序で）連続しているとすでにわかっていれば、ポインター変数に要素のサイズを足していくだけで、配列を非常に効率よくたどれます。つまり、連続している場合（double型を仮定）は、おそらく次のようなコードのほうが速くなります。
+
+```c
+npy_intp size;
+double *dptr;  /* could make this any variable type */
+size = PyArray_SIZE(obj);
+dptr = PyArray_DATA(obj);
+while(size--) {
+   /* do something with the data at dptr */
+   dptr++;
+}
+```
+
+### 1つを除くすべての軸の反復処理 {/* #iterating-over-all-but-one-axis */}
+
+よくあるアルゴリズムに、配列のすべての要素をループで処理し、各要素に対して関数を呼び出して何らかの処理を行うものがあります。関数の呼び出しには時間がかかることがあります。この種のアルゴリズムを高速化する方法の1つは、データのベクトルを受け取るように関数を書き、データの1つの次元全体に対して関数を1回ずつ呼び出すように反復処理を書くことです。これにより、関数の呼び出し1回あたりの作業量が増え、関数の呼び出しのオーバーヘッドが、合計時間に占める割合が小さくなります。ループの内側で関数を呼び出さない場合でも、要素の数が最も多い次元を内側のループにすると有利なことがあります。基本的な演算の性能を上げるためにパイプライン処理を使うマイクロプロセッサの、高速化の機能を活かせるためです。
+
+[`PyArray_IterAllButAxis`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_IterAllButAxis)`(array, &dim)`は、dimが示す次元については反復しないように変更したイテレータオブジェクトを構築します。このイテレータオブジェクトの唯一の制限は、[`PyArray_ITER_GOTO1D`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_ITER_GOTO1D)`(it, ind)`マクロを使えないことです（そのため、このオブジェクトをPythonに返すと、平坦なインデックス指定も動作しません。したがって、返すべきではありません）。このルーチンから返されるオブジェクトは、やはり通常は`PyArrayIterObject *`にキャストすることに注意してください。行われているのは、`array[...,0,...]`を反復しているのと同じになるように、返されるイテレータのストライドと次元を変更することだけです。ここで0は、dim番目の次元に置かれています。dimが負の場合は、最も大きい軸を持つ次元を見つけて使います。
+
+### 複数の配列の反復処理 {/* #iterating-over-multiple-arrays */}
+
+複数の配列を同時に反復したいことはとてもよくあります。ユニバーサル関数は、この種の動作の例です。同じ形状の配列を反復したいだけであれば、イテレータオブジェクトを複数作成するのが標準的な手順です。例えば、次のコードは、同じ形状とサイズだと想定した2つの配列を反復します（実際には、obj1の要素の総数が、少なくともobj2の要素の総数以上であれば十分です）。
+
+```c
+/* It is already assumed that obj1 and obj2
+   are ndarrays of the same shape and size.
+*/
+iter1 = (PyArrayIterObject *)PyArray_IterNew(obj1);
+if (iter1 == NULL) goto fail;
+iter2 = (PyArrayIterObject *)PyArray_IterNew(obj2);
+if (iter2 == NULL) goto fail;  /* assume iter1 is DECREF'd at fail */
+while (iter2->index < iter2->size)  {
+    /* process with iter1->dataptr and iter2->dataptr */
+    PyArray_ITER_NEXT(iter1);
+    PyArray_ITER_NEXT(iter2);
+}
+```
+
+### 複数の配列にわたるブロードキャスト {/* #broadcasting-over-multiple-arrays */}
+
+操作に複数の配列が関わる場合、数学演算（*つまり*ufunc）が使うのと同じブロードキャスト規則を使いたいことがあります。これは、[`PyArrayMultiIterObject`](https://numpy.org/doc/stable/reference/c-api/types-and-structures.html#c.PyArrayMultiIterObject)を使うと簡単にできます。これはPythonのコマンドnumpy.broadcastが返すオブジェクトで、Cからもほとんど同じくらい簡単に使えます。関数[`PyArray_MultiIterNew`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_MultiIterNew)`(n, ...)`を使います（`...`の位置に、`n`個の入力オブジェクトを指定します）。入力オブジェクトは、配列でも、配列に変換できるものでも構いません。PyArrayMultiIterObjectへのポインターが返されます。ブロードキャストはすでに行われていて、各入力に対してPyArray_ITER_NEXTを呼び出すだけで各配列の次の要素に進めるように、イテレータが調整されています。この前進は、[`PyArray_MultiIter_NEXT`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_MultiIter_NEXT)`(obj)`マクロが自動的に行います（このマクロは、マルチイテレータ`obj`を[`PyArrayMultiIterObject *`](https://numpy.org/doc/stable/reference/c-api/types-and-structures.html#c.PyArrayMultiIterObject)と[`PyObject *`](https://docs.python.org/ja/3/c-api/structures.html#c.PyObject)のどちらとしても扱えます）。入力番号`i`のデータは、[`PyArray_MultiIter_DATA`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_MultiIter_DATA)`(obj, i)`で得られます。次に、この機能を使う例を示します。
+
+```c
+mobj = PyArray_MultiIterNew(2, obj1, obj2);
+size = mobj->size;
+while(size--) {
+    ptr1 = PyArray_MultiIter_DATA(mobj, 0);
+    ptr2 = PyArray_MultiIter_DATA(mobj, 1);
+    /* code using contents of ptr1 and ptr2 */
+    PyArray_MultiIter_NEXT(mobj);
+}
+```
+
+関数[`PyArray_RemoveSmallest`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_RemoveSmallest)`(multi)`を使うと、マルチイテレータオブジェクトを受け取り、最も大きい次元については反復が行われないように、すべてのイテレータを調整できます（その次元のサイズを1にします）。ポインターを利用する、ループの中のコードでは、おそらく各イテレータのストライドのデータも必要になります。この情報は、`multi->iters[i]->strides`に格納されています。
+
+マルチイテレータを使うと、N次元のブロードキャストのコードをとても簡単に書けるため、NumPyのソースコードには使用例がいくつもあります。ほかの例は、ソースを見てください。
+
+## ユーザー定義のデータ型 {/* #user-defined-data-types */}
+
+NumPyには24個の組み込みデータ型があります。これで考えられる用途の大部分に対応できますが、利用者がほかのデータ型を必要とすることも考えられます。NumPyのシステムには、データ型を追加するための機能がある程度用意されています。追加したデータ型は、通常のデータ型とほとんど同じように動作します。ただし、ufuncで扱うには、そのデータ型専用の1次元ループを別に登録しなければなりません。また、ほかのデータ型とこの新しい型の間で「安全に」キャストできるかどうかを調べると、新しいデータ型をどの型にキャストでき、どの型からキャストできるかも登録しない限り、常に「キャストできる」が返されます。
+
+NumPyのソースコードには、テストスイートの一部として、独自のデータ型の例が含まれています。ソースコードのディレクトリ`numpy/_core/src/umath/`にあるファイル`_rational_tests.c.src`には、有理数を2つの32ビット整数の比として表すデータ型の実装があります。
+
+### 新しいデータ型の追加 {/* #adding-the-new-data-type */}
+
+新しいデータ型を使うには、まず、新しいデータ型のスカラーを保持するための、新しいPythonの型を定義する必要があります。新しい型にバイナリ互換のレイアウトがあれば、配列スカラーのどれかを継承して構いません。そうすると、新しいデータ型が、配列スカラーのメソッドと属性を持てるようになります。新しいデータ型は、固定のメモリサイズを持たなければなりません（可変精度の数値のような、柔軟な表現が必要なデータ型を定義したい場合は、オブジェクトへのポインターをデータ型として使います）。新しいPythonの型のオブジェクト構造体のメモリレイアウトは、PyObject_HEADのあとに、データ型に必要な固定サイズのメモリが続くものでなければなりません。例えば、新しいPythonの型に適した構造体は次のとおりです。
+
+```c
+typedef struct {
+   PyObject_HEAD;
+   some_data_type obval;
+   /* the name can be whatever you want */
+} PySomeDataTypeObject;
+```
+
+新しいPythonの型オブジェクトを定義したら、次に、新しい[`PyArray_Descr`](https://numpy.org/doc/stable/reference/c-api/types-and-structures.html#c.PyArray_Descr)構造体を定義しなければなりません。そのtypeobjectメンバーには、定義したばかりのデータ型へのポインターを入れます。さらに、「.f」メンバーの必須の関数、nonzero、copyswap、copyswapn、setitem、getitem、castを定義しなければなりません。「.f」メンバーの関数を多く定義するほど、新しいデータ型は便利になります。使わない関数をNULLに初期化することがとても重要です。これは、[`PyArray_InitArrFuncs`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_InitArrFuncs)`(f)`を使うとできます。
+
+新しい[`PyArray_Descr`](https://numpy.org/doc/stable/reference/c-api/types-and-structures.html#c.PyArray_Descr)構造体を作成し、必要な情報と便利な関数を入れたら、[`PyArray_RegisterDataType`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_RegisterDataType)`(new_descr)`を呼び出します。この呼び出しの戻り値は、データ型を指定する一意のtype_numberを表す整数です。ほかのモジュールがデータ型を認識できるように、この型番号をモジュールに保存し、公開してください。
+
+このAPIは、本質的にスレッドセーフではないことに注意してください。NumPyのスレッドセーフ性の詳細は、[スレッドセーフ性](https://numpy.org/doc/stable/reference/thread_safety.html#thread-safety)を参照してください。
+
+### キャスト関数の登録 {/* #registering-a-casting-function */}
+
+組み込みのデータ型（やほかのユーザー定義のデータ型）を、自分のデータ型に自動的にキャストできるようにしたい場合があります。これを可能にするには、キャスト元にしたいデータ型に、キャスト関数を登録しなければなりません。そのためには、サポートしたい変換ごとに低レベルのキャスト関数を書き、それらの関数をデータ型の記述子に登録する必要があります。低レベルのキャスト関数のシグネチャは次のとおりです。
+
+- `void castfunc(void *from, void *to, npy_intp n, void *fromarr, void *toarr)`：`n`個の要素を、ある型（`from`）から別の型（`to`）にキャストします。キャスト元のデータは、fromが指す、連続した、バイト順が正しい、整列したメモリの塊にあります。キャスト先のバッファも、連続し、バイト順が正しく、整列しています。fromarr引数とtoarr引数は、要素のサイズが柔軟な配列（string、unicode、void）にだけ使います。
+
+castfuncの例は次のとおりです。
+
+```c
+static void
+double_to_float(double *from, float* to, npy_intp n,
+                void* ignore1, void* ignore2) {
+    while (n--) {
+          (*to++) = (double) *(from++);
+    }
+}
+```
+
+次のコードで、doubleをfloatに変換するものとして登録できます。
+
+```c
+doub = PyArray_DescrFromType(NPY_DOUBLE);
+PyArray_RegisterCastFunc(doub, NPY_FLOAT,
+     (PyArray_VectorUnaryFunc *)double_to_float);
+Py_DECREF(doub);
+```
+
+### 型強制の規則の登録 {/* #registering-coercion-rules */}
+
+デフォルトでは、どのユーザー定義のデータ型も、組み込みのデータ型に安全にキャストできるとはみなされません。また、組み込みのデータ型も、ユーザー定義のデータ型に安全にキャストできるとはみなされません。このため、ufuncや、NumPyで自動的な型強制が行われるその他の場面で使われる型強制のシステムに、ユーザー定義のデータ型が参加できる範囲は限られます。これは、特定のデータ型オブジェクトから安全にキャストできるデータ型を登録することで変えられます。データ型オブジェクトfrom_descrを、型番号totype_numberのデータ型にキャストできることを指定するには、関数[`PyArray_RegisterCanCast`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_RegisterCanCast)`(from_descr, totype_number, scalarkind)`を使います。スカラーの型強制の規則を変えるつもりがなければ、scalarkind引数には[`NPY_NOSCALAR`](https://numpy.org/doc/stable/reference/c-api/array.html#c.NPY_SCALARKIND.NPY_NOSCALAR)を使います。
+
+新しいデータ型を、スカラーの型強制の規則にも参加させたい場合は、データ型オブジェクトの「.f」メンバーでscalarkind関数を指定し、新しいデータ型をどの種類のスカラーとして扱うべきかを返す必要があります（この関数ではスカラーの値を利用できます）。そのうえで、ユーザー定義のデータ型から返され得るスカラーの種類ごとに、キャストできるデータ型を別々に登録できます。スカラーの型強制の処理を登録しなければ、ユーザー定義のデータ型はすべて[`NPY_NOSCALAR`](https://numpy.org/doc/stable/reference/c-api/array.html#c.NPY_SCALARKIND.NPY_NOSCALAR)として扱われます。
+
+### ufuncのループの登録 {/* #registering-a-ufunc-loop */}
+
+自分のデータ型のndarrayに数学演算をそのまま適用できるように、データ型の低レベルのufuncのループを登録したい場合もあります。arg_typesのシグネチャがまったく同じ新しいループを登録すると、そのデータ型に以前登録されていたループは、通知なしに置き換えられます。
+
+ufuncの1次元ループを登録する前に、ufuncを作成しておかなければなりません。そのうえで、ループに必要な情報を渡して[`PyUFunc_RegisterLoopForType`](https://numpy.org/doc/stable/reference/c-api/ufunc.html#c.PyUFunc_RegisterLoopForType)`(...)`を呼び出します。この関数の戻り値は、処理が成功した場合は`0`、成功しなかった場合は`-1`で、エラー状態が設定されます。
+
+## Cでのndarrayのサブタイプ化 {/* #subtyping-the-ndarray-in-c */}
+
+Python 2.2から潜んでいる、あまり使われていない機能の1つに、Cで型をサブクラス化する機能があります。この機能は、すでにCで書かれていたNumericのコードベースをNumPyの土台にした重要な理由の1つです。Cのサブタイプを使うと、メモリ管理に関する柔軟性が大幅に高まります。Pythonの新しい型を作成する方法について初歩的な理解しかなくても、Cでのサブタイプ化は難しくありません。単一の親の型からサブタイプを作るのが最も簡単ですが、複数の親の型からサブタイプを作ることもできます。Pythonのサブタイプには、バイナリ互換のメモリレイアウトを持たなければならないという制限があるため、Cの多重継承は、一般にPythonの多重継承ほど便利ではありません。おそらくこの理由から、単一の親の型からサブタイプを作るほうがいくらか簡単です。
+
+Pythonオブジェクトに対応するCの構造体は、すべて[`PyObject_HEAD`](https://docs.python.org/ja/3/c-api/structures.html#c.PyObject_HEAD)（または[`PyObject_VAR_HEAD`](https://docs.python.org/ja/3/c-api/structures.html#c.PyObject_VAR_HEAD)）で始まらなければなりません。同じように、すべてのサブタイプは、親の型（多重継承の場合はすべての親の型）とまったく同じメモリレイアウトで始まるCの構造体を持たなければなりません。その理由は、Pythonが、サブタイプの構造体のメンバーに、親の構造体であるかのようにアクセスしようとすることがあるためです（*つまり*、渡されたポインターを親の構造体へのポインターにキャストし、そのメンバーの1つを参照外しします）。メモリレイアウトが互換でないと、この試みによって予測できない動作が起こります（最終的にはメモリ違反とプログラムのクラッシュにつながります）。
+
+[`PyObject_HEAD`](https://docs.python.org/ja/3/c-api/structures.html#c.PyObject_HEAD)の要素の1つは、型オブジェクトの構造体へのポインターです。新しいPythonの型は、新しい型オブジェクトの構造体を作成し、その型の目的の動作を記述する関数とポインターを入れることで作成します。通常は、その型の各オブジェクトに必要なインスタンス固有の情報を入れるための、新しいCの構造体も作成します。例えば、[`&PyArray_Type`](https://numpy.org/doc/stable/reference/c-api/types-and-structures.html#c.PyArray_Type)はndarrayの型オブジェクトの表へのポインターで、[`PyArrayObject *`](https://numpy.org/doc/stable/reference/c-api/types-and-structures.html#c.PyArrayObject)変数は、ndarrayの特定のインスタンスへのポインターです（ndarrayの構造体のメンバーの1つが、型オブジェクトの表[`&PyArray_Type`](https://numpy.org/doc/stable/reference/c-api/types-and-structures.html#c.PyArray_Type)へのポインターになっています）。最後に、新しいPythonの型ごとに[`PyType_Ready`](https://docs.python.org/ja/3/c-api/type.html#c.PyType_Ready)`(<pointer_to_type_object>)`を呼び出さなければなりません。
+
+### サブタイプの作成 {/* #creating-sub-types */}
+
+サブタイプを作成するには、同じような手順に従います。ただし、型オブジェクトの構造体に新しい要素が必要なのは、異なる動作だけです。その他の要素はすべてNULLにでき、[`PyType_Ready`](https://docs.python.org/ja/3/c-api/type.html#c.PyType_Ready)が、親の型の適切な関数を入れます。具体的には、Cでサブタイプを作成するには、次の手順に従います。
+
+1. 必要に応じて、型の各インスタンスを扱う新しいCの構造体を作成します。典型的なCの構造体は次のとおりです。
+
+   ```c
+   typedef _new_struct {
+       PyArrayObject base;
+       /* new things here */
+   } NewArrayObject;
+   ```
+
+   新しい型のインスタンスのバイナリレイアウトがPyArrayObjectと同一になるように、最初の要素としてPyArrayObject全体を使っていることに注目してください。
+
+2. デフォルトの動作をオーバーライドする新しい関数へのポインターを、新しいPythonの型オブジェクトの構造体に入れます。同じままにする関数は、何も入れない（またはNULLにする）ままにします。tp_name要素は異なるものにします。
+
+3. 新しい型オブジェクトの構造体のtp_baseメンバーに、（主な）親の型オブジェクトへのポインターを入れます。多重継承の場合は、すべての親オブジェクトを、継承を定義するために使う順に並べたタプルを、tp_basesメンバーにも入れます。多重継承が正しく動作するには、すべての親の型が同じCの構造体を持たなければならないことを覚えておいてください。
+
+4. [`PyType_Ready`](https://docs.python.org/ja/3/c-api/type.html#c.PyType_Ready)`(<pointer_to_new_type>)`を呼び出します。この関数が負の数を返した場合は、失敗しており、型は初期化されていません。そうでなければ、型は使える状態です。一般に、Pythonからアクセスできるように、新しい型への参照をモジュールの辞書に入れることが重要です。
+
+Cでサブタイプを作成する方法の詳細は、PEP 253（https://www.python.org/dev/peps/pep-0253 で入手できます）を読んでください。
+
+### ndarrayのサブタイプ化に固有の機能 {/* #specific-features-of-ndarray-sub-typing */}
+
+配列は、サブタイプと基底のndarray型を相互運用しやすくするために、いくつかの特別なメソッドと属性を使います。
+
+#### `__array_finalize__`メソッド {/* #the-array-finalize-method */}
+
+`ndarray.__array_finalize__`
+
+ndarrayの配列作成関数のいくつかでは、作成する特定のサブタイプを指定できます。これにより、多くのルーチンでサブタイプを違和感なく扱えます。ただし、サブタイプがこの方法で作成された場合、`__new__`メソッドも`__init__`メソッドも呼び出されません。その代わりに、サブタイプが割り当てられ、インスタンスの構造体の適切なメンバーに値が入れられます。最後に、オブジェクトの辞書で[`__array_finalize__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_finalize__)属性が調べられます。この属性が存在し、Noneでない場合は、[`PyArray_FinalizeFunc`](https://numpy.org/doc/stable/reference/c-api/array.html#c.PyArray_FinalizeFunc)へのポインターを含む[`PyCapsule`](https://docs.python.org/ja/3/c-api/capsule.html#c.PyCapsule)か、単一の引数（Noneになり得ます）を取るメソッドのどちらかになります。
+
+[`__array_finalize__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_finalize__)属性が[`PyCapsule`](https://docs.python.org/ja/3/c-api/capsule.html#c.PyCapsule)の場合、ポインターは、次のシグネチャの関数へのポインターでなければなりません。
+
+```c
+(int) (PyArrayObject *, PyObject *)
+```
+
+第1引数は、新しく作成されたサブタイプです。第2引数（NULLでない場合）は、「親」の配列です（スライスや、親がはっきりわかるその他の操作で配列が作成された場合）。このルーチンでは、何をしても構いません。エラーの場合は-1を、それ以外の場合は0を返します。
+
+[`__array_finalize__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_finalize__)属性がNoneでも[`PyCapsule`](https://docs.python.org/ja/3/c-api/capsule.html#c.PyCapsule)でもない場合は、親の配列を引数として取り（親がない場合はNoneになり得ます）、何も返さないPythonのメソッドでなければなりません。このメソッドの中のエラーは捕捉され、処理されます。
+
+#### `__array_priority__`属性 {/* #the-array-priority-attribute */}
+
+`ndarray.__array_priority__`
+
+この属性を使うと、2つ以上のサブタイプが関わる操作で、どのサブタイプを「主要」とみなすかを、簡単かつ柔軟に決められます。異なるサブタイプを使う操作では、[`__array_priority__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_priority__)属性が最も大きいサブタイプによって、出力のサブタイプが決まります。2つのサブタイプの[`__array_priority__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_priority__)が同じ場合は、第1引数のサブタイプによって出力が決まります。デフォルトの[`__array_priority__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_priority__)属性は、基底のndarray型では0.0、サブタイプでは1.0の値を返します。この属性は、ndarrayのサブタイプでないオブジェクトも定義できます。その場合は、返される出力に対してどの[`__array_wrap__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_wrap__)メソッドを呼び出すかを決めるために使えます。
+
+#### `__array_wrap__`メソッド {/* #the-array-wrap-method */}
+
+`ndarray.__array_wrap__`
+
+どのクラスや型でも、このメソッドを定義できます。このメソッドは、ndarrayの引数を取り、その型のインスタンスを返します。[`__array__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array__)メソッドの逆と見ることができます。ufunc（とNumPyのその他の関数）は、ほかのオブジェクトを通せるようにするためにこのメソッドを使います。Python 2.4より後では、ndarrayでしか動作しない関数を、[`__array__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array__)メソッドと[`__array_wrap__`](https://numpy.org/doc/stable/reference/arrays.classes.html#numpy.class.__array_wrap__)メソッドを持つ任意の型で動作する関数に変換するデコレーターを書くためにも使えます。

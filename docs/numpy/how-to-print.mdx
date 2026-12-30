@@ -1,0 +1,132 @@
+---
+title: "NumPy配列の表示"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/how-to-print.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/how-to-print.html" />
+
+このページでは、NumPy配列を表示するときの書式を制御する方法を説明します。これらの表示オプションは配列にだけ適用され、スカラーには適用されないことに注意してください。
+
+## 表示オプションの定義 {/* #defining-printing-options */}
+
+### 設定を全体に適用する {/* #applying-settings-globally */}
+
+[`numpy.set_printoptions`](https://numpy.org/doc/stable/reference/generated/numpy.set_printoptions.html)を使うと、実行中のセッション全体の表示オプションを変更できます。現在の表示設定を調べるには、[`numpy.get_printoptions`](https://numpy.org/doc/stable/reference/generated/numpy.get_printoptions.html)を使います。
+
+```python title="In [1]"
+np.set_printoptions(precision=2)
+np.get_printoptions()
+```
+
+```text title="Out[1]"
+{'edgeitems': 3, 'threshold': 1000, 'floatmode': 'maxprec', 'precision': 2, 'suppress': False, 'linewidth': 75, 'nanstr': 'nan', 'infstr': 'inf', 'sign': '-', 'formatter': None, 'legacy': False, 'override_repr': None}
+```
+
+デフォルトの設定に戻すには、次のようにします。
+
+```python title="In [2]"
+np.set_printoptions(edgeitems=3, infstr='inf',
+linewidth=75, nanstr='nan', precision=8,
+suppress=False, threshold=1000, formatter=None)
+```
+
+### 設定を一時的に適用する {/* #applying-settings-temporarily */}
+
+[`numpy.printoptions`](https://numpy.org/doc/stable/reference/generated/numpy.printoptions.html)をコンテキストマネージャーとして使うと、特定のスコープの中だけで、表示設定を一時的に上書きできます。
+
+```python title="In [3]"
+arr = np.array([0.155, 0.184, 0.173])
+with np.printoptions(precision=2):
+    print(arr)
+```
+
+```text title="Out[3]"
+[0.15 0.18 0.17]
+```
+
+[`numpy.set_printoptions`](https://numpy.org/doc/stable/reference/generated/numpy.set_printoptions.html)に使えるキーワードは、すべて[`numpy.printoptions`](https://numpy.org/doc/stable/reference/generated/numpy.printoptions.html)にも使えます。
+
+## 精度の桁数の変更 {/* #changing-the-number-of-digits-of-precision */}
+
+デフォルトで表示される小数部の桁数は8です。この数は`precision`キーワードを使って変更できます。
+
+```python title="In [4]"
+arr = np.array([0.1, 0.184, 0.17322])
+with np.printoptions(precision=2):
+    print(arr)
+```
+
+```text title="Out[4]"
+[0.1 0.18 0.17]
+```
+
+`floatmode`オプションは、`precision`の設定をどう解釈するかを決めます。デフォルトの`floatmode=maxprec_equal`では、値を一意に表すのに必要な最小の桁数で、すべての要素の桁数をそろえて表示します。`precision`で指定した桁数ちょうどで表示したい場合は、`floatmode=fixed`を使います。
+
+```python title="In [5]"
+arr = np.array([0.1, 0.184, 0.173], dtype=np.float32)
+with np.printoptions(precision=2, floatmode="fixed"):
+    print(arr)
+```
+
+```text title="Out[5]"
+[0.10 0.18 0.17]
+```
+
+## `nan`と`inf`の表示の変更 {/* #changing-how-nan-and-inf-are-displayed */}
+
+デフォルトでは、[numpy.nan](https://numpy.org/doc/stable/reference/constants.html#numpy.nan)は`nan`、[numpy.inf](https://numpy.org/doc/stable/reference/constants.html#numpy.inf)は`inf`と表示されます。これらの表現は、`nanstr`オプションと`infstr`オプションを使って上書きできます。
+
+```python title="In [6]"
+arr = np.array([np.inf, np.nan, 0])
+with np.printoptions(nanstr="NAN", infstr="INF"):
+    print(arr)
+```
+
+```text title="Out[6]"
+[INF NAN  0.]
+```
+
+## 指数表記の制御 {/* #controlling-scientific-notations */}
+
+デフォルトでは、NumPyは次の場合に指数表記を使います。
+
+- 最も小さい数の絶対値が`1e-4`より小さい場合
+- 最も大きい絶対値と最も小さい絶対値の比が`1e3`より大きい場合
+
+```python title="In [7]"
+arr = np.array([0.00002, 210000.0, 3.14])
+print(arr)
+```
+
+```text title="Out[7]"
+[2.00e-05 2.10e+05 3.14e+00]
+```
+
+指数表記を使わず、常に固定小数点表記を使うには、`suppress=True`に設定します。
+
+```python title="In [8]"
+arr = np.array([0.00002, 210000.0, 3.14])
+with np.printoptions(suppress=True):
+    print(arr)
+```
+
+```text title="Out[8]"
+[     0.00002 210000.           3.14   ]
+```
+
+## 独自の書式化関数の適用 {/* #applying-custom-formatting-functions */}
+
+`formatter`キーワードを使うと、特定のデータ型またはすべてのデータ型に、独自の書式化関数を適用できます。サポートしている書式のキーについて詳しくは、[`numpy.set_printoptions`](https://numpy.org/doc/stable/reference/generated/numpy.set_printoptions.html)を参照してください。
+
+たとえば、[datetime64](https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.datetime64)の値を独自の関数で書式化するには、次のようにします。
+
+```python title="In [9]"
+arr = np.array([np.datetime64("2025-01-01"), np.datetime64("2024-01-01")])
+with np.printoptions(formatter={"datetime":lambda x: f"(Year: {x.item().year}, Month: {x.item().month})"}):
+    print(arr)
+```
+
+```text title="Out[9]"
+[(Year: 2025, Month: 1) (Year: 2024, Month: 1)]
+```

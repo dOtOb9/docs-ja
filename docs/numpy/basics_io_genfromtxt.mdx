@@ -1,0 +1,429 @@
+---
+title: "genfromtxtを使ったデータの読み込み"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/basics_io_genfromtxt.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/basics.io.genfromtxt.html" />
+
+NumPyには、表形式のデータから配列を作る関数がいくつかあります。ここでは、[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)関数に絞って説明します。
+
+簡単に言うと、[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)は2つの主なループを実行します。1つ目のループは、ファイルの各行を文字列のシーケンスに変換します。2つ目のループは、各文字列を適切なデータ型に変換します。この仕組みは1つのループより遅くなりますが、柔軟性は高くなります。特に、[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)は欠損データを考慮できますが、[`loadtxt`](https://numpy.org/doc/stable/reference/generated/numpy.loadtxt.html)のような、より高速で単純なほかの関数にはできません。
+
+:::note
+
+例では、次の書き方を使います。
+
+```python title="In [1]"
+import numpy as np
+from io import StringIO
+```
+
+:::
+
+## 入力の指定 {/* #defining-the-input */}
+
+[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)の唯一の必須の引数は、データのソースです。文字列、文字列のリスト、ジェネレーター、または`read`メソッドを持つ開いたファイルのようなオブジェクト（たとえば、ファイルや[io.StringIO](https://docs.python.org/ja/3/library/io.html#io.StringIO)オブジェクト）を指定できます。文字列を1つ渡すと、ローカルまたはリモートのファイルの名前と見なされます。文字列のリスト、または文字列を返すジェネレーターを渡すと、それぞれの文字列がファイルの1行として扱われます。リモートのファイルのURLを渡すと、ファイルが自動的に現在のディレクトリにダウンロードされ、開かれます。
+
+認識されるファイルの種類は、テキストファイルとアーカイブです。現在、この関数は`gzip`と`bz2`（`bzip2`）のアーカイブを認識します。アーカイブの種類は、ファイルの拡張子から判断されます。ファイル名が`'.gz'`で終わる場合は`gzip`のアーカイブ、`'bz2'`で終わる場合は`bzip2`のアーカイブと見なされます。
+
+## 行の列への分割 {/* #splitting-the-lines-into-columns */}
+
+### `delimiter`引数 {/* #the-delimiter-argument */}
+
+ファイルが決まり、読み込み用に開かれると、[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)は、空でない各行を文字列のシーケンスに分割します。空の行やコメントの行は飛ばされます。分割の方法は、`delimiter`キーワードで指定します。
+
+列の区切りは、1つの文字で示されることがよくあります。たとえば、カンマ区切りのファイル（CSV）は、カンマ（`,`）またはセミコロン（`;`）を区切り文字として使います。
+
+```python title="In [2]"
+data = "1, 2, 3\n4, 5, 6"
+np.genfromtxt(StringIO(data), delimiter=",")
+```
+
+```text title="Out[2]"
+array([[1.,  2.,  3.],
+       [4.,  5.,  6.]])
+```
+
+もう1つよく使われる区切り文字は、タブ文字`"\t"`です。ただし、1文字に限られるわけではなく、どんな文字列でも使えます。デフォルトでは、[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)は`delimiter=None`と見なします。これは、行を（タブを含む）空白で分割し、連続する空白を1つの空白と見なすことを意味します。
+
+また、各列の文字数が決まっている固定幅のファイルを扱うこともあります。その場合は、`delimiter`に、（すべての列の大きさが同じなら）1つの整数か、（列の大きさが異なるなら）整数のシーケンスを設定する必要があります。
+
+```python title="In [3]"
+data = "  1  2  3\n  4  5 67\n890123  4"
+np.genfromtxt(StringIO(data), delimiter=3)
+```
+
+```text title="Out[3]"
+array([[  1.,    2.,    3.],
+       [  4.,    5.,   67.],
+       [890.,  123.,    4.]])
+```
+
+```python title="In [4]"
+data = "123456789\n   4  7 9\n   4567 9"
+np.genfromtxt(StringIO(data), delimiter=(4, 3, 2))
+```
+
+```text title="Out[4]"
+array([[1234.,   567.,    89.],
+       [   4.,     7.,     9.],
+       [   4.,   567.,     9.]])
+```
+
+### `autostrip`引数 {/* #the-autostrip-argument */}
+
+デフォルトでは、行を文字列の列に分割するとき、個々の項目の先頭や末尾の空白は取り除かれません。この動作は、オプションの引数`autostrip`を`True`に設定すると変えられます。
+
+```python title="In [5]"
+data = "1, abc , 2\n 3, xxx, 4"
+np.genfromtxt(StringIO(data), delimiter=",", dtype="|U5")
+```
+
+```text title="Out[5]"
+array([['1', ' abc ', ' 2'],
+       ['3', ' xxx', ' 4']], dtype='<U5')
+```
+
+```python title="In [6]"
+np.genfromtxt(StringIO(data), delimiter=",", dtype="|U5", autostrip=True)
+```
+
+```text title="Out[6]"
+array([['1', 'abc', '2'],
+       ['3', 'xxx', '4']], dtype='<U5')
+```
+
+### `comments`引数 {/* #the-comments-argument */}
+
+オプションの引数`comments`は、コメントの始まりを示す文字列を指定するために使います。デフォルトでは、[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)は`comments='#'`と見なします。コメントの印は、行のどこにあってもかまいません。コメントの印のあとにある文字は、すべて無視されます。
+
+```python title="In [7]"
+data = """#
+# Skip me !
+# Skip me too !
+1, 2
+3, 4
+5, 6 #This is the third line of the data
+7, 8
+# And here comes the last line
+9, 0
+"""
+np.genfromtxt(StringIO(data), comments="#", delimiter=",")
+```
+
+```text title="Out[7]"
+array([[1., 2.],
+       [3., 4.],
+       [5., 6.],
+       [7., 8.],
+       [9., 0.]])
+```
+
+:::note
+
+この動作には、注意が必要な例外が1つあります。オプションの引数を`names=True`にすると、コメントアウトされた最初の行から名前が調べられます。
+
+:::
+
+## 行の読み飛ばしと列の選択 {/* #skipping-lines-and-choosing-columns */}
+
+### `skip_header`引数と`skip_footer`引数 {/* #the-skip-header-and-skip-footer-arguments */}
+
+ファイルにヘッダーがあると、データの処理の妨げになることがあります。その場合は、オプションの引数`skip_header`を使う必要があります。この引数の値は、ほかの処理を行う前にファイルの先頭で読み飛ばす行数を表す整数でなければなりません。同様に、`skip_footer`属性に値`n`を指定すると、ファイルの最後の`n`行を読み飛ばせます。
+
+```python title="In [8]"
+data = "\n".join(str(i) for i in range(10))
+np.genfromtxt(StringIO(data),)
+```
+
+```text title="Out[8]"
+array([0.,  1.,  2.,  3.,  4.,  5.,  6.,  7.,  8.,  9.])
+```
+
+```python title="In [9]"
+np.genfromtxt(StringIO(data),
+              skip_header=3, skip_footer=5)
+```
+
+```text title="Out[9]"
+array([3.,  4.])
+```
+
+デフォルトは`skip_header=0`と`skip_footer=0`で、どの行も読み飛ばされません。
+
+### `usecols`引数 {/* #the-usecols-argument */}
+
+データのすべての列ではなく、一部の列だけに関心がある場合もあります。`usecols`引数を使うと、どの列を読み込むかを選べます。この引数には、読み込む列のインデックスに対応する1つの整数か、整数のシーケンスを指定できます。慣例により、最初の列のインデックスは0であることを思い出してください。負の整数は、通常のPythonの負のインデックスと同じように動作します。
+
+たとえば、最初と最後の列だけを読み込みたい場合は、`usecols=(0, -1)`を使えます。
+
+```python title="In [10]"
+data = "1 2 3\n4 5 6"
+np.genfromtxt(StringIO(data), usecols=(0, -1))
+```
+
+```text title="Out[10]"
+array([[1.,  3.],
+       [4.,  6.]])
+```
+
+列に名前がある場合は、`usecols`引数に列の名前を渡して、どの列を読み込むかを選ぶこともできます。名前は、文字列のシーケンスか、カンマ区切りの文字列で指定します。
+
+```python title="In [11]"
+data = "1 2 3\n4 5 6"
+np.genfromtxt(StringIO(data),
+              names="a, b, c", usecols=("a", "c"))
+```
+
+```text title="Out[11]"
+array([(1., 3.), (4., 6.)], dtype=[('a', '<f8'), ('c', '<f8')])
+```
+
+```python title="In [12]"
+np.genfromtxt(StringIO(data),
+              names="a, b, c", usecols=("a, c"))
+```
+
+```text title="Out[12]"
+array([(1., 3.), (4., 6.)], dtype=[('a', '<f8'), ('c', '<f8')])
+```
+
+## データ型の選択 {/* #choosing-the-data-type */}
+
+ファイルから読み込んだ文字列のシーケンスをほかの型にどう変換するかを制御する主な方法は、`dtype`引数を設定することです。この引数に使える値は次のとおりです。
+
+- `dtype=np.float64`のような1つの型。`names`引数を使って各列に名前を関連付けていない限り（下を参照）、出力は指定したdtypeの2次元配列になる。`dtype=np.float64`は[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)のデフォルト。
+- `dtype=(np.int_, np.float64, np.float64)`のような型のシーケンス。
+- `dtype="i4,f8,|U3"`のようなカンマ区切りの文字列。
+- `'names'`と`'formats'`の2つのキーを持つ辞書。
+- `dtype=[('A', np.int_), ('B', np.float64)]`のような、タプル`(name, type)`のシーケンス。
+- 既存の[`numpy.dtype`](https://numpy.org/doc/stable/reference/generated/numpy.dtype.html)オブジェクト。
+- 特別な値`None`。この場合、列の型はデータそのものから決まる（下を参照）。
+
+最初の場合を除くすべての場合で、出力は構造化dtypeの1次元配列になります。このdtypeのフィールドの数は、シーケンスの項目の数と同じです。フィールド名は`names`キーワードで指定します。
+
+`dtype=None`の場合、各列の型は、そのデータから順に試して決められます。まず、文字列をブール値に変換できるかどうか（つまり、小文字にした文字列が`true`または`false`に一致するかどうか）を調べます。次に整数、浮動小数点数、複素数に変換できるかどうかを順に調べ、最後に文字列とします。
+
+`dtype=None`というオプションは、便宜のために用意されています。ただし、dtypeを明示的に設定するよりもかなり遅くなります。
+
+## 名前の設定 {/* #setting-the-names */}
+
+### `names`引数 {/* #the-names-argument */}
+
+表形式のデータを扱うときの自然な方法は、各列に名前を割り当てることです。1つ目の方法は、前に述べたように、明示的な構造化dtypeを使うことです。
+
+```python title="In [13]"
+data = StringIO("1 2 3\n 4 5 6")
+np.genfromtxt(data, dtype=[(_, np.int_) for _ in "abc"])
+```
+
+```text title="Out[13]"
+array([(1, 2, 3), (4, 5, 6)],
+      dtype=[('a', '<i8'), ('b', '<i8'), ('c', '<i8')])
+```
+
+もう1つのより簡単な方法は、`names`キーワードに、文字列のシーケンスかカンマ区切りの文字列を指定することです。
+
+```python title="In [14]"
+data = StringIO("1 2 3\n 4 5 6")
+np.genfromtxt(data, names="A, B, C")
+```
+
+```text title="Out[14]"
+array([(1., 2., 3.), (4., 5., 6.)],
+      dtype=[('A', '<f8'), ('B', '<f8'), ('C', '<f8')])
+```
+
+上の例では、デフォルトが`dtype=np.float64`であることを利用しています。名前のシーケンスを渡すことで、出力を強制的に構造化dtypeにしています。
+
+データそのものから列名を決める必要がある場合もあります。その場合は、`names`キーワードの値を`True`にしなければなりません。こうすると、行がコメントアウトされていても、（`skip_header`の行のあとの）最初の行から名前が読み込まれます。
+
+```python title="In [15]"
+data = StringIO("So it goes\n#a b c\n1 2 3\n 4 5 6")
+np.genfromtxt(data, skip_header=1, names=True)
+```
+
+```text title="Out[15]"
+array([(1., 2., 3.), (4., 5., 6.)],
+      dtype=[('a', '<f8'), ('b', '<f8'), ('c', '<f8')])
+```
+
+`names`のデフォルト値は`None`です。このキーワードにほかの値を指定すると、dtypeで定義したフィールド名が新しい名前で上書きされます。
+
+```python title="In [16]"
+data = StringIO("1 2 3\n 4 5 6")
+ndtype=[('a', np.int_), ('b', np.float64), ('c', np.int_)]
+names = ["A", "B", "C"]
+np.genfromtxt(data, names=names, dtype=ndtype)
+```
+
+```text title="Out[16]"
+array([(1, 2., 3), (4, 5., 6)],
+      dtype=[('A', '<i8'), ('B', '<f8'), ('C', '<i8')])
+```
+
+### `defaultfmt`引数 {/* #the-defaultfmt-argument */}
+
+`names=None`で、構造化dtypeが必要な場合、名前はNumPyの標準のデフォルトの`"f%i"`で決められ、`f0`、`f1`などになります。
+
+```python title="In [17]"
+data = StringIO("1 2 3\n 4 5 6")
+np.genfromtxt(data, dtype=(np.int_, np.float64, np.int_))
+```
+
+```text title="Out[17]"
+array([(1, 2., 3), (4, 5., 6)],
+      dtype=[('f0', '<i8'), ('f1', '<f8'), ('f2', '<i8')])
+```
+
+同様に、dtypeの長さに合うだけの名前を指定しなかった場合、足りない名前は、このデフォルトのテンプレートで決められます。
+
+```python title="In [18]"
+data = StringIO("1 2 3\n 4 5 6")
+np.genfromtxt(data, dtype=(np.int_, np.float64, np.int_), names="a")
+```
+
+```text title="Out[18]"
+array([(1, 2., 3), (4, 5., 6)],
+      dtype=[('a', '<i8'), ('f0', '<f8'), ('f1', '<i8')])
+```
+
+このデフォルトは、任意の書式文字列を受け取る`defaultfmt`引数で上書きできます。
+
+```python title="In [19]"
+data = StringIO("1 2 3\n 4 5 6")
+np.genfromtxt(data, dtype=(np.int_, np.float64, np.int_), defaultfmt="var_%02i")
+```
+
+```text title="Out[19]"
+array([(1, 2., 3), (4, 5., 6)],
+      dtype=[('var_00', '<i8'), ('var_01', '<f8'), ('var_02', '<i8')])
+```
+
+:::note
+
+`defaultfmt`は、必要な名前の一部が定義されていない場合にだけ使われることを覚えておいてください。
+
+:::
+
+### 名前の検証 {/* #validating-names */}
+
+構造化dtypeのNumPy配列は、[`recarray`](https://numpy.org/doc/stable/reference/generated/numpy.recarray.html)として見ることもでき、その場合はフィールドに属性のようにアクセスできます。そのため、フィールド名に空白や無効な文字が含まれていないこと、また、インタープリターを混乱させる標準の属性の名前（`size`や`shape`など）と同じでないことを確認する必要があるかもしれません。[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)には、名前をより細かく制御するオプションの引数が3つあります。
+
+- `deletechars`：名前から削除しなければならない文字をすべてつなげた文字列を指定します。デフォルトで無効な文字は``~!@#$%^&*()-=+~\|]}[{';: /?.>,<``です。
+- `excludelist`：`return`、`file`、`print`など、除外する名前のリストを指定します。入力の名前の1つがこのリストに含まれていると、その名前にアンダースコア（`'_'`）が付け加えられます。
+- `case_sensitive`：名前の大文字と小文字を区別するか（`case_sensitive=True`）、大文字に変換するか（`case_sensitive=False`または`case_sensitive='upper'`）、小文字に変換するか（`case_sensitive='lower'`）を指定します。
+
+## 変換の調整 {/* #tweaking-the-conversion */}
+
+### `converters`引数 {/* #the-converters-argument */}
+
+通常は、dtypeを定義すれば、文字列のシーケンスの変換方法を十分に指定できます。しかし、さらに制御が必要なこともあります。たとえば、`YYYY/MM/DD`形式の日付を[datetime](https://docs.python.org/ja/3/library/datetime.html#datetime.datetime)オブジェクトに変換したい場合や、`xx%`のような文字列を0から1までの浮動小数点数に適切に変換したい場合です。このような場合は、`converters`引数で変換関数を定義します。
+
+この引数の値は、通常、列のインデックスまたは列名をキー、変換関数を値とする辞書です。変換関数には、通常の関数もラムダ関数も使えます。どちらの場合も、入力として文字列だけを受け取り、目的の型の要素を1つだけ出力しなければなりません。
+
+次の例では、2列目を、パーセンテージを表す文字列から0から1までの浮動小数点数に変換します。
+
+```python title="In [20]"
+convertfunc = lambda x: float(x.strip("%"))/100.
+data = "1, 2.3%, 45.\n6, 78.9%, 0"
+names = ("i", "p", "n")
+np.genfromtxt(StringIO(data), delimiter=",", names=names)
+```
+
+```text title="Out[20]"
+array([(1., nan, 45.), (6., nan, 0.)],
+      dtype=[('i', '<f8'), ('p', '<f8'), ('n', '<f8')])
+```
+
+デフォルトは`dtype=np.float64`であることを覚えておいてください。そのため、2列目には浮動小数点数が必要です。しかし、文字列`' 2.3%'`と`' 78.9%'`は浮動小数点数に変換できず、代わりに`np.nan`になってしまいます。今度はコンバーターを使ってみましょう。
+
+```python title="In [21]"
+np.genfromtxt(StringIO(data), delimiter=",", names=names,
+              converters={1: convertfunc})
+```
+
+```text title="Out[21]"
+array([(1., 0.023, 45.), (6., 0.789, 0.)],
+      dtype=[('i', '<f8'), ('p', '<f8'), ('n', '<f8')])
+```
+
+キーとして、2列目のインデックス（1）の代わりに名前（`"p"`）を使っても、同じ結果が得られます。
+
+```python title="In [22]"
+np.genfromtxt(StringIO(data), delimiter=",", names=names,
+              converters={"p": convertfunc})
+```
+
+```text title="Out[22]"
+array([(1., 0.023, 45.), (6., 0.789, 0.)],
+      dtype=[('i', '<f8'), ('p', '<f8'), ('n', '<f8')])
+```
+
+コンバーターは、欠損した項目のデフォルトを指定するためにも使えます。次の例のコンバーター`convert`は、空白を取り除いた文字列を対応する浮動小数点数に変換し、文字列が空なら-999に変換します。デフォルトでは空白が取り除かれないので、文字列から明示的に取り除く必要があります。
+
+```python title="In [23]"
+data = "1, , 3\n 4, 5, 6"
+convert = lambda x: float(x.strip() or -999)
+np.genfromtxt(StringIO(data), delimiter=",",
+              converters={1: convert})
+```
+
+```text title="Out[23]"
+array([[   1., -999.,    3.],
+       [   4.,    5.,    6.]])
+```
+
+### 欠損値と補完値の使用 {/* #using-missing-and-filling-values */}
+
+読み込もうとしているデータセットには、欠損している項目があるかもしれません。前の例では、コンバーターを使って空の文字列を浮動小数点数に変換しました。しかし、利用者が定義したコンバーターは、すぐに管理が面倒になることがあります。
+
+[`genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)関数には、互いに補い合うほかの2つの仕組みがあります。`missing_values`引数は欠損データを認識するために使い、2つ目の引数`filling_values`は、これらの欠損データを処理するために使います。
+
+### `missing_values` {/* #missing-values */}
+
+デフォルトでは、空の文字列はすべて欠損と見なされます。`"N/A"`や`"???"`など、より複雑な文字列を、欠損または無効なデータを表すものと見なすこともできます。`missing_values`引数には、次の3種類の値を指定できます。
+
+- 文字列またはカンマ区切りの文字列：この文字列が、すべての列で欠損データの印として使われます。
+- 文字列のシーケンス：この場合、各項目が順に列に関連付けられます。
+- 辞書：辞書の値は、文字列または文字列のシーケンスです。対応するキーには、列のインデックス（整数）か列名（文字列）を使えます。さらに、特別なキー`None`を使うと、すべての列に適用されるデフォルトを定義できます。
+
+### `filling_values` {/* #filling-values */}
+
+欠損データを認識する方法は分かりましたが、欠損した項目に値を与える必要もあります。デフォルトでは、この値は、次の表に従って、想定されるdtypeから決まります。
+
+| 想定される型 | デフォルト |
+| --- | --- |
+| `bool` | `False` |
+| `int` | `-1` |
+| `float` | `np.nan` |
+| `complex` | `np.nan+0j` |
+| `string` | `'???'` |
+
+オプションの引数`filling_values`を使うと、欠損値の変換をより細かく制御できます。`missing_values`と同様に、この引数にもさまざまな種類の値を指定できます。
+
+- 1つの値：すべての列のデフォルトになります。
+- 値のシーケンス：各項目が、対応する列のデフォルトになります。
+- 辞書：各キーには、列のインデックスか列名を使えます。対応する値は、1つのオブジェクトでなければなりません。特別なキー`None`を使うと、すべての列のデフォルトを定義できます。
+
+次の例では、欠損値が、1列目では`"N/A"`、3列目では`"???"`で示されていると仮定します。これらの欠損値を、1列目と2列目にある場合は0に、最後の列にある場合は-999に変換します。
+
+```python title="In [24]"
+data = "N/A, 2, 3\n4, ,???"
+kwargs = dict(delimiter=",",
+              dtype=np.int_,
+              names="a,b,c",
+              missing_values={0:"N/A", 'b':" ", 2:"???"},
+              filling_values={0:0, 'b':0, 2:-999})
+np.genfromtxt(StringIO(data), **kwargs)
+```
+
+```text title="Out[24]"
+array([(0, 2, 3), (4, 0, -999)],
+      dtype=[('a', '<i8'), ('b', '<i8'), ('c', '<i8')])
+```
+
+### `usemask` {/* #usemask */}
+
+データが欠損していた項目を`True`、そうでない項目を`False`とするブール値のマスクを作って、欠損データがどこにあったかを記録しておきたいこともあります。それには、オプションの引数`usemask`を`True`に設定するだけです（デフォルトは`False`）。出力の配列は[MaskedArray](https://numpy.org/doc/stable/reference/maskedarray.baseclass.html#numpy.ma.MaskedArray)になります。

@@ -5,6 +5,7 @@ pandas と Matplotlib のコードは実行し、出力と図を生成する。N
 
   python tools/pydocs/build.py source <lib> <page>   # 訳すための原文を、コードを番号に置き換えて表示
   python tools/pydocs/build.py build [<lib>/<page>]  # 訳文からMDX、図、目次を生成
+  python tools/pydocs/build.py relink                # あとから訳したページへの公式リンクを、サイト内へ向ける
 
 原文は SRC（環境変数 PYDOCS_SRC、既定は ../pydocs-src）の下に各リポジトリを置く。
 詳しくは tools/pydocs/README.md を参照。
@@ -53,12 +54,15 @@ def scan_rst(text):
     lines, i, out, literal = text.split('\n'), 0, [], None
     while i < len(lines):
         s = lines[i]
-        m = re.match(r'(\s*)\.\. +(ipython|plot|code-block|sourcecode|code|testcode|testsetup)::\s*(\S*)', s)
+        m = re.match(r'(\s*)\.\. +(ipython|plot|code-block|sourcecode|code|testcode|testsetup|testcleanup)::\s*(\S*)', s)
         if m:
             body, j = body_after(lines, i + 1, len(m[1]))
             opts = re.match(r'(?:\s*:[\w-]+:.*\n?)*', body)[0]
             body = textwrap.dedent(body[len(opts):].strip('\n'))
             kind = m[2]
+            if kind == 'testcleanup':   # 原文でも表示されない後片付け
+                i, literal = j, None
+                continue
             if kind == 'ipython':
                 kind = 'hidden' if ':suppress:' in opts else 'ipython'
                 if '@verbatim' in body or ':verbatim:' in opts:
@@ -500,6 +504,9 @@ def api(lib, name):
         if re.match(r'(DataFrame|Series)GroupBy\.', n):
             n = 'api.typing.' + n
         u = f'{base}reference/api/pandas.{n}.html'
+    elif lib == 'numpy' and n.startswith('c:'):   # [[c:名前]] はC APIへのリンク（capi.json に名前とURLを書く）
+        n, name = n[2:], name[2:]
+        u = json.loads((HERE / 'capi.json').read_text(encoding='utf-8'))[n]
     elif lib == 'numpy':
         sub = 'reference/random/generated/' if n.startswith('random.') else 'reference/generated/'
         u = base + ('reference/constants.html#numpy.newaxis' if n == 'newaxis' else f'{sub}numpy.{n}.html')
@@ -601,7 +608,7 @@ def anchors(lib, page):
     if src.suffix == '.ipynb':   # nbsphinx は見出しの空白を - に替えたものを錨にする
         text = re.sub(r'(?ms)^```.*?^```', '', '\n'.join(b for k, b, _ in scan_nb(text) if k == 'text'))
         text = '\n'.join(f".. _{h.strip().replace(' ', '-')}:\n\n{h}\n====\n" for h in re.findall(r'(?m)^#{1,6} (.+)$', text))
-    lines = ['' if re.fullmatch(r'r?"""|#', s) else s for s in text.split('\n')]   # .py の """ を見出しの下線と間違えない
+    lines = ['' if re.fullmatch(r'r?"""|#|\.\.\.', s) else s for s in text.split('\n')]   # .py の """ やdoctestの ... を見出しの下線と間違えない
     md = (HERE / 'pages' / lib / f'{page}.md').read_text(encoding='utf-8')
     md = re.sub(r'(?ms)^```.*?^```', '', md)
     ids = [re.search(r'\{#([^}]+)\}', h) for h in re.findall(r'(?m)^#{1,6} .+$', md)]
@@ -694,6 +701,24 @@ def expand(lib, text):
     return ''.join(parts)
 
 
+def relink(lib):
+    """生成済みのページにある、あとから訳したページへの公式リンクを、コードを実行し直さずにサイト内へ向ける"""
+    urls = {LIBS[lib]['base'] + pages(lib)[p]['url']: p for p in translated(lib)}
+    def to(m):
+        pid, frag = urls.get(m[1]), m[2] or ''
+        h = anchors(lib, pid).get(re.sub(r'[^a-z0-9]+', '-', frag.lower()).strip('-')) if pid and frag else ''
+        return m[0] if not pid or h is None else f'](./{pid}.mdx' + (f'#{h}' if h else '') + ')'
+    for p in sorted(translated(lib)):
+        f = ROOT / 'docs' / lib / f'{p}.mdx'
+        old = f.read_text(encoding='utf-8')
+        parts = re.split(r'(```.*?\n[ \t]*```)', old, flags=re.S)   # コードの中は置き換えない
+        for i in range(0, len(parts), 2):
+            parts[i] = re.sub(r'\]\((https?://[^)#\s]+)(?:#([^)\s]*))?\)', to, parts[i])
+        if (new := ''.join(parts)) != old:
+            print(f'{lib}/{p}')
+            f.write_text(new, encoding='utf-8', newline='\n')
+
+
 def index(lib):
     p = HERE / 'pages' / lib / 'index.md'
     lic = (ROOT / 'licenses' / f'{lib}.txt').read_text(encoding='utf-8').strip()
@@ -731,6 +756,9 @@ def main(a):
                 if len(a) == 1 or a[1] == f'{lib}/{p}':
                     build(lib, p)
             sidebar(lib)
+    elif a == ['relink']:
+        for lib in LIBS:
+            relink(lib)
     else:
         raise SystemExit(__doc__)
 

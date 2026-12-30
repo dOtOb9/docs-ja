@@ -20,7 +20,7 @@ title: "Constrained layoutガイド"
   plt.subplots(layout="constrained")
   ```
 
-- 次のように[rcParams](https://matplotlib.org/stable/users/explain/customizing.html#customizing-with-dynamic-rc-settings)で有効にします。
+- 次のように[rcParams](./customizing.mdx#runtime-rc-settings)で有効にします。
 
   ```text
   plt.rcParams['figure.constrained_layout.use'] = True
@@ -308,7 +308,7 @@ fig.get_layout_engine().set(w_pad=2 / 72, h_pad=2 / 72, hspace=0.2,
 
 ## rcParams {/* #rcparams */}
 
-スクリプトまたは`matplotlibrc`ファイルで設定できる[rcParams](https://matplotlib.org/stable/users/explain/customizing.html#customizing-with-dynamic-rc-settings)が5つあります。どれも先頭に`figure.constrained_layout`が付きます。
+スクリプトまたは`matplotlibrc`ファイルで設定できる[rcParams](./customizing.mdx#runtime-rc-settings)が5つあります。どれも先頭に`figure.constrained_layout`が付きます。
 
 - *use*：*constrained layout*を使うかどうか。デフォルトはFalseです
 - *w_pad*、*h_pad*：Axesオブジェクトの周りのパディング。インチを表す浮動小数点数で、デフォルトは3./72.インチ（3ポイント）です

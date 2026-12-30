@@ -6,7 +6,7 @@ title: "Pyplotチュートリアル"
 
 <SourceLinks source="https://matplotlib.org/stable/tutorials/pyplot.html" />
 
-pyplotインターフェースの入門です。Matplotlibの動作の概要は[クイックスタートガイド](./quick_start.mdx)を、利用できるユーザーAPIの長所と短所の説明は[Matplotlibのアプリケーションインターフェース](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html#api-interfaces)を参照してください。
+pyplotインターフェースの入門です。Matplotlibの動作の概要は[クイックスタートガイド](./quick_start.mdx)を、利用できるユーザーAPIの長所と短所の説明は[Matplotlibのアプリケーションインターフェース](./api_interfaces.mdx)を参照してください。
 
 ## pyplot入門 {/* #introduction-to-pyplot */}
 
@@ -16,7 +16,7 @@ pyplotインターフェースの入門です。Matplotlibの動作の概要は[
 
 :::note
 
-暗黙的なpyplot APIは、一般に明示的なAPIより簡潔ですが、柔軟性では劣ります。ここで使う関数呼び出しのほとんどは、`Axes`オブジェクトのメソッドとしても呼び出せます。その方法については、チュートリアルと例を見てみることをおすすめします。利用できるユーザーAPIの長所と短所は[Matplotlibのアプリケーションインターフェース](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html#api-interfaces)を参照してください。
+暗黙的なpyplot APIは、一般に明示的なAPIより簡潔ですが、柔軟性では劣ります。ここで使う関数呼び出しのほとんどは、`Axes`オブジェクトのメソッドとしても呼び出せます。その方法については、チュートリアルと例を見てみることをおすすめします。利用できるユーザーAPIの長所と短所は[Matplotlibのアプリケーションインターフェース](./api_interfaces.mdx)を参照してください。
 
 :::
 
@@ -236,13 +236,13 @@ plt.subplot(211)             # make subplot(211) in the first figure
 plt.title('Easy as 1, 2, 3') # subplot 211 title
 ```
 
-現在の図は[`clf`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.clf.html#matplotlib.pyplot.clf)で、現在のAxesは[`cla`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.cla.html#matplotlib.pyplot.cla)で消去できます。状態（特に現在の画像、図、Axes）が裏側で管理されているのをわずらわしく感じても、心配はいりません。これはオブジェクト指向APIの、状態を持つ薄いラッパーにすぎず、代わりにオブジェクト指向APIを使えます（[Artistチュートリアル](https://matplotlib.org/stable/tutorials/artists.html#artists-tutorial)を参照）。
+現在の図は[`clf`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.clf.html#matplotlib.pyplot.clf)で、現在のAxesは[`cla`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.cla.html#matplotlib.pyplot.cla)で消去できます。状態（特に現在の画像、図、Axes）が裏側で管理されているのをわずらわしく感じても、心配はいりません。これはオブジェクト指向APIの、状態を持つ薄いラッパーにすぎず、代わりにオブジェクト指向APIを使えます（[Artistチュートリアル](./artists.mdx)を参照）。
 
 図をたくさん作る場合は、もう1つ注意することがあります。図に必要なメモリは、[`close`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.close.html#matplotlib.pyplot.close)で図を明示的に閉じるまで、完全には解放されません。図への参照をすべて削除したり、ウィンドウマネージャーを使って画面上の図のウィンドウを終了したりするだけでは不十分です。[`close`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.close.html#matplotlib.pyplot.close)が呼び出されるまで、pyplotが内部で参照を保持しているからです。
 
 ## テキストの扱い {/* #working-with-text */}
 
-[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.text.html#matplotlib.pyplot.text)を使うと、任意の位置にテキストを追加できます。[`xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.xlabel.html#matplotlib.pyplot.xlabel)、[`ylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.ylabel.html#matplotlib.pyplot.ylabel)、[`title`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.title.html#matplotlib.pyplot.title)は、それぞれ決まった位置にテキストを追加するために使います（詳しい例は[Matplotlibのテキスト](https://matplotlib.org/stable/users/explain/text/text_intro.html#text-intro)を参照）。
+[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.text.html#matplotlib.pyplot.text)を使うと、任意の位置にテキストを追加できます。[`xlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.xlabel.html#matplotlib.pyplot.xlabel)、[`ylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.ylabel.html#matplotlib.pyplot.ylabel)、[`title`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.title.html#matplotlib.pyplot.title)は、それぞれ決まった位置にテキストを追加するために使います（詳しい例は[Matplotlibのテキスト](./text_intro.mdx)を参照）。
 
 ```python title="In [9]"
 mu, sigma = 100, 15
@@ -269,7 +269,7 @@ plt.show()
 t = plt.xlabel('my data', fontsize=14, color='red')
 ```
 
-これらのプロパティについては、[テキストのプロパティとレイアウト](https://matplotlib.org/stable/users/explain/text/text_props.html#text-props)で詳しく説明しています。
+これらのプロパティについては、[テキストのプロパティとレイアウト](./text_props.mdx)で詳しく説明しています。
 
 ### テキストでの数式の使用 {/* #using-mathematical-expressions-in-text */}
 
@@ -279,7 +279,7 @@ Matplotlibは、どのテキスト式でもTeXの数式を受け付けます。�
 plt.title(r'$\sigma_i=15$')
 ```
 
-タイトルの文字列の前の`r`は重要です。これは、文字列が*raw*文字列であり、バックスラッシュをPythonのエスケープとして扱わないことを示します。matplotlibには、TeXの式の解析器とレイアウトエンジンが組み込まれていて、独自の数式フォントも付属しています。詳しくは[数式を書く](https://matplotlib.org/stable/users/explain/text/mathtext.html#mathtext)を参照してください。そのため、TeXをインストールしなくても、どのプラットフォームでも数式のテキストを使えます。LaTeXとdvipngをインストールしている場合は、LaTeXを使ってテキストを整形し、その出力を表示する図や保存するPostScriptに直接組み込むこともできます。[LaTeXによるテキストのレンダリング](https://matplotlib.org/stable/users/explain/text/usetex.html#usetex)を参照してください。
+タイトルの文字列の前の`r`は重要です。これは、文字列が*raw*文字列であり、バックスラッシュをPythonのエスケープとして扱わないことを示します。matplotlibには、TeXの式の解析器とレイアウトエンジンが組み込まれていて、独自の数式フォントも付属しています。詳しくは[数式を書く](./mathtext.mdx)を参照してください。そのため、TeXをインストールしなくても、どのプラットフォームでも数式のテキストを使えます。LaTeXとdvipngをインストールしている場合は、LaTeXを使ってテキストを整形し、その出力を表示する図や保存するPostScriptに直接組み込むこともできます。[LaTeXによるテキストのレンダリング](./usetex.mdx)を参照してください。
 
 ### テキストの注釈 {/* #annotating-text */}
 
@@ -302,7 +302,7 @@ plt.show()
 
 ![Pyplot tutorial：図9](./img/pyplot-09.png)
 
-この基本的な例では、`xy`（矢印の先端）と`xytext`（テキストの位置）の両方がデータ座標です。ほかにもさまざまな座標系を選べます。詳しくは[基本的な注釈](https://matplotlib.org/stable/users/explain/text/annotations.html#annotations-tutorial)と[高度な注釈](https://matplotlib.org/stable/users/explain/text/annotations.html#plotting-guide-annotation)を参照してください。そのほかの例は[Annotate plots](https://matplotlib.org/stable/gallery/text_labels_and_annotations/annotation_demo.html)にあります。
+この基本的な例では、`xy`（矢印の先端）と`xytext`（テキストの位置）の両方がデータ座標です。ほかにもさまざまな座標系を選べます。詳しくは[基本的な注釈](./annotations.mdx#basic-annotation)と[高度な注釈](./annotations.mdx#advanced-annotation)を参照してください。そのほかの例は[Annotate plots](https://matplotlib.org/stable/gallery/text_labels_and_annotations/annotation_demo.html)にあります。
 
 ## 対数軸とそのほかの非線形軸 {/* #logarithmic-and-other-nonlinear-axes */}
 

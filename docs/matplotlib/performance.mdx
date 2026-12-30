@@ -10,7 +10,7 @@ title: "性能"
 
 ## 線分の単純化 {/* #line-segment-simplification */}
 
-線分のあるプロット（典型的な折れ線グラフ、多角形の輪郭など）では、[`rcParams["path.simplify"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify)（デフォルト：`True`）と[`rcParams["path.simplify_threshold"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify-threshold)（デフォルト：`0.111111111111`）で描画の性能を制御できます。これらは、たとえば`matplotlibrc`ファイルで定義できます（`matplotlibrc`ファイルについて詳しくは[スタイルシートとrcParamsによるMatplotlibのカスタマイズ](https://matplotlib.org/stable/users/explain/customizing.html#customizing)を参照）。[`rcParams["path.simplify"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify)（デフォルト：`True`）は、線分をそもそも単純化するかどうかを示すブール値です。[`rcParams["path.simplify_threshold"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify-threshold)（デフォルト：`0.111111111111`）は、線分をどの程度単純化するかを制御します。しきい値が高いほど、描画が速くなります。
+線分のあるプロット（典型的な折れ線グラフ、多角形の輪郭など）では、[`rcParams["path.simplify"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify)（デフォルト：`True`）と[`rcParams["path.simplify_threshold"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify-threshold)（デフォルト：`0.111111111111`）で描画の性能を制御できます。これらは、たとえば`matplotlibrc`ファイルで定義できます（`matplotlibrc`ファイルについて詳しくは[スタイルシートとrcParamsによるMatplotlibのカスタマイズ](./customizing.mdx)を参照）。[`rcParams["path.simplify"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify)（デフォルト：`True`）は、線分をそもそも単純化するかどうかを示すブール値です。[`rcParams["path.simplify_threshold"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify-threshold)（デフォルト：`0.111111111111`）は、線分をどの程度単純化するかを制御します。しきい値が高いほど、描画が速くなります。
 
 次のスクリプトは、最初に単純化なしでデータを表示し、次に同じデータを単純化して表示します。両方を操作してみてください。
 
@@ -34,7 +34,7 @@ plt.plot(y)
 plt.show()
 ```
 
-Matplotlibの現在のデフォルトは、控えめな単純化のしきい値`1/9`です。デフォルトの設定で別の値を使うには、`matplotlibrc`ファイルを変更します。または、対話的な描画用のスタイル（単純化を最大にする）と、出版品質の描画用のスタイル（単純化を最小にする）を新しく作り、必要に応じて有効にすることもできます。その方法については[スタイルシートとrcParamsによるMatplotlibのカスタマイズ](https://matplotlib.org/stable/users/explain/customizing.html#customizing)を参照してください。
+Matplotlibの現在のデフォルトは、控えめな単純化のしきい値`1/9`です。デフォルトの設定で別の値を使うには、`matplotlibrc`ファイルを変更します。または、対話的な描画用のスタイル（単純化を最大にする）と、出版品質の描画用のスタイル（単純化を最小にする）を新しく作り、必要に応じて有効にすることもできます。その方法については[スタイルシートとrcParamsによるMatplotlibのカスタマイズ](./customizing.mdx)を参照してください。
 
 単純化は、線分を1つのベクトルに順次まとめていくことで行われます。次の線分からベクトルまでの垂直距離（表示座標の空間で測ったもの）が、`path.simplify_threshold`パラメータより大きくなるまで続けます。
 

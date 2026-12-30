@@ -20,7 +20,7 @@ Matplotlibの可視化を見るとき、目にしているのはほとんどの�
 
 ## Figureの表示 {/* #viewing-figures */}
 
-Figureの作り方は下で詳しく説明しますが、まずFigureの表示方法を理解しておくと役に立ちます。表示方法は、Matplotlibをどのように使っているかと、どの[バックエンド](https://matplotlib.org/stable/users/explain/figure/backends.html#what-is-a-backend)を使っているかによって異なります。
+Figureの作り方は下で詳しく説明しますが、まずFigureの表示方法を理解しておくと役に立ちます。表示方法は、Matplotlibをどのように使っているかと、どの[バックエンド](./backends.mdx#what-is-a-backend)を使っているかによって異なります。
 
 ### ノートブックとIDE {/* #notebooks-and-ides */}
 
@@ -28,11 +28,11 @@ Figureの作り方は下で詳しく説明しますが、まずFigureの表示�
 
 *[Jupyter Notebook](https://jupyter.org)のスクリーンショット。図は、デフォルトの[inline](https://github.com/ipython/matplotlib-inline)バックエンドで生成しています。*
 
-ノートブック（[Jupyter](https://jupyter.org)など）や、ノートブックを描画するIDE（PyCharm、VSCodeなど）を使っている場合、コードセルを実行したときにMatplotlibのFigureを描画するバックエンドがあります。Jupyterのデフォルトのバックエンド（`%matplotlib inline`）は、静的なプロットを作ります。このとき、図の大きさは、デフォルトではFigureに追加したArtistをぴったり囲むように切り詰めまたは拡張されます（下の[Figureの保存](#saving-figures)を参照）。Jupyterで対話的なプロットを使うには、IPythonの「マジック」が必要です。`jupyter lab`または`notebook>=7`では、[ipympl](https://matplotlib.org/ipympl/)バックエンド用の`%matplotlib widget`などを使います。`notebook<7`または`nbclassic`では、Matplotlibの[notebook](https://matplotlib.org/stable/users/explain/figure/interactive.html#jupyter-notebooks-jupyterlab)用の`%matplotlib notebook`を使います。
+ノートブック（[Jupyter](https://jupyter.org)など）や、ノートブックを描画するIDE（PyCharm、VSCodeなど）を使っている場合、コードセルを実行したときにMatplotlibのFigureを描画するバックエンドがあります。Jupyterのデフォルトのバックエンド（`%matplotlib inline`）は、静的なプロットを作ります。このとき、図の大きさは、デフォルトではFigureに追加したArtistをぴったり囲むように切り詰めまたは拡張されます（下の[Figureの保存](#saving-figures)を参照）。Jupyterで対話的なプロットを使うには、IPythonの「マジック」が必要です。`jupyter lab`または`notebook>=7`では、[ipympl](https://matplotlib.org/ipympl/)バックエンド用の`%matplotlib widget`などを使います。`notebook<7`または`nbclassic`では、Matplotlibの[notebook](./interactive.mdx#jupyter-notebooks-jupyterlab)用の`%matplotlib notebook`を使います。
 
 :::note
 
-[ipympl](https://matplotlib.org/ipympl/)バックエンドは別のパッケージです。[ipymplのインストール](https://matplotlib.org/stable/users/explain/figure/backends.html#ipympl-install)を参照してください。
+[ipympl](https://matplotlib.org/ipympl/)バックエンドは別のパッケージです。[ipymplのインストール](./backends.mdx#ipympl)を参照してください。
 
 :::
 
@@ -42,31 +42,31 @@ Figureの作り方は下で詳しく説明しますが、まずFigureの表示�
 
 :::info[関連項目]
 
-[対話的な図](https://matplotlib.org/stable/users/explain/figure/interactive.html#interactive-figures)
+[対話的な図](./interactive.mdx)
 
 :::
 
 ### 単独のスクリプトと対話的な使用 {/* #standalone-scripts-and-interactive-use */}
 
-ウィンドウシステムのあるクライアントを使っている場合、Figureを画面に描画するために使える[バックエンド](https://matplotlib.org/stable/users/explain/figure/backends.html#what-is-a-backend)がいくつもあります。通常は、PythonのQt、Tk、Wxツールキットか、ネイティブのMacOSバックエンドを使います。バックエンドは、利用者の[matplotlibrc](https://matplotlib.org/stable/users/explain/customizing.html#customizing-with-matplotlibrc-files)で選ぶか、セッションやスクリプトの始めに`matplotlib.use('QtAgg')`などを呼び出して選ぶのが一般的です。
+ウィンドウシステムのあるクライアントを使っている場合、Figureを画面に描画するために使える[バックエンド](./backends.mdx#what-is-a-backend)がいくつもあります。通常は、PythonのQt、Tk、Wxツールキットか、ネイティブのMacOSバックエンドを使います。バックエンドは、利用者の[matplotlibrc](./customizing.mdx#the-matplotlibrc-file)で選ぶか、セッションやスクリプトの始めに`matplotlib.use('QtAgg')`などを呼び出して選ぶのが一般的です。
 
 ![QtAggバックエンドを使ってスクリプトから生成した図の画像](./img/FigureQtAgg.png)
 
 *Pythonスクリプトで生成し、QtAggバックエンドを使って表示したFigureのスクリーンショット。*
 
-スクリプトから実行した場合や、対話的に（たとえば[IPythonシェル](https://ipython.readthedocs.io/en/stable/)から）実行した場合、`plt.show()`を呼び出すまでFigureは表示されません。Figureは新しいGUIウィンドウに表示され、通常は、ズーム、パンなど、Figureを操作するためのツールバーが付いています。デフォルトでは、Figureのウィンドウを閉じるまで、`plt.show()`がスクリプトやシェルのそれ以降の操作をブロックします。ただし、目的によってはこれを無効にできます。詳しくは[対話モード](https://matplotlib.org/stable/users/explain/figure/interactive.html#controlling-interactive)を参照してください。
+スクリプトから実行した場合や、対話的に（たとえば[IPythonシェル](https://ipython.readthedocs.io/en/stable/)から）実行した場合、`plt.show()`を呼び出すまでFigureは表示されません。Figureは新しいGUIウィンドウに表示され、通常は、ズーム、パンなど、Figureを操作するためのツールバーが付いています。デフォルトでは、Figureのウィンドウを閉じるまで、`plt.show()`がスクリプトやシェルのそれ以降の操作をブロックします。ただし、目的によってはこれを無効にできます。詳しくは[対話モード](./interactive.mdx#interactive-mode)を参照してください。
 
 ウィンドウシステムを使えないクライアントでは、代わりに「Agg」バックエンドを使ってFigureが描かれることに注意してください。この場合、図を表示できませんが、[保存](#saving-figures)はできます。
 
 :::info[関連項目]
 
-[対話的な図](https://matplotlib.org/stable/users/explain/figure/interactive.html#interactive-figures)
+[対話的な図](./interactive.mdx)
 
 :::
 
 ## Figureの作成 {/* #creating-figures */}
 
-図を作る最も一般的な方法は、[pyplot](./pyplot.mdx)インターフェースを使うことです。[Matplotlibのアプリケーションインターフェース](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html#api-interfaces)で述べているように、pyplotインターフェースには2つの役割があります。1つは、バックエンドを起動し、GUIウィンドウを管理することです。もう1つは、AxesとArtistのグローバルな状態を持つことで、プロットのメソッドを短い形のAPIで使えるようにします。上の例では、1つ目の目的でpyplotを使い、Figureオブジェクト`fig`を作っています。副作用として、`fig`はpyplotのグローバルな状態にも追加され、[`gcf`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.gcf.html#matplotlib.pyplot.gcf)で参照できます。
+図を作る最も一般的な方法は、[pyplot](./pyplot.mdx)インターフェースを使うことです。[Matplotlibのアプリケーションインターフェース](./api_interfaces.mdx)で述べているように、pyplotインターフェースには2つの役割があります。1つは、バックエンドを起動し、GUIウィンドウを管理することです。もう1つは、AxesとArtistのグローバルな状態を持つことで、プロットのメソッドを短い形のAPIで使えるようにします。上の例では、1つ目の目的でpyplotを使い、Figureオブジェクト`fig`を作っています。副作用として、`fig`はpyplotのグローバルな状態にも追加され、[`gcf`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.gcf.html#matplotlib.pyplot.gcf)で参照できます。
 
 Figureを作るときは、通常、AxesかAxesのグリッドも必要です。そのため、[`figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.figure.html#matplotlib.pyplot.figure)のほかに、FigureといくつかのAxesの両方を返す便利なメソッドがあります。単純なAxesのグリッドは、[`pyplot.subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)で作れます（これは[`Figure.subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplots.html#matplotlib.figure.Figure.subplots)を包んだだけのものです）。
 
@@ -113,11 +113,11 @@ pyplotインターフェースを使わずに、[`Figure`](https://matplotlib.or
 
 *facecolor*、*edgecolor*、*linewidth*、*frameon*オプションは、どれも名前から予想されるとおりに図の見た目を変えます。*frameon*を*False*に設定すると、図が透明になります。
 
-最後に、*layout*引数で図のレイアウトエンジンを指定できます。現在、Matplotlibには[「constrained」](https://matplotlib.org/stable/users/explain/axes/constrainedlayout_guide.html#constrainedlayout-guide)、[「compressed」](https://matplotlib.org/stable/users/explain/axes/constrainedlayout_guide.html#compressed-layout)、[「tight」](https://matplotlib.org/stable/users/explain/axes/tight_layout_guide.html#tight-layout-guide)のレイアウトエンジンがあります。これらは、目盛りラベルが重ならないようにFigureの中の軸の大きさを変え、軸をそろえようとします。多くのよくある場合に、図のArtistを手動で調整する手間を大幅に減らせます。
+最後に、*layout*引数で図のレイアウトエンジンを指定できます。現在、Matplotlibには[「constrained」](./constrainedlayout_guide.mdx)、[「compressed」](./constrainedlayout_guide.mdx#grids-of-fixed-aspect-ratio-axes-compressed-layout)、[「tight」](./tight_layout_guide.mdx)のレイアウトエンジンがあります。これらは、目盛りラベルが重ならないようにFigureの中の軸の大きさを変え、軸をそろえようとします。多くのよくある場合に、図のArtistを手動で調整する手間を大幅に減らせます。
 
 ### Artistの追加 {/* #adding-artists */}
 
-[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)クラスには、[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)または[`SubFigure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.SubFigure.html#matplotlib.figure.SubFigure)にArtistを追加するためのメソッドがいくつもあります。最もよく使うのは、さまざまな構成のAxesを追加するもの（[`add_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_axes.html#matplotlib.figure.Figure.add_axes)、[`add_subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_subplot.html#matplotlib.figure.Figure.add_subplot)、[`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplots.html#matplotlib.figure.Figure.subplots)、[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplot_mosaic.html#matplotlib.figure.Figure.subplot_mosaic)）と、サブ図を追加するもの（[`subfigures`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subfigures.html#matplotlib.figure.Figure.subfigures)）です。カラーバーは、Figureのレベルで、AxesまたはAxesのグループに追加します（[`colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)）。Figureのレベルの凡例も作れます（[`legend`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.legend.html#matplotlib.figure.Figure.legend)）。そのほかのArtistには、図全体のラベル（[`suptitle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.suptitle.html#matplotlib.figure.Figure.suptitle)、[`supxlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.supxlabel.html#matplotlib.figure.Figure.supxlabel)、[`supylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.supylabel.html#matplotlib.figure.Figure.supylabel)）とテキスト（[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.text.html#matplotlib.figure.Figure.text)）があります。さらに、低レベルのArtistは、[`add_artist`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_artist.html#matplotlib.figure.Figure.add_artist)を使って直接追加できます。通常は、適切な変換を使うように注意します。よく使う変換には、各方向に0から1の範囲で、現在のFigureの大きさに対する比率を表す`Figure.transFigure`と、Figureの左下隅からのインチの物理単位になる`Figure.dpi_scale_trans`があります（詳しくは[変換チュートリアル](https://matplotlib.org/stable/users/explain/artists/transforms_tutorial.html#transforms-tutorial)を参照）。
+[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)クラスには、[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)または[`SubFigure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.SubFigure.html#matplotlib.figure.SubFigure)にArtistを追加するためのメソッドがいくつもあります。最もよく使うのは、さまざまな構成のAxesを追加するもの（[`add_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_axes.html#matplotlib.figure.Figure.add_axes)、[`add_subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_subplot.html#matplotlib.figure.Figure.add_subplot)、[`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplots.html#matplotlib.figure.Figure.subplots)、[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplot_mosaic.html#matplotlib.figure.Figure.subplot_mosaic)）と、サブ図を追加するもの（[`subfigures`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subfigures.html#matplotlib.figure.Figure.subfigures)）です。カラーバーは、Figureのレベルで、AxesまたはAxesのグループに追加します（[`colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)）。Figureのレベルの凡例も作れます（[`legend`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.legend.html#matplotlib.figure.Figure.legend)）。そのほかのArtistには、図全体のラベル（[`suptitle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.suptitle.html#matplotlib.figure.Figure.suptitle)、[`supxlabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.supxlabel.html#matplotlib.figure.Figure.supxlabel)、[`supylabel`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.supylabel.html#matplotlib.figure.Figure.supylabel)）とテキスト（[`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.text.html#matplotlib.figure.Figure.text)）があります。さらに、低レベルのArtistは、[`add_artist`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_artist.html#matplotlib.figure.Figure.add_artist)を使って直接追加できます。通常は、適切な変換を使うように注意します。よく使う変換には、各方向に0から1の範囲で、現在のFigureの大きさに対する比率を表す`Figure.transFigure`と、Figureの左下隅からのインチの物理単位になる`Figure.dpi_scale_trans`があります（詳しくは[変換チュートリアル](./transforms_tutorial.mdx)を参照）。
 
 ## Figureの保存 {/* #saving-figures */}
 

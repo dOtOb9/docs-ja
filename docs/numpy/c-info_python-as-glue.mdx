@@ -1,0 +1,517 @@
+---
+title: "接着剤としてのPython"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/c-info_python-as-glue.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/c-info.python-as-glue.html" />
+
+:::warning[警告]
+このページは、Travis E. Oliphantによる書籍[Guide to NumPy](https://archive.org/details/NumPyBook)の原本の一部として2008年に書かれたもので、内容は古くなっています。
+:::
+
+> 全員が同意している会話ほど退屈なものはない。
+>
+> — *Michel de Montaigne*
+
+> ダクトテープはフォースのようなものだ。明るい面と暗い面があり、宇宙をつなぎとめている。
+>
+> — *Carl Zwanzig*
+
+Pythonは素晴らしい接着剤の言語だとよく言われます。この章で、それが本当だと納得してもらえればと思います。科学分野でPythonを最初に採用したのは、多くの場合、スーパーコンピューターで動作する大規模なアプリケーションのコードをつなぎ合わせるために使った人たちでした。シェルスクリプトやPerlよりもPythonのほうがはるかに快適に書けただけでなく、Pythonを簡単に拡張できたため、解こうとしている問題に合わせた新しいクラスや型を比較的簡単に作成できました。こうした初期の貢献者たちの交流から、アプリケーションの間でデータを受け渡すために使える、配列に似たオブジェクトとしてNumericが生まれました。
+
+Numericが成熟し、NumPyへと発展するにつれて、NumPyだけで書けるコードが増えてきました。このコードは、多くの場合、実際の運用に使えるだけの速さがありますが、それでも、コンパイル済みのコードにアクセスする必要が生じることがあります。アルゴリズムの効率を最後のわずかなところまで引き出すためや、C/C++やFortranで書かれた広く利用されているコードに簡単にアクセスするためです。
+
+この章では、ほかのコンパイル言語で書かれたコードにアクセスするために利用できるツールの多くを概観します。Pythonからほかのコンパイル済みのライブラリを呼び出す方法を学ぶための資料はたくさんあり、この章の目的は、読者を専門家にすることではありません。主な目的は、どのような可能性があるかを知り、さらに学ぶために何を「ググる」べきかがわかるようにすることです。
+
+## Pythonからほかのコンパイル済みのライブラリを呼び出す {/* #calling-other-compiled-libraries-from-python */}
+
+Pythonは素晴らしい言語で、書くのも楽しいものですが、動的な性質のためにオーバーヘッドが生じます。そのため、一部のコード（*つまり*forループの中の生の計算）は、静的なコンパイル言語で書いた同等のコードより最大で10〜100倍遅くなることがあります。さらに、計算の途中で一時的な配列が作成、破棄されるため、メモリの使用量が必要以上に大きくなることがあります。多くの種類の計算では、（少なくとも、コードの中で時間やメモリが重要な部分については）この速度の低下とメモリの消費を許容できないことがよくあります。そのため、最もよくある要求の1つは、Pythonのコードから、高速な機械語のルーチン（C/C++やFortranでコンパイルしたものなど）を呼び出すことです。これが比較的簡単にできることが、Pythonが科学技術プログラミングのための高レベル言語として非常に優れている大きな理由です。
+
+コンパイル済みのコードを呼び出す基本的な方法は2つあります。1つは、拡張モジュールを書き、importコマンドでPythonにインポートする方法です。もう1つは、[ctypes](https://docs.python.org/ja/3/library/ctypes.html)モジュールを使って、共有ライブラリのサブルーチンをPythonから直接呼び出す方法です。拡張モジュールを書くのが最も一般的な方法です。
+
+:::warning[警告]
+PythonからCのコードを呼び出すと、注意しなければPythonがクラッシュすることがあります。この章のどの方法も例外ではありません。NumPyと、使用するサードパーティのライブラリの両方が、データをどのように扱うかについて、ある程度知っておく必要があります。
+:::
+
+## 手作りのラッパー {/* #hand-generated-wrappers */}
+
+拡張モジュールについては、[拡張モジュールを書く](./c-info_how-to-extend.mdx#writing-an-extension-module)で説明しました。コンパイル済みのコードとやり取りする最も基本的な方法は、拡張モジュールを書き、コンパイル済みのコードを呼び出すモジュールのメソッドを作ることです。読みやすくするために、メソッドでは`PyArg_ParseTuple`の呼び出しを利用して、PythonのオブジェクトとCのデータ型の間を変換します。標準のCのデータ型には、おそらくすでに組み込みの変換関数があります。その他のものには、独自の変換関数を書き、`"O&"`書式文字列を使う必要があるかもしれません。この書式文字列を使うと、Pythonオブジェクトから必要なCの構造体への変換に使う関数を指定できます。
+
+適切なCの構造体とCのデータ型への変換が終わったら、ラッパーの次の手順は、元になる関数を呼び出すことです。その関数がCかC++で書かれていれば、これは簡単です。しかし、Fortranのコードを呼び出すには、使用しているコンパイラーとプラットフォームで、C/C++からFortranのサブルーチンを呼び出す方法を知っていなければなりません。これは、プラットフォームとコンパイラーによって多少異なります（f2pyを使うとFortranのコードとのやり取りがはるかに簡単になる、もう1つの理由です）。一般には、名前にアンダースコアを付ける修飾と、すべての変数が参照渡しされる（つまり、すべての引数がポインターである）ことが関わります。
+
+手作りのラッパーの利点は、Cのライブラリの使い方と呼び出し方を完全に制御できることです。そのため、オーバーヘッドが最小限の、無駄のない密なインターフェイスにできます。欠点は、Cのコードを書き、デバッグし、保守しなければならないことです。ただし、その大部分は、ほかの拡張モジュールから「切り貼りして修正する」という昔ながらの手法で用意できます。外部のCのコードを呼び出す手順はかなり決まった形をしているため、この過程を簡単にするコード生成の手法が開発されてきました。こうしたコード生成の手法の1つがNumPyとともに配布されていて、Fortranのコードと（単純な）Cのコードを簡単に統合できます。このパッケージf2pyは、次の節で簡単に取り上げます。
+
+## F2PY {/* #f2py */}
+
+F2PYを使うと、Fortran 77/90/95のコードのルーチンとやり取りする拡張モジュールを自動的に構築できます。Fortran 77/90/95のコードを解析し、見つけたサブルーチンのPythonのシグネチャを自動的に生成できます。または、インターフェイス定義ファイルを作成（またはf2pyが生成したファイルを修正）して、サブルーチンとPythonのインターフェイスを指定することもできます。
+
+詳細と例は、[F2PYのドキュメント](https://numpy.org/doc/stable/f2py/index.html#f2py)を参照してください。
+
+コンパイル済みのコードをリンクするf2pyの方法は、現在のところ最も洗練され、統合された方法です。Pythonとコンパイル済みのコードをきれいに分離しながら、拡張モジュールを別に配布できます。唯一の欠点は、利用者がコードをインストールするためにFortranコンパイラーが必要なことです。しかし、無料のコンパイラーであるg77、gfortran、g95や、高品質な商用のコンパイラーがあるため、この制限はそれほど負担になりません。私たちの意見では、Fortranは今でも、科学技術計算のための高速で明快なコードを書く最も簡単な方法です。複素数と多次元のインデックス指定を、最も素直な方法で扱えます。ただし、一部のFortranコンパイラーは、丁寧に手で書いたCのコードほどうまくコードを最適化できないことに注意してください。
+
+## Cython {/* #cython */}
+
+[Cython](https://cython.org)は、Pythonの方言のためのコンパイラーです。この方言では、高速化のために（省略可能な）静的型付けを追加でき、CやC++のコードをモジュールに混ぜられます。コンパイルしてPythonのコードにインポートできる、CかC++の拡張を生成します。
+
+独自のアルゴリズムのコードも多く含む拡張モジュールを書く場合は、Cythonが適しています。その機能の1つに、多次元配列を簡単かつ高速に扱えることがあります。
+
+Cythonは拡張モジュールを生成するだけであることに注意してください。f2pyとは異なり、拡張モジュールをコンパイルしてリンクする自動の機能は含まれていません。ただし、多くのPythonのビルドツールがCythonをサポートしています。
+
+次に、Cythonの拡張を含むPythonプロジェクトを設定する方法の例を示します。この例では、[Pythonのビルドバックエンドmeson-python](https://mesonbuild.com/meson-python/)と[ビルドシステムmeson](https://mesonbuild.com)を使います。これは、NumPy自体が使っているビルドシステムと同じです。
+
+まず、`my_extension.pyx`という名前のファイルを作成します。
+
+```cython
+cimport numpy as np
+
+def say_hello():
+    print("Hello!")
+```
+
+このファイルは、次の内容の`__init__.py`ファイルと同じ場所に置きます。
+
+```python
+from .my_extension import say_hello
+```
+
+次に、ビルドシステムを設定するために、さらに2つのファイルを作成する必要があります。1つ目は、`meson.build`ファイルです。
+
+```meson
+project(
+   'module_with_extension',
+   'c', 'cython',
+   version: '0.0.1',
+   license: 'MIT',
+)
+
+cython = find_program('cython')
+py = import('python').find_installation(pure: false)
+
+numpy_nodepr_api = ['-DNPY_NO_DEPRECATED_API=NPY_2_0_API_VERSION']
+
+np_dep = declare_dependency(dependencies: dependency('numpy'),
+                            compile_args: numpy_nodepr_api)
+
+py.extension_module(
+  'my_extension',
+  'my_extension.pyx',
+  dependencies: [np_dep],
+  install: true,
+  subdir: 'my_module_with_extension',
+)
+
+py.install_sources(
+  '__init__.py',
+  subdir: 'my_module_with_extension',
+)
+```
+
+2つ目は、次の内容の`pyproject.toml`ファイルです。
+
+```toml
+[build-system]
+build-backend = "mesonpy"
+requires = [
+    "meson-python",
+    "Cython>=3.0.0",
+    "numpy",
+]
+
+[project]
+name = "my_module_with_extension"
+version = "0.0.1"
+license = "MIT"
+dependencies = ["numpy"]
+```
+
+これで、次のコマンドを実行して、拡張をビルド、インストールし、拡張で定義した関数をPythonから呼び出せるはずです。
+
+```bash
+$ pip install .
+$ python -c "from my_module_with_extension import say_hello; say_hello()"
+"Hello!"
+```
+
+Mesonの設定にNumPyの依存関係を追加する必要があるのは、拡張モジュールで`cimport numpy`を通じてNumPyのC APIを使う場合だけです（ここでは、そのためにCythonを使うことを想定しています）。標準のPythonモジュールをコンパイルするためだけにCythonを使うと、通常は同等のPythonモジュールより少し速く動作するCの拡張モジュールが得られます。`cdef`キーワードを使ってCの変数を静的に定義すると、さらに高速化できます。
+
+より複雑な拡張をビルドする方法の詳細は、mesonとmeson-pythonのドキュメントを参照してください。
+
+前に見た2つの例を、Cythonでどのように実装できるかを見てみましょう。
+
+### Cythonでの複素数の加算 {/* #complex-addition-in-cython */}
+
+次に示すのは、`add.pyx`という名前のCythonモジュールの一部です。前にf2pyを使って実装した、複素数の加算の関数を実装しています。
+
+```cython
+cimport cython
+cimport numpy as np
+import numpy as np
+
+# We need to initialize NumPy.
+np.import_array()
+
+#@cython.boundscheck(False)
+def zadd(in1, in2):
+    cdef double complex[:] a = in1.ravel()
+    cdef double complex[:] b = in2.ravel()
+
+    out = np.empty(a.shape[0], np.complex64)
+    cdef double complex[:] c = out.ravel()
+
+    for i in range(c.shape[0]):
+        c[i].real = a[i].real + b[i].real
+        c[i].imag = a[i].imag + b[i].imag
+
+    return out
+```
+
+このモジュールは、`cimport`文を使って、Cythonに付属する`numpy.pxd`ヘッダーから定義を読み込む方法を示しています。NumPyを2回インポートしているように見えますが、`cimport`は、NumPyのC APIを利用できるようにするだけです。一方、通常の`import`は、実行時にPython形式のインポートを行い、使い慣れたNumPyのPython APIを呼び出せるようにします。
+
+この例では、Cythonの「型付きメモリビュー」も示しています。これは、形状とストライドを持ち、自分の範囲を知っている配列であるという意味で、CのレベルのNumPyの配列のようなものです（ポインターだけで扱うCの配列とは異なります）。構文`double complex[:]`は、任意のストライドを持つ、doubleの1次元配列（ベクトル）を表します。intの連続した配列は`int[::1]`、floatの行列は`float[:, :]`になります。
+
+コメントアウトされているのは`cython.boundscheck`デコレーターです。これは、メモリビューへのアクセスの境界検査を、関数ごとに有効または無効にします。これを使うと、安全性と引き換えに（または、ループに入る前の手動の検査と引き換えに）、コードをさらに高速化できます。
+
+ビューの構文以外は、Pythonのプログラマーならこの関数をすぐに読めます。変数`i`の静的型付けは暗黙に行われます。ビューの構文の代わりに、CythonのNumPyの配列専用の構文を使うこともできますが、ビューの構文が推奨されます。
+
+### Cythonでの画像フィルター {/* #image-filter-in-cython */}
+
+Fortranを使って作成した2次元の例は、Cythonでも同じくらい簡単に書けます。
+
+```cython
+cimport numpy as np
+import numpy as np
+
+np.import_array()
+
+def filter(img):
+    cdef double[:, :] a = np.asarray(img, dtype=np.double)
+    out = np.zeros(img.shape, dtype=np.double)
+    cdef double[:, ::1] b = out
+
+    cdef np.npy_intp i, j
+
+    for i in range(1, a.shape[0] - 1):
+        for j in range(1, a.shape[1] - 1):
+            b[i, j] = (a[i, j]
+                       + .5 * (  a[i-1, j] + a[i+1, j]
+                               + a[i, j-1] + a[i, j+1])
+                       + .25 * (  a[i-1, j-1] + a[i-1, j+1]
+                                + a[i+1, j-1] + a[i+1, j+1]))
+
+    return out
+```
+
+この2次元の平均化フィルターは、ループがCで実行され、ポインターの計算が必要なときにだけ行われるため、高速に動作します。上のコードを`image`というモジュールとしてコンパイルすると、次のようにして、2次元の画像`img`にこのコードで非常に高速にフィルターをかけられます。
+
+```python
+import image
+out = image.filter(img)
+```
+
+このコードについて、2つの点に注目してください。1つ目は、メモリビューをPythonに返すことはできないという点です。その代わりに、まずNumPyの配列`out`を作成し、この配列へのビュー`b`を計算に使っています。2つ目は、ビュー`b`の型が`double[:, ::1]`であるという点です。これは、行が連続した2次元配列、つまりCの行列の順序を意味します。順序を明示的に指定すると、ストライドの計算を省けるため、一部のアルゴリズムを高速化できます。
+
+### まとめ {/* #cython-conclusion */}
+
+Cythonは、Scipy、Pandas、SAGE、scikit-image、scikit-learnなどのPythonの科学技術ライブラリのいくつかや、XML処理ライブラリのLXMLが選んでいる拡張の仕組みです。言語とコンパイラーは、よく保守されています。
+
+Cythonを使うことには、いくつかの欠点があります。
+
+1. 独自のアルゴリズムを書くときや、既存のCのライブラリをラップするときに、Cの知識がある程度必要になることがあります。特に、Cのメモリ管理（`malloc`など）を使うと、メモリリークを起こしやすくなります。しかし、拡張子を`.pyx`に変えたPythonモジュールをコンパイルするだけでも高速化でき、一部のコードでは、型の宣言をいくつか追加すると劇的に速くなることがあります。
+
+2. PythonとCのきれいな分離が失われやすく、CのコードをPythonに関係ないほかのプロジェクトで再利用するのが難しくなります。
+
+3. Cythonが生成するCのコードは、読むのも修正するのも大変です（そして通常、煩わしいが無害な警告が出ます）。
+
+Cythonが生成する拡張モジュールの大きな利点の1つは、配布しやすいことです。まとめると、Cythonは、Cのコードをつなぎ合わせることにも、拡張モジュールを素早く生成することにも使える、非常に有能なツールで、見過ごすべきではありません。CやFortranのコードを書けない人、書きたくない人には特に便利です。
+
+## ctypes {/* #ctypes */}
+
+[ctypes](https://docs.python.org/ja/3/library/ctypes.html)は、標準ライブラリに含まれるPythonの拡張モジュールで、共有ライブラリの任意の関数をPythonから直接呼び出せます。この方法を使うと、Pythonから直接Cのコードとやり取りできます。これにより、膨大な数のライブラリをPythonから使えるようになります。ただし、欠点として、コーディングの誤りが、（Cで起こり得るのと同じように）やっかいなプログラムのクラッシュに非常につながりやすくなります。パラメーターに対する型や境界の検査がほとんど行われないためです。これは、配列のデータを、生のメモリの場所へのポインターとして渡す場合に特に当てはまります。サブルーチンが実際の配列の領域の外のメモリにアクセスしないようにすることは、自分の責任になります。しかし、少し危険な生き方をすることが気にならなければ、ctypesは、大きな共有ライブラリを手早く活用する（または、独自の共有ライブラリに拡張機能を書く）ための効果的なツールになります。
+
+ctypesの方法は、コンパイル済みのコードへの生のインターフェイスを公開するため、利用者の間違いに常に寛容とは限りません。ctypesモジュールを堅牢に使うには、通常、元のサブルーチンに渡すオブジェクトのデータ型と配列の境界を検査するために、Pythonのコードの層を追加します。この検査の層を追加すると（ctypes自体が行う、ctypesオブジェクトからCのデータ型への変換もあるため）、手で書いた拡張モジュールのインターフェイスよりも遅くなります。しかし、呼び出すCのルーチンがそれなりの量の作業を行っていれば、このオーバーヘッドは無視できるはずです。Pythonは得意だがCは苦手という場合、ctypesは、コンパイル済みのコードの（共有）ライブラリへの便利なインターフェイスを書く簡単な方法です。
+
+ctypesを使うには、次のことを行わなければなりません。
+
+1. 共有ライブラリを用意します。
+
+2. 共有ライブラリを読み込みます。
+
+3. Pythonのオブジェクトを、ctypesが理解できる引数に変換します。
+
+4. ctypesの引数を使って、ライブラリの関数を呼び出します。
+
+### 共有ライブラリの用意 {/* #having-a-shared-library */}
+
+ctypesで使える共有ライブラリには、プラットフォームに固有の要件がいくつかあります。このガイドでは、使用しているシステムで共有ライブラリを作成することに、ある程度慣れている（または、共有ライブラリをすでに利用できる）ことを想定しています。覚えておくべき点は次のとおりです。
+
+- 共有ライブラリは、特別な方法でコンパイルしなければなりません（*例えば*、gccの`-shared`フラグを使います）。
+
+- 一部のプラットフォーム（*例えば*Windows）では、共有ライブラリに、エクスポートする関数を指定する.defファイルが必要です。例えば、mylib.defファイルは次のような内容になります。
+
+  ```text
+  LIBRARY mylib.dll
+  EXPORTS
+  cool_function1
+  cool_function2
+  ```
+
+  または、Cの関数の定義で記憶域クラス指定子`__declspec(dllexport)`を使い、この`.def`ファイルを不要にできる場合もあります。
+
+Pythonのdistutilsには、標準の共有ライブラリ（拡張モジュールは、Pythonが理解できる「特別な」共有ライブラリです）を、クロスプラットフォームで作成する標準的な方法がありません。そのため、この本を書いている時点でのctypesの大きな欠点は、ctypesを使い、利用者のシステムで共有ライブラリとしてコンパイルする必要がある独自のコードを含むPythonの拡張を、クロスプラットフォームで配布するのが難しいことです。
+
+### 共有ライブラリの読み込み {/* #loading-the-shared-library */}
+
+共有ライブラリを読み込む簡単で堅牢な方法は、絶対パス名を取得し、ctypesのcdllオブジェクトを使って読み込むことです。
+
+```python
+lib = ctypes.cdll[<full_path_name>]
+```
+
+ただし、Windowsで`cdll`メソッドの属性にアクセスすると、カレントディレクトリやPATHで最初に見つかった、その名前のDLLが読み込まれます。共有ライブラリの拡張子はプラットフォームによって異なるため、絶対パス名を使った読み込みをクロスプラットフォームで動作させるには、少し工夫が必要です。読み込むライブラリを探す過程を簡単にする`ctypes.util.find_library`ユーティリティがありますが、万全ではありません。さらに複雑なことに、共有ライブラリのデフォルトの拡張子は、プラットフォームによって異なります（例えば、Windowsでは.dll、Linuxでは.so、Mac OS Xでは.dylib）。複数のプラットフォームで動作する必要があるコードを、ctypesを使ってラップする場合は、これも考慮しなければなりません。
+
+NumPyは、`ctypeslib.load_library(name, path)`という便利な関数を提供しています。この関数は、共有ライブラリの名前（「lib」などの接頭辞は含み、拡張子は除きます）と、共有ライブラリがある場所のパスを受け取ります。ctypesのライブラリオブジェクトを返すか、ライブラリが見つからない場合は`OSError`を、ctypesモジュールを利用できない場合は`ImportError`を発生させます（Windowsの利用者へ：`load_library`を使って読み込んだctypesのライブラリオブジェクトは、常にcdecl呼び出し規約を仮定して読み込まれます。ほかの呼び出し規約でライブラリを読み込む方法は、ctypesのドキュメントの`ctypes.windll`や`ctypes.oledll`を参照してください）。
+
+共有ライブラリの関数は、（`ctypeslib.load_library`が返す）ctypesのライブラリオブジェクトの属性として、または`lib['func_name']`構文を使って項目として利用できます。後者の方法で関数名を取得するのは、関数名にPythonの変数名に使えない文字が含まれている場合に特に便利です。
+
+### 引数の変換 {/* #converting-arguments */}
+
+Pythonのint/long、文字列、unicodeオブジェクトは、必要に応じて、対応するctypesの引数に自動的に変換されます。Noneオブジェクトも、NULLポインターに自動的に変換されます。その他のすべてのPythonオブジェクトは、ctypes固有の型に変換しなければなりません。ctypesをほかのオブジェクトと統合できるように、この制限を回避する方法が2つあります。
+
+1. 関数オブジェクトのargtypes属性を設定せず、渡したいオブジェクトに`_as_parameter_`メソッドを定義します。`_as_parameter_`メソッドは、関数に直接渡されるPythonのintを返さなければなりません。
+
+2. argtypes属性に、from_paramという名前のクラスメソッドを持つオブジェクトのリストを設定します。from_paramは、オブジェクトを、ctypesが理解できるオブジェクト（int/long、文字列、unicode、または`_as_parameter_`属性を持つオブジェクト）に変換する方法を知っているものにします。
+
+NumPyは両方の方法を使いますが、より安全にできる2つ目の方法を優先しています。ndarrayのctypes属性は、`_as_parameter_`属性を持つオブジェクトを返します。この属性は、関連付けられたndarrayのアドレスを表す整数を返します。そのため、このctypes属性のオブジェクトを、ndarrayのデータへのポインターを想定する関数に直接渡せます。呼び出し側は、ndarrayオブジェクトの型と形状が正しく、正しいフラグが設定されていることを確認しなければなりません。そうしないと、不適切な配列へのデータのポインターが渡されて、やっかいなクラッシュが起こる恐れがあります。
+
+2つ目の方法を実装するために、NumPyは、[`numpy.ctypeslib`](https://numpy.org/doc/stable/reference/routines.ctypeslib.html#module-numpy.ctypeslib)モジュールで、クラスファクトリ関数[`ndpointer`](https://numpy.org/doc/stable/reference/routines.ctypeslib.html#numpy.ctypeslib.ndpointer)を提供しています。このクラスファクトリ関数は、ctypesの関数のargtypes属性の要素に指定できる適切なクラスを生成します。このクラスには、関数に渡されたndarrayを、ctypesが認識できるオブジェクトに変換するためにctypesが使う、from_paramメソッドが含まれます。変換の過程では、[`ndpointer`](https://numpy.org/doc/stable/reference/routines.ctypeslib.html#numpy.ctypeslib.ndpointer)の呼び出しで利用者が指定したndarrayの性質が検査されます。検査できるndarrayの性質には、渡された配列のデータ型、次元数、形状、フラグの状態があります。from_paramメソッドの戻り値は配列のctypes属性で、（配列のデータ領域を指す`_as_parameter_`属性を含むため）ctypesが直接使えます。
+
+ndarrayのctypes属性には、配列についての追加の情報をctypesの関数に渡すときに便利な属性もあります。属性`data`、`shape`、`strides`は、配列のデータ領域、形状、ストライドに対応する、ctypesと互換の型を提供します。data属性は、データ領域へのポインターを表す`c_void_p`を返します。shape属性とstrides属性は、それぞれctypesの整数の配列（0次元配列の場合は、NULLポインターを表すNone）を返します。配列の基底のctypeは、プラットフォームのポインターと同じサイズのctypeの整数です。`data_as({ctype})`、`shape_as(<base ctype>)`、`strides_as(<base ctype>)`というメソッドもあります。これらは、データを選んだctypeのオブジェクトとして返し、形状とストライドの配列を、選んだ基底の型を使って返します。便利なように、`ctypeslib`モジュールには、プラットフォームの`c_void_p`とサイズが同じctypesの整数データ型である`c_intp`も含まれています（ctypesがインストールされていない場合、その値はNoneです）。
+
+### 関数の呼び出し {/* #calling-the-function */}
+
+関数には、読み込んだ共有ライブラリの属性か項目としてアクセスします。例えば、`./mylib.so`に`cool_function1`という名前の関数がある場合、次のどちらの方法でもアクセスできます。
+
+```python
+lib = numpy.ctypeslib.load_library('mylib','.')
+func1 = lib.cool_function1  # or equivalently
+func1 = lib['cool_function1']
+```
+
+ctypesでは、関数の戻り値はデフォルトで「int」に設定されます。この動作は、関数のrestype属性を設定すると変えられます。関数に戻り値がない（「void」の）場合は、restypeにNoneを使います。
+
+```python
+func1.restype = None
+```
+
+前に説明したように、関数のargtypes属性を設定して、関数が呼び出されたときに入力の引数の型をctypesに検査させることもできます。[`ndpointer`](https://numpy.org/doc/stable/reference/routines.ctypeslib.html#numpy.ctypeslib.ndpointer)ファクトリ関数を使うと、新しい関数のデータ型、形状、フラグの検査のための、すぐに使えるクラスを生成できます。[`ndpointer`](https://numpy.org/doc/stable/reference/routines.ctypeslib.html#numpy.ctypeslib.ndpointer)関数のシグネチャは次のとおりです。
+
+- `ndpointer(dtype=None, ndim=None, shape=None, flags=None)`：値が`None`のキーワード引数は検査されません。キーワードを指定すると、ctypesと互換のオブジェクトへの変換のときに、ndarrayのその性質が必ず検査されます。dtypeキーワードには、データ型オブジェクトとして理解される任意のオブジェクトを指定できます。ndimキーワードには整数を、shapeキーワードには整数か整数のシーケンスを指定します。flagsキーワードには、渡される配列に最低限必要なフラグを指定します。これは、カンマで区切った要件の文字列、要件のビットをORで組み合わせた整数、必要な要件を満たす配列のflags属性が返すフラグオブジェクトのどれかで指定できます。
+
+argtypesでndpointerのクラスを使うと、ctypesとndarrayのデータ領域を使ったCの関数の呼び出しが、大幅に安全になります。それでも、使いやすくするために（当たり前の引数を隠し、一部の引数を出力の引数にするなど）、関数をさらにPythonのラッパーで包みたい場合があります。その過程では、NumPyの`requires`関数が、与えられた入力から適切な種類の配列を返すのに便利なことがあります。
+
+### 完全な例 {/* #complete-example */}
+
+この例では、前にほかの方法で実装した加算の関数とフィルターの関数を、ctypesを使って実装する方法を示します。まず、アルゴリズムを実装するCのコードには、関数`zadd`、`dadd`、`sadd`、`cadd`、`dfilter2d`が含まれます。`zadd`関数は次のとおりです。
+
+```c
+/* Add arrays of contiguous data */
+typedef struct {double real; double imag;} cdouble;
+typedef struct {float real; float imag;} cfloat;
+void zadd(cdouble *a, cdouble *b, cdouble *c, long n)
+{
+    while (n--) {
+        c->real = a->real + b->real;
+        c->imag = a->imag + b->imag;
+        a++; b++; c++;
+    }
+}
+```
+
+`cadd`、`dadd`、`sadd`にも似たコードを使い、それぞれ複素数のfloat、double、floatのデータ型を扱います。
+
+```c
+void cadd(cfloat *a, cfloat *b, cfloat *c, long n)
+{
+        while (n--) {
+                c->real = a->real + b->real;
+                c->imag = a->imag + b->imag;
+                a++; b++; c++;
+        }
+}
+void dadd(double *a, double *b, double *c, long n)
+{
+        while (n--) {
+                *c++ = *a++ + *b++;
+        }
+}
+void sadd(float *a, float *b, float *c, long n)
+{
+        while (n--) {
+                *c++ = *a++ + *b++;
+        }
+}
+```
+
+`code.c`ファイルには、関数`dfilter2d`も含まれます。
+
+```c
+/*
+ * Assumes b is contiguous and has strides that are multiples of
+ * sizeof(double)
+ */
+void
+dfilter2d(double *a, double *b, ssize_t *astrides, ssize_t *dims)
+{
+    ssize_t i, j, M, N, S0, S1;
+    ssize_t r, c, rm1, rp1, cp1, cm1;
+
+    M = dims[0]; N = dims[1];
+    S0 = astrides[0]/sizeof(double);
+    S1 = astrides[1]/sizeof(double);
+    for (i = 1; i < M - 1; i++) {
+        r = i*S0;
+        rp1 = r + S0;
+        rm1 = r - S0;
+        for (j = 1; j < N - 1; j++) {
+            c = j*S1;
+            cp1 = j + S1;
+            cm1 = j - S1;
+            b[i*N + j] = a[r + c] +
+                (a[rp1 + c] + a[rm1 + c] +
+                 a[r + cp1] + a[r + cm1])*0.5 +
+                (a[rp1 + cp1] + a[rp1 + cm1] +
+                 a[rm1 + cp1] + a[rm1 + cp1])*0.25;
+        }
+    }
+}
+```
+
+このコードがFortranの同等のコードより優れている可能性があるのは、任意のストライドの（つまり、連続していない）配列を受け取れることです。また、コンパイラーの最適化の能力によっては、より高速に動作することもあります。しかし、`filter.f`の単純なコードよりも明らかに複雑です。このコードは、共有ライブラリにコンパイルしなければなりません。私のLinuxシステムでは、次のようにします。
+
+```text
+gcc -o code.so -shared code.c
+```
+
+これにより、code.soという名前の共有ライブラリがカレントディレクトリに作成されます。Windowsでは、各関数の定義の前の行にあるvoidの前に`__declspec(dllexport)`を追加するか、エクスポートする関数の名前を並べた`code.def`ファイルを書くことを忘れないでください。
+
+この共有ライブラリへの適切なPythonのインターフェイスを作成します。そのために、先頭に次の行を書いた、interface.pyという名前のファイルを作成します。
+
+```python
+__all__ = ['add', 'filter2d']
+
+import numpy as np
+import os
+
+_path = os.path.dirname('__file__')
+lib = np.ctypeslib.load_library('code', _path)
+_typedict = {'zadd' : complex, 'sadd' : np.single,
+             'cadd' : np.csingle, 'dadd' : float}
+for name in _typedict.keys():
+    val = getattr(lib, name)
+    val.restype = None
+    _type = _typedict[name]
+    val.argtypes = [np.ctypeslib.ndpointer(_type,
+                      flags='aligned, contiguous'),
+                    np.ctypeslib.ndpointer(_type,
+                      flags='aligned, contiguous'),
+                    np.ctypeslib.ndpointer(_type,
+                      flags='aligned, contiguous,'\
+                            'writeable'),
+                    np.ctypeslib.c_intp]
+```
+
+このコードは、このファイルと同じパスにある`code.{ext}`という名前の共有ライブラリを読み込みます。次に、ライブラリに含まれる関数に、voidの戻り値の型を設定します。さらに、ライブラリの関数に引数の検査を追加します。これにより、最初の3つの引数としてndarrayを、4つ目の引数として（プラットフォームのポインターを保持できる大きさの）整数を渡せるようになります。
+
+フィルターの関数の設定も同じように行います。最初の2つの引数にndarrayを、最後の2つの引数に（ndarrayのストライドと形状を扱える大きさの）整数へのポインターを使って、フィルターの関数を呼び出せるようになります。
+
+```python
+lib.dfilter2d.restype=None
+lib.dfilter2d.argtypes = [np.ctypeslib.ndpointer(float, ndim=2,
+                                       flags='aligned'),
+                          np.ctypeslib.ndpointer(float, ndim=2,
+                                 flags='aligned, contiguous,'\
+                                       'writeable'),
+                          ctypes.POINTER(np.ctypeslib.c_intp),
+                          ctypes.POINTER(np.ctypeslib.c_intp)]
+```
+
+次に、データ型に基づいて、共有ライブラリのどの加算の関数を呼び出すかを選ぶ、単純な選択の関数を定義します。
+
+```python
+def select(dtype):
+    if dtype.char in ['?bBhHf']:
+        return lib.sadd, single
+    elif dtype.char in ['F']:
+        return lib.cadd, csingle
+    elif dtype.char in ['DG']:
+        return lib.zadd, complex
+    else:
+        return lib.dadd, float
+    return func, ntype
+```
+
+最後に、インターフェイスがエクスポートする2つの関数は、次のように簡単に書けます。
+
+```python
+def add(a, b):
+    requires = ['CONTIGUOUS', 'ALIGNED']
+    a = np.asanyarray(a)
+    func, dtype = select(a.dtype)
+    a = np.require(a, dtype, requires)
+    b = np.require(b, dtype, requires)
+    c = np.empty_like(a)
+    func(a,b,c,a.size)
+    return c
+```
+
+もう1つは次のとおりです。
+
+```python
+def filter2d(a):
+    a = np.require(a, float, ['ALIGNED'])
+    b = np.zeros_like(a)
+    lib.dfilter2d(a, b, a.ctypes.strides, a.ctypes.shape)
+    return b
+```
+
+### まとめ {/* #ctypes-conclusion */}
+
+ctypesを使うと、Pythonと任意のCのコードを強力な方法で結び付けられます。Pythonを拡張する方法としての利点には、次のものがあります。
+
+- CのコードとPythonのコードをきれいに分離できる
+- PythonとC以外の新しい構文を学ぶ必要がない
+- Cのコードを再利用できる
+- ほかの目的のために書かれた共有ライブラリの機能を、単純なPythonのラッパーとライブラリの検索だけで利用できる
+- ctypes属性を通じて、NumPyと簡単に統合できる
+- ndpointerクラスファクトリを使って、引数を完全に検査できる
+
+欠点には、次のものがあります。
+
+- distutilsが共有ライブラリのビルドをサポートしていないため、ctypesを使って作成した拡張モジュールを配布するのが難しい。
+- コードの共有ライブラリが必要である（静的ライブラリは使えない）。
+- C++のコードと、その独特なライブラリの呼び出し規約はほとんどサポートされていない。ctypesで使うには、おそらくC++のコードをCのラッパーで包む必要がある（または、代わりにBoost.Pythonを使う）。
+
+ctypesを使って作成した拡張モジュールは配布が難しいため、パッケージの作成のためにPythonを拡張する最も簡単な方法は、今でもf2pyとCythonです。しかし、ctypesが便利な代替手段になる場合もあります。これによってctypesの機能が増え、Pythonを拡張し、ctypesを使った拡張を配布する難しさが解消されるはずです。
+
+## 役に立つかもしれないその他のツール {/* #additional-tools-you-may-find-useful */}
+
+次のツールは、Pythonを使うほかの人たちの役に立ってきたため、ここに含めています。別に説明しているのは、現在ではf2py、Cython、ctypesで扱えることを行う古い方法であるか（SWIG、PyFort）、適切なドキュメントがないため（SIP、Boost）です。最も関連の深いものはGoogleなどの検索エンジンで見つけられ、ここに載せたリンクはすぐに古くなるため、これらの方法へのリンクは含めていません。この一覧に含まれていることが、そのパッケージに注目する価値があることを意味するとは考えないでください。これらのパッケージの情報をここに集めたのは、多くの人が便利だと感じてきたためと、コードを簡単に統合するという問題に取り組むための選択肢をできるだけ多く示したいためです。
+
+### SWIG {/* #swig */}
+
+Simplified Wrapper and Interface Generator（SWIG）は、C/C++のライブラリをほかのさまざまな言語向けにラップする、古くからある、かなり安定した方法です。NumPyの配列を特別に理解するわけではありませんが、タイプマップを使うとNumPyで使えるようになります。numpy/tools/swigディレクトリのnumpy.iには、いくつかのタイプマップの例と、それを利用するモジュールの例があります。SWIGは、ヘッダーを（ほとんど）解析してインターフェイスを自動的に生成できるため、大きなC/C++のライブラリをラップすることに優れています。技術的には、インターフェイスを定義する`.i`ファイルを生成する必要があります。しかし、多くの場合、この`.i`ファイルには、ヘッダー自体の一部を使えます。インターフェイスを十分に使えるものにするには、通常は少し調整が必要です。Pythonにより特化した方法がほかに現れてきましたが、C/C++のヘッダーを解析してインターフェイスを自動生成できるこの能力により、SWIGは今でも、C/C++の機能をPythonに追加する便利な方法です。SWIGは、実際には複数の言語の拡張を対象にできますが、タイプマップは通常、言語ごとに用意しなければなりません。それでも、Python固有のタイプマップを修正すると、SWIGを使って、Perl、Tcl、Rubyなどのほかの言語とライブラリをつなぐことができます。
+
+SWIGは比較的簡単に使え、とても強力なので、私の経験はおおむね良いものでした。Cの拡張を書くことに慣れる前は、よく使っていました。しかし、SWIGで独自のインターフェイスを書くのは、多くの場合面倒です。Python固有ではなく、Cに似た構文で書かれるタイプマップの考え方を使わなければならないためです。そのため、ほかの接着の方法のほうが好まれます。SWIGを検討するのは、おそらく、とても大きなC/C++のライブラリをラップする場合だけでしょう。それでも、SWIGを喜んで使っている人たちもいます。
+
+### SIP {/* #sip */}
+
+SIPは、C/C++のライブラリをラップする、Python専用のもう1つのツールで、C++を非常によくサポートしているようです。Riverbank Computingが、QTライブラリへのPythonのバインディングを作成するためにSIPを開発しました。バインディングを生成するにはインターフェイスファイルを書かなければなりませんが、このファイルはC/C++のヘッダーファイルによく似ています。SIPは完全なC++のパーサーではありませんが、C++の構文をかなり理解し、Pythonのバインディングの方法を変更できる独自の特別なディレクティブも理解します。利用者は、Pythonの型とC/C++の構造体やクラスの対応付けも定義できます。
+
+### Boost Python {/* #boost-python */}
+
+BoostはC++のライブラリのリポジトリで、Boost.Pythonはそのライブラリの1つです。C++のクラスと関数をPythonに結び付けるための、簡潔なインターフェイスを提供します。Boost.Pythonの方法の素晴らしい点は、新しい構文を導入せず、完全に純粋なC++だけで機能することです。C++の利用者の多くが、Boost.Pythonを使うと両方の世界の良いところを違和感なく組み合わせられると報告しています。Boostを使って単純なCのサブルーチンをラップするのは、通常はやり過ぎです。その主な目的は、C++のクラスをPythonで利用できるようにすることです。そのため、Pythonにきれいに統合する必要があるC++のクラス群がある場合は、Boost.Pythonを学んで使うことを検討してください。
+
+### Pyfort {/* #pyfort */}
+
+Pyfortは、FortranのコードとFortranに似たCのコードをPython向けにラップする優れたツールで、Numericの配列をサポートしています。著名な計算機科学者で、Numericの最初の保守担当者（現在は引退）であるPaul Duboisが作成しました。現在ではFortranスタイルの連続した配列とCスタイルの連続した配列のどちらもサポートしているNumPyの配列でも動作するように、誰かがPyFortを更新してくれることを期待して、ここで触れておきます。

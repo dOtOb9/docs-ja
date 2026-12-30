@@ -590,7 +590,7 @@ Traceback (most recent call last):
 ValueError: The truth value of a DataFrame is ambiguous. Use a.empty, a.item(), a.any() or a.all().
 ```
 
-詳しい説明は[注意点](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-truth)を参照してください。
+詳しい説明は[注意点](./gotchas.mdx#using-if-truth-statements-with-pandas)を参照してください。
 
 :::
 
@@ -1760,7 +1760,7 @@ tsdf.apply(pd.Series.interpolate)
 
 ### 集約API {/* #aggregation-api */}
 
-集約APIを使うと、複数の集約操作を1つの簡潔な方法で表せます。このAPIは、pandasのオブジェクトの間で似ています。[groupbyのAPI](./groupby.mdx#aggregation)、[ウィンドウのAPI](https://pandas.pydata.org/docs/user_guide/window.html#window-overview)、[リサンプリングのAPI](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-aggregate)を参照してください。集約の入り口は、[`DataFrame.aggregate()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.aggregate.html)か、その別名の[`DataFrame.agg()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.agg.html)です。
+集約APIを使うと、複数の集約操作を1つの簡潔な方法で表せます。このAPIは、pandasのオブジェクトの間で似ています。[groupbyのAPI](./groupby.mdx#aggregation)、[ウィンドウのAPI](./window.mdx#overview)、[リサンプリングのAPI](./timeseries.mdx#aggregation)を参照してください。集約の入り口は、[`DataFrame.aggregate()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.aggregate.html)か、その別名の[`DataFrame.agg()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.agg.html)です。
 
 上と同じようなフレームから始めます。
 
@@ -2910,7 +2910,7 @@ pandasのオブジェクトの反復は、一般に**低速**です。多くの�
 
 - *ベクトル化された*方法を探す。多くの操作は、組み込みのメソッドやNumPyの関数、（ブール）インデックスなどで行える
 - 一度にDataFrameやSeriesの全体を処理できない関数がある場合は、値を反復する代わりに[`apply()`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.apply.html)を使うほうがよい。[関数の適用](#function-application)のドキュメントを参照
-- 値を反復しながら操作する必要があり、性能が重要な場合は、内側のループをcythonやnumbaで書くことを検討する。この方法の例は、[性能の向上](https://pandas.pydata.org/docs/user_guide/enhancingperf.html#enhancingperf)の節を参照
+- 値を反復しながら操作する必要があり、性能が重要な場合は、内側のループをcythonやnumbaで書くことを検討する。この方法の例は、[性能の向上](./enhancingperf.mdx)の節を参照
 
 :::
 
@@ -3888,12 +3888,12 @@ pandasとサードパーティーのライブラリは、NumPyの型システム
 
 | データの種類 | データ型 | スカラー | 配列 | 文字列の別名 |
 | --- | --- | --- | --- | --- |
-| [タイムゾーンを意識した日時](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-timezone) | [`DatetimeTZDtype`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeTZDtype.html) | [`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html) | [`arrays.DatetimeArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.DatetimeArray.html) | `'datetime64[ns, <tz>]'` |
-| [カテゴリカル](https://pandas.pydata.org/docs/user_guide/categorical.html#categorical) | [`CategoricalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.CategoricalDtype.html) | （なし） | [`Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html) | `'category'` |
-| [期間](https://pandas.pydata.org/docs/user_guide/timeseries.html#timeseries-periods) | [`PeriodDtype`](https://pandas.pydata.org/docs/reference/api/pandas.PeriodDtype.html) | [`Period`](https://pandas.pydata.org/docs/reference/api/pandas.Period.html) | [`arrays.PeriodArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.PeriodArray.html) | `'period[<freq>]'`、`'Period[<freq>]'` |
-| [疎](https://pandas.pydata.org/docs/user_guide/sparse.html#sparse) | [`SparseDtype`](https://pandas.pydata.org/docs/reference/api/pandas.SparseDtype.html) | （なし） | [`arrays.SparseArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.SparseArray.html) | `'Sparse'`、`'Sparse[int]'`、`'Sparse[float]'` |
+| [タイムゾーンを意識した日時](./timeseries.mdx#time-zone-handling) | [`DatetimeTZDtype`](https://pandas.pydata.org/docs/reference/api/pandas.DatetimeTZDtype.html) | [`Timestamp`](https://pandas.pydata.org/docs/reference/api/pandas.Timestamp.html) | [`arrays.DatetimeArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.DatetimeArray.html) | `'datetime64[ns, <tz>]'` |
+| [カテゴリカル](./categorical.mdx) | [`CategoricalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.CategoricalDtype.html) | （なし） | [`Categorical`](https://pandas.pydata.org/docs/reference/api/pandas.Categorical.html) | `'category'` |
+| [期間](./timeseries.mdx#time-span-representation) | [`PeriodDtype`](https://pandas.pydata.org/docs/reference/api/pandas.PeriodDtype.html) | [`Period`](https://pandas.pydata.org/docs/reference/api/pandas.Period.html) | [`arrays.PeriodArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.PeriodArray.html) | `'period[<freq>]'`、`'Period[<freq>]'` |
+| [疎](./sparse.mdx) | [`SparseDtype`](https://pandas.pydata.org/docs/reference/api/pandas.SparseDtype.html) | （なし） | [`arrays.SparseArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.SparseArray.html) | `'Sparse'`、`'Sparse[int]'`、`'Sparse[float]'` |
 | [区間](./advanced.mdx#intervals) | [`IntervalDtype`](https://pandas.pydata.org/docs/reference/api/pandas.IntervalDtype.html) | [`Interval`](https://pandas.pydata.org/docs/reference/api/pandas.Interval.html) | [`arrays.IntervalArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.IntervalArray.html) | `'interval'`、`'Interval'`、`'Interval[<numpy_dtype>]'`、`'Interval[datetime64[ns, <tz>]]'`、`'Interval[timedelta64[<freq>]]'` |
-| [NULL許容整数](https://pandas.pydata.org/docs/user_guide/integer_na.html#integer-na) | [`Int64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int64Dtype.html)など | （なし） | [`arrays.IntegerArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.IntegerArray.html) | `'Int8'`、`'Int16'`、`'Int32'`、`'Int64'`、`'UInt8'`、`'UInt16'`、`'UInt32'`、`'UInt64'` |
+| [NULL許容整数](./integer_na.mdx) | [`Int64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Int64Dtype.html)など | （なし） | [`arrays.IntegerArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.IntegerArray.html) | `'Int8'`、`'Int16'`、`'Int32'`、`'Int64'`、`'UInt8'`、`'UInt16'`、`'UInt32'`、`'UInt64'` |
 | [NULL許容浮動小数点数](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-float-na) | [`Float64Dtype`](https://pandas.pydata.org/docs/reference/api/pandas.Float64Dtype.html)など | （なし） | [`arrays.FloatingArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.FloatingArray.html) | `'Float32'`、`'Float64'` |
 | [文字列](./text.mdx) | [`StringDtype`](https://pandas.pydata.org/docs/reference/api/pandas.StringDtype.html) | [`str`](https://docs.python.org/ja/3/library/stdtypes.html#str) | [`arrays.StringArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.StringArray.html) | `'string'` |
 | [ブール値（NAあり）](https://pandas.pydata.org/docs/reference/arrays.html#api-arrays-bool) | [`BooleanDtype`](https://pandas.pydata.org/docs/reference/api/pandas.BooleanDtype.html) | [`bool`](https://docs.python.org/ja/3/library/functions.html#bool) | [`arrays.BooleanArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.BooleanArray.html) | `'boolean'` |
@@ -4490,7 +4490,7 @@ df.apply(pd.to_timedelta)
 
 ### 注意点 {/* #gotchas */}
 
-`integer`型のデータに選択の操作を行うと、データが簡単に`floating`へアップキャストされることがあります。`nan`が生じない場合は、入力データのdtypeが保たれます。[整数のNAへの対応](https://pandas.pydata.org/docs/user_guide/gotchas.html#gotchas-intna)も参照してください。
+`integer`型のデータに選択の操作を行うと、データが簡単に`floating`へアップキャストされることがあります。`nan`が生じない場合は、入力データのdtypeが保たれます。[整数のNAへの対応](./gotchas.mdx#support-for-integer-na)も参照してください。
 
 ```python title="In [293]"
 dfi = df3.astype("int32")
@@ -4709,7 +4709,7 @@ df.select_dtypes(include=[str])
 
 :::note
 
-これはpandas 3.0での変更です。以前は、文字列は`object` dtypeの列に保存されていたので、`include=[object]`で選択されました。両方のバージョンで動くコードの書き方について詳しくは、[移行ガイド](https://pandas.pydata.org/docs/user_guide/migration.html#string-migration-select-dtypes)を参照してください。
+これはpandas 3.0での変更です。以前は、文字列は`object` dtypeの列に保存されていたので、`include=[object]`で選択されました。両方のバージョンで動くコードの書き方について詳しくは、[移行ガイド](./migration.mdx#string-migration-select-dtypes)を参照してください。
 
 :::
 

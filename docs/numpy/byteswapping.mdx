@@ -1,0 +1,191 @@
+---
+title: "バイトスワップ"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/byteswapping.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/byteswapping.html" />
+
+## バイト順とndarrayの概要 {/* #introduction-to-byte-ordering-and-ndarrays */}
+
+`ndarray`は、メモリ上のデータに、Pythonの配列インターフェイスを提供するオブジェクトです。
+
+配列を通して見たいメモリのバイト順が、Pythonを実行しているコンピュータのバイト順と異なることは、よくあります。
+
+たとえば、Intel PentiumのようなリトルエンディアンのCPUを搭載したコンピュータで作業していて、ビッグエンディアンのコンピュータが書いたファイルからデータを読み込んだとします。Sun（ビッグエンディアン）のコンピュータが書いたファイルから4バイトを読み込み、この4バイトが2つの16ビット整数を表すことが分かっているとしましょう。ビッグエンディアンのマシンでは、2バイトの整数は、最上位バイト（MSB）が先に、続いて最下位バイト（LSB）が格納されます。したがって、メモリ上のバイトの順番は次のとおりです。
+
+1. 整数1のMSB
+2. 整数1のLSB
+3. 整数2のMSB
+4. 整数2のLSB
+
+2つの整数が、実際には1と770だったとします。770 = 256 \* 3 + 2なので、メモリ上の4バイトの内容は順に0、1、3、2です。ファイルから読み込んだバイトの内容は、次のようになります。
+
+```python title="In [1]"
+big_end_buffer = bytearray([0,1,3,2])
+big_end_buffer
+```
+
+```text title="Out[1]"
+bytearray(b'\x00\x01\x03\x02')
+```
+
+`ndarray`を使って、これらの整数にアクセスしたいとします。その場合は、このメモリを使う配列を作り、整数が2つあること、それらが16ビットでビッグエンディアンであることをnumpyに伝えます。
+
+```python title="In [2]"
+import numpy as np
+big_end_arr = np.ndarray(shape=(2,),dtype='>i2', buffer=big_end_buffer)
+big_end_arr[0]
+```
+
+```text title="Out[2]"
+np.int16(1)
+```
+
+```python title="In [3]"
+big_end_arr[1]
+```
+
+```text title="Out[3]"
+np.int16(770)
+```
+
+上の配列の`dtype`が`>i2`であることに注目してください。`>`は「ビッグエンディアン」（`<`はリトルエンディアン）、`i2`は「符号付き2バイト整数」を意味します。たとえば、データがリトルエンディアンの符号なし4バイト整数を1つ表すなら、dtypeの文字列は`<u4`になります。
+
+実際に試してみましょう。
+
+```python title="In [4]"
+little_end_u4 = np.ndarray(shape=(1,),dtype='<u4', buffer=big_end_buffer)
+little_end_u4[0] == 1 * 256**1 + 3 * 256**2 + 2 * 256**3
+```
+
+```text title="Out[4]"
+True
+```
+
+`big_end_arr`に戻ると、この場合は、基になるデータがビッグエンディアンで（データのエンディアン）、それに合わせてdtypeを設定しています（dtypeもビッグエンディアンです）。しかし、これらを逆にする必要がある場合もあります。
+
+:::warning[警告]
+スカラーはバイト順の情報を持たないため、配列からスカラーを取り出すと、ネイティブのバイト順の整数が返されます。したがって、次のようになります。
+
+```python title="In [5]"
+big_end_arr[0].dtype.byteorder == little_end_u4[0].dtype.byteorder
+```
+
+```text title="Out[5]"
+True
+```
+
+NumPyは、意図的に、バイト順を常に保とうとはしません。たとえば[`numpy.concatenate`](https://numpy.org/doc/stable/reference/generated/numpy.concatenate.html)では、ネイティブのバイト順に変換します。
+:::
+
+## バイト順の変更 {/* #changing-byte-ordering */}
+
+概要から想像できるように、配列のバイト順と、配列が見ている基のメモリとの関係を変える方法は2つあります。
+
+- 基になるデータを別のバイト順として解釈するように、配列のdtypeのバイト順の情報を変える。これは`arr.view(arr.dtype.newbyteorder())`の役割です。
+- dtypeの解釈はそのままにして、基になるデータのバイト順を変える。これは`arr.byteswap()`が行うことです。
+
+バイト順を変える必要がある一般的な状況は、次のとおりです。
+
+1. データとdtypeのエンディアンが一致しておらず、データに合うようにdtypeを変えたい。
+2. データとdtypeのエンディアンが一致しておらず、dtypeに合うようにデータを入れ替えたい。
+3. データとdtypeのエンディアンは一致しているが、データを入れ替え、それをdtypeに反映したい。
+
+### データとdtypeのエンディアンが一致しない場合に、dtypeをデータに合わせる {/* #data-and-dtype-endianness-don-t-match-change-dtype-to-match-data */}
+
+エンディアンが一致しないものを作ります。
+
+```python title="In [6]"
+wrong_end_dtype_arr = np.ndarray(shape=(2,),dtype='<i2', buffer=big_end_buffer)
+wrong_end_dtype_arr[0]
+```
+
+```text title="Out[6]"
+np.int16(256)
+```
+
+この状況の自然な直し方は、正しいエンディアンになるようにdtypeを変えることです。
+
+```python title="In [7]"
+fixed_end_dtype_arr = wrong_end_dtype_arr.view(np.dtype('<i2').newbyteorder())
+fixed_end_dtype_arr[0]
+```
+
+```text title="Out[7]"
+np.int16(1)
+```
+
+配列は、メモリ上では変わっていないことに注目してください。
+
+```python title="In [8]"
+fixed_end_dtype_arr.tobytes() == big_end_buffer
+```
+
+```text title="Out[8]"
+True
+```
+
+### データと型のエンディアンが一致しない場合に、データをdtypeに合わせる {/* #data-and-type-endianness-don-t-match-change-data-to-match-dtype */}
+
+メモリ上のデータを特定の順番にする必要がある場合は、この方法を使うとよいでしょう。たとえば、特定のバイト順が必要なファイルにメモリを書き出す場合です。
+
+```python title="In [9]"
+fixed_end_mem_arr = wrong_end_dtype_arr.byteswap()
+fixed_end_mem_arr[0]
+```
+
+```text title="Out[9]"
+np.int16(1)
+```
+
+今度は、メモリ上の配列が*変わって*います。
+
+```python title="In [10]"
+fixed_end_mem_arr.tobytes() == big_end_buffer
+```
+
+```text title="Out[10]"
+False
+```
+
+### データとdtypeのエンディアンが一致している場合に、データとdtypeを入れ替える {/* #data-and-dtype-endianness-match-swap-data-and-dtype */}
+
+配列のdtypeは正しく指定されているものの、配列をメモリ上で逆のバイト順にする必要があり、配列の値が意味を持つようにdtypeも合わせたいことがあります。この場合は、前の2つの操作を両方行うだけです。
+
+```python title="In [11]"
+swapped_end_arr = big_end_arr.byteswap()
+swapped_end_arr = swapped_end_arr.view(swapped_end_arr.dtype.newbyteorder())
+swapped_end_arr[0]
+```
+
+```text title="Out[11]"
+np.int16(1)
+```
+
+```python title="In [12]"
+swapped_end_arr.tobytes() == big_end_buffer
+```
+
+```text title="Out[12]"
+False
+```
+
+ndarrayのastypeメソッドを使うと、データをより簡単に特定のdtypeとバイト順にキャストできます。
+
+```python title="In [13]"
+swapped_end_arr = big_end_arr.astype('<i2')
+swapped_end_arr[0]
+```
+
+```text title="Out[13]"
+np.int16(1)
+```
+
+```python title="In [14]"
+swapped_end_arr.tobytes() == big_end_buffer
+```
+
+```text title="Out[14]"
+False
+```

@@ -43,7 +43,7 @@ group_mean = np.mean(group_data)
 
 :::note
 
-図には複数のAxesを置けます。その方法については[Tight layoutガイド](https://matplotlib.org/stable/users/explain/axes/tight_layout_guide.html#tight-layout-guide)を参照してください。
+図には複数のAxesを置けます。その方法については[Tight layoutガイド](./tight_layout_guide.mdx)を参照してください。
 
 :::
 
@@ -114,7 +114,7 @@ plt.setp(labels, rotation=45, horizontalalignment='right')
 
 ![The Lifecycle of a Plot：図5](./img/lifecycle-05.png)
 
-下のラベルの一部が切れてしまったようです。作成する図の中の要素のために、自動的に余白を空けるようMatplotlibに指示できます。そのためには、rcParamsの`autolayout`の値を設定します。rcParamsでプロットのスタイルやレイアウトなどの機能を制御する方法について、詳しくは[スタイルシートとrcParamsによるカスタマイズ](https://matplotlib.org/stable/users/explain/customizing.html#customizing)を参照してください。
+下のラベルの一部が切れてしまったようです。作成する図の中の要素のために、自動的に余白を空けるようMatplotlibに指示できます。そのためには、rcParamsの`autolayout`の値を設定します。rcParamsでプロットのスタイルやレイアウトなどの機能を制御する方法について、詳しくは[スタイルシートとrcParamsによるカスタマイズ](./customizing.mdx)を参照してください。
 
 ```python title="In [9]"
 plt.rcParams.update({'figure.autolayout': True})

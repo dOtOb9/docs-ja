@@ -1,0 +1,335 @@
+---
+title: "ファイルの読み書き"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/numpy/how-to-io.md を編集する */}
+
+<SourceLinks source="https://numpy.org/doc/stable/user/how-to-io.html" />
+
+このページでは、よくある用途を取り上げます。入出力ルーチンのすべては、[入出力](https://numpy.org/doc/stable/reference/routines.io.html#routines-io)を参照してください。
+
+## テキストファイルと[CSV](https://en.wikipedia.org/wiki/Comma-separated_values)ファイルの読み込み {/* #reading-text-and-csv-files */}
+
+### 欠損値がない場合 {/* #with-no-missing-values */}
+
+[`numpy.loadtxt`](https://numpy.org/doc/stable/reference/generated/numpy.loadtxt.html)を使います。
+
+### 欠損値がある場合 {/* #with-missing-values */}
+
+[`numpy.genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)を使います。
+
+[`numpy.genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)は、次のどちらかを行います。
+
+- **欠損値をマスクした**[マスク配列](https://numpy.org/doc/stable/reference/maskedarray.generic.html#maskedarray-generic)を返す（`usemask=True`の場合）
+- `filling_values`で指定した値で**欠損値を埋める**（デフォルトは、浮動小数点数では`np.nan`、整数では-1）
+
+#### 空白以外の区切り文字を使う場合 {/* #with-non-whitespace-delimiters */}
+
+```python title="In [1]"
+with open("csv.txt", "r") as f:
+    print(f.read())
+```
+
+```text title="Out[1]"
+1, 2, 3
+4,, 6
+7, 8, 9
+```
+
+##### マスク配列の出力 {/* #masked-array-output */}
+
+```python title="In [2]"
+np.genfromtxt("csv.txt", delimiter=",", usemask=True)
+```
+
+```text title="Out[2]"
+masked_array(
+  data=[[1.0, 2.0, 3.0],
+        [4.0, --, 6.0],
+        [7.0, 8.0, 9.0]],
+  mask=[[False, False, False],
+        [False,  True, False],
+        [False, False, False]],
+  fill_value=1e+20)
+```
+
+##### 配列の出力 {/* #array-output */}
+
+```python title="In [3]"
+np.genfromtxt("csv.txt", delimiter=",")
+```
+
+```text title="Out[3]"
+array([[ 1.,  2.,  3.],
+       [ 4., nan,  6.],
+       [ 7.,  8.,  9.]])
+```
+
+##### 埋める値を指定した配列の出力 {/* #array-output-specified-fill-in-value */}
+
+```python title="In [4]"
+np.genfromtxt("csv.txt", delimiter=",", dtype=np.int8, filling_values=99)
+```
+
+```text title="Out[4]"
+array([[ 1,  2,  3],
+       [ 4, 99,  6],
+       [ 7,  8,  9]], dtype=int8)
+```
+
+#### 空白で区切られている場合 {/* #whitespace-delimited */}
+
+[`numpy.genfromtxt`](https://numpy.org/doc/stable/reference/generated/numpy.genfromtxt.html)は、次の場合に、空白で区切られた、欠損値のあるデータファイルも解析できます。
+
+- **各フィールドの幅が固定されている**：`delimiter`引数に幅を指定します。
+
+  ```python title="In [5]"
+  # File with width=4. The data does not have to be justified (for example,
+  # the 2 in row 1), the last column can be less than width (for example, the 6
+  # in row 2), and no delimiting character is required (for instance 8888 and 9
+  # in row 3)
+
+  with open("fixedwidth.txt", "r") as f:
+     data = (f.read())
+  print(data)
+  ```
+
+  ```text title="Out[5]"
+  1   2      3
+  44      6
+  7   88889
+  ```
+
+  ```python title="In [6]"
+  # Showing spaces as ^
+
+  print(data.replace(" ","^"))
+  ```
+
+  ```text title="Out[6]"
+  1^^^2^^^^^^3
+  44^^^^^^6
+  7^^^88889
+  ```
+
+  ```python title="In [7]"
+  np.genfromtxt("fixedwidth.txt", delimiter=4)
+  ```
+
+  ```text title="Out[7]"
+  array([[1.000e+00, 2.000e+00, 3.000e+00],
+         [4.400e+01,       nan, 6.000e+00],
+         [7.000e+00, 8.888e+03, 9.000e+00]])
+  ```
+
+- **特別な値（例：「x」）が欠損したフィールドを示す**：その値を`missing_values`引数に指定します。
+
+  ```python title="In [8]"
+  with open("nan.txt", "r") as f:
+      print(f.read())
+  ```
+
+  ```text title="Out[8]"
+  1 2 3
+  44 x 6
+  7  8888 9
+  ```
+
+  ```python title="In [9]"
+  np.genfromtxt("nan.txt", missing_values="x")
+  ```
+
+  ```text title="Out[9]"
+  array([[1.000e+00, 2.000e+00, 3.000e+00],
+         [4.400e+01,       nan, 6.000e+00],
+         [7.000e+00, 8.888e+03, 9.000e+00]])
+  ```
+
+- **欠損値のある行を飛ばしたい**：`invalid_raise=False`に設定します。
+
+  ```python title="In [10]"
+  with open("skip.txt", "r") as f:
+      print(f.read())
+  ```
+
+  ```text title="Out[10]"
+  1 2   3
+  44    6
+  7 888 9
+  ```
+
+  ```python title="In [11]"
+  np.genfromtxt("skip.txt", invalid_raise=False)
+  ```
+
+  ```text title="Out[11]"
+  __main__:1: ConversionWarning: Some errors were detected !
+      Line #2 (got 2 columns instead of 3)
+  array([[  1.,   2.,   3.],
+         [  7., 888.,   9.]])
+  ```
+
+- **区切り文字の空白文字が、欠損データを示す空白と異なる**：たとえば、列が`\t`で区切られている場合、欠損データが1つ以上のスペースからなっていれば認識されます。
+
+  ```python title="In [12]"
+  with open("tabs.txt", "r") as f:
+     data = (f.read())
+  print(data)
+  ```
+
+  ```text title="Out[12]"
+  1       2       3
+  44              6
+  7       888     9
+  ```
+
+  ```python title="In [13]"
+  # Tabs vs. spaces
+
+  print(data.replace("\t","^"))
+  ```
+
+  ```text title="Out[13]"
+  1^2^3
+  44^ ^6
+  7^888^9
+  ```
+
+  ```python title="In [14]"
+  np.genfromtxt("tabs.txt", delimiter="\t", missing_values=" +")
+  ```
+
+  ```text title="Out[14]"
+  array([[  1.,   2.,   3.],
+         [ 44.,  nan,   6.],
+         [  7., 888.,   9.]])
+  ```
+
+## .npyまたは.npz形式のファイルの読み込み {/* #read-a-file-in-npy-or-npz-format */}
+
+選択肢は次のとおりです。
+
+- [`numpy.load`](https://numpy.org/doc/stable/reference/generated/numpy.load.html)を使う。[`numpy.save`](https://numpy.org/doc/stable/reference/generated/numpy.save.html)、[`numpy.savez`](https://numpy.org/doc/stable/reference/generated/numpy.savez.html)、[`numpy.savez_compressed`](https://numpy.org/doc/stable/reference/generated/numpy.savez_compressed.html)のどれで生成したファイルも読み込める。
+
+- メモリマッピングを使う。[`numpy.lib.format.open_memmap`](https://numpy.org/doc/stable/reference/generated/numpy.lib.format.open_memmap.html)を参照。
+
+## NumPyで読み戻すファイルへの書き込み {/* #write-to-a-file-to-be-read-back-by-numpy */}
+
+### バイナリ {/* #binary */}
+
+[`numpy.save`](https://numpy.org/doc/stable/reference/generated/numpy.save.html)を使います。複数の配列を格納するには、[`numpy.savez`](https://numpy.org/doc/stable/reference/generated/numpy.savez.html)または[`numpy.savez_compressed`](https://numpy.org/doc/stable/reference/generated/numpy.savez_compressed.html)を使います。
+
+dtypeにpickle化が必要なPythonオブジェクトが含まれている場合を除き、[セキュリティと移植性](#save-restore-using-a-pickle-file)のために`allow_pickle=False`に設定してください。
+
+マスク配列は[現在は保存できません](https://numpy.org/doc/stable/reference/generated/numpy.ma.MaskedArray.tofile.html)。そのほかの任意の配列のサブクラスも保存できません。
+
+### 人が読める形式 {/* #human-readable */}
+
+[`numpy.save`](https://numpy.org/doc/stable/reference/generated/numpy.save.html)と[`numpy.savez`](https://numpy.org/doc/stable/reference/generated/numpy.savez.html)は、バイナリファイルを作ります。**人が読めるファイルを書き込む**には、[`numpy.savetxt`](https://numpy.org/doc/stable/reference/generated/numpy.savetxt.html)を使います。配列は1次元か2次元に限られ、複数のファイル用の`savetxtz`はありません。
+
+### 大きな配列 {/* #large-arrays */}
+
+[大きな配列の書き込みと読み込み](#write-or-read-large-arrays)を参照してください。
+
+## 任意の形式のバイナリファイル（「バイナリブロブ」）の読み込み {/* #read-an-arbitrarily-formatted-binary-file-binary-blob */}
+
+[構造化配列](./basics_rec.mdx)を使います。
+
+**例：**
+
+`.wav`ファイルのヘッダーは、`data_size`バイトの実際の音声データの前にある、44バイトのブロックです。
+
+```text
+chunk_id         "RIFF"
+chunk_size       4-byte unsigned little-endian integer
+format           "WAVE"
+fmt_id           "fmt "
+fmt_size         4-byte unsigned little-endian integer
+audio_fmt        2-byte unsigned little-endian integer
+num_channels     2-byte unsigned little-endian integer
+sample_rate      4-byte unsigned little-endian integer
+byte_rate        4-byte unsigned little-endian integer
+block_align      2-byte unsigned little-endian integer
+bits_per_sample  2-byte unsigned little-endian integer
+data_id          "data"
+data_size        4-byte unsigned little-endian integer
+```
+
+`.wav`ファイルのヘッダーをNumPyの構造化dtypeで表すと、次のようになります。
+
+```python
+wav_header_dtype = np.dtype([
+    ("chunk_id", (bytes, 4)), # flexible-sized scalar type, item size 4
+    ("chunk_size", "<u4"),    # little-endian unsigned 32-bit integer
+    ("format", "S4"),         # 4-byte string, alternate spelling of (bytes, 4)
+    ("fmt_id", "S4"),
+    ("fmt_size", "<u4"),
+    ("audio_fmt", "<u2"),     #
+    ("num_channels", "<u2"),  # .. more of the same ...
+    ("sample_rate", "<u4"),   #
+    ("byte_rate", "<u4"),
+    ("block_align", "<u2"),
+    ("bits_per_sample", "<u2"),
+    ("data_id", "S4"),
+    ("data_size", "<u4"),
+    #
+    # the sound data itself cannot be represented here:
+    # it does not have a fixed size
+])
+
+header = np.fromfile(f, dtype=wave_header_dtype, count=1)[0]
+```
+
+この`.wav`の例は、説明のためのものです。実際に`.wav`ファイルを読み込むには、Pythonの組み込みモジュール[wave](https://docs.python.org/ja/3/library/wave.html#module-wave)を使ってください。
+
+（Pauli Virtanenの[Advanced NumPy](https://lectures.scientific-python.org/advanced/advanced_numpy/index.html#advanced-numpy)を改変したものです。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)でライセンスされています。）
+
+## 大きな配列の書き込みと読み込み {/* #write-or-read-large-arrays */}
+
+**大きすぎてメモリに収まらない配列**は、メモリマッピングを使うと、メモリ上の通常の配列のように扱えます。
+
+- [`numpy.ndarray.tofile`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.tofile.html)または[`numpy.ndarray.tobytes`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.tobytes.html)で書き込んだ生の配列データは、[`numpy.memmap`](https://numpy.org/doc/stable/reference/generated/numpy.memmap.html)で読み込めます。
+
+  ```python
+  array = numpy.memmap("mydata/myarray.arr", mode="r", dtype=np.int16, shape=(1024, 1024))
+  ```
+
+- [`numpy.save`](https://numpy.org/doc/stable/reference/generated/numpy.save.html)で出力した（つまり、numpyの形式を使った）ファイルは、[`numpy.load`](https://numpy.org/doc/stable/reference/generated/numpy.load.html)に`mmap_mode`キーワード引数を指定して読み込めます。
+
+  ```python
+  large_array[some_slice] = np.load("path/to/small_array", mmap_mode="r")
+  ```
+
+メモリマッピングには、データのチャンク化や圧縮などの機能がありません。NumPyで使える、より機能の充実した形式とライブラリには、次のものがあります。
+
+- **HDF5**：[h5py](https://www.h5py.org/)または[PyTables](https://www.pytables.org/)。
+- **Zarr**：[Zarrのチュートリアル](https://zarr.readthedocs.io/en/stable/user-guide/arrays/#reading-and-writing-data)を参照。
+- **NetCDF**：[scipy.io.netcdf_file](https://docs.scipy.org/doc/scipy/reference/generated/scipy.io.netcdf_file.html)。
+
+memmap、Zarr、HDF5の長所と短所の比較は、[pythonspeed.com](https://pythonspeed.com/articles/mmap-vs-zarr-hdf5/)を参照してください。
+
+## ほかの（NumPy以外の）ツールで読み込むファイルの書き込み {/* #write-files-for-reading-by-other-non-numpy-tools */}
+
+ほかのツールと**データを交換する**ための形式には、HDF5、Zarr、NetCDFがあります（[大きな配列の書き込みと読み込み](#write-or-read-large-arrays)を参照）。
+
+## JSONファイルの書き込みと読み込み {/* #write-or-read-a-json-file */}
+
+NumPy配列とほとんどのNumPyスカラーは、直接[JSONにシリアル化](https://github.com/numpy/numpy/issues/12481)することが**できません**。代わりに、NumPyの型用の独自の[json.JSONEncoder](https://docs.python.org/ja/3/library/json.html#json.JSONEncoder)を使ってください。これは、好みの検索エンジンで見つけられます。
+
+## pickleファイルを使った保存と復元 {/* #save-restore-using-a-pickle-file */}
+
+できるだけ避けてください。[pickle](https://docs.python.org/ja/3/library/pickle.html)は、誤ったデータや悪意を持って作られたデータに対して安全ではありません。
+
+[`numpy.save`](https://numpy.org/doc/stable/reference/generated/numpy.save.html)と[`numpy.load`](https://numpy.org/doc/stable/reference/generated/numpy.load.html)を使ってください。配列のdtypeにPythonオブジェクトが含まれていてpickle化が必要な場合を除き、`allow_pickle=False`に設定してください。
+
+[`numpy.load`](https://numpy.org/doc/stable/reference/generated/numpy.load.html)と`pickle`サブモジュールは、NumPy 1.26で作られたファイルの非pickle化もサポートしています。
+
+## pandasのDataFrameからNumPy配列への変換 {/* #convert-from-a-pandas-dataframe-to-a-numpy-array */}
+
+[pandas.Series.to_numpy](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)を参照してください。
+
+## `tofile`と`fromfile`を使った保存と復元 {/* #save-restore-using-tofile-and-fromfile */}
+
+一般には、[`numpy.save`](https://numpy.org/doc/stable/reference/generated/numpy.save.html)と[`numpy.load`](https://numpy.org/doc/stable/reference/generated/numpy.load.html)を優先してください。
+
+[`numpy.ndarray.tofile`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.tofile.html)と[`numpy.fromfile`](https://numpy.org/doc/stable/reference/generated/numpy.fromfile.html)では、エンディアンと精度の情報が失われるため、一時的な保存以外には適していません。

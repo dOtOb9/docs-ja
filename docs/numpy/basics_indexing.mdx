@@ -711,7 +711,7 @@ array([[22, 23],
 
 :::info[関連項目]
 
-[構造化配列](https://numpy.org/doc/stable/user/basics.rec.html#structured-arrays)
+[構造化配列](./basics_rec.mdx)
 
 :::
 
@@ -719,7 +719,7 @@ array([[22, 23],
 
 `x['field-name']`とインデックス指定すると、配列の新しい[ビュー](https://numpy.org/doc/stable/glossary.html#term-view)が返ります。形状は*x*と同じですが（フィールドが部分配列の場合を除く）、データ型は`x.dtype['field-name']`で、指定したフィールドの部分のデータだけが含まれます。[レコード配列](https://numpy.org/doc/stable/reference/arrays.classes.html#arrays-classes-rec)のスカラーも、このように「インデックス指定」できます。
 
-構造化配列は、`x[`'field-name1', 'field-name2'`](https://numpy.org/doc/stable/reference/generated/numpy.'field-name1', 'field-name2'.html)`のように、フィールド名のリストでもインデックス指定できます。NumPy 1.16以降では、これらのフィールドだけを含むビューが返ります。古いバージョンのNumPyでは、コピーが返りました。複数のフィールドによるインデックス指定について詳しくは、[構造化配列](https://numpy.org/doc/stable/user/basics.rec.html#structured-arrays)の節を参照してください。
+構造化配列は、`x[`'field-name1', 'field-name2'`](https://numpy.org/doc/stable/reference/generated/numpy.'field-name1', 'field-name2'.html)`のように、フィールド名のリストでもインデックス指定できます。NumPy 1.16以降では、これらのフィールドだけを含むビューが返ります。古いバージョンのNumPyでは、コピーが返りました。複数のフィールドによるインデックス指定について詳しくは、[構造化配列](./basics_rec.mdx)の節を参照してください。
 
 アクセスしたフィールドが部分配列の場合は、部分配列の次元が結果の形状に付け加えられます。例を示します。
 

@@ -4,11 +4,7 @@
     "type": "category",
     "label": "入門",
     "items": [
-      {
-        "type": "link",
-        "label": "What is NumPy?（英語）",
-        "href": "https://numpy.org/doc/stable/user/whatisnumpy.html"
-      },
+      "numpy/whatisnumpy",
       "numpy/quickstart",
       "numpy/absolute_beginners"
     ]
@@ -19,136 +15,48 @@
     "items": [
       "numpy/basics_creation",
       "numpy/basics_indexing",
-      {
-        "type": "link",
-        "label": "Importing data with numpy.genfromtxt（英語）",
-        "href": "https://numpy.org/doc/stable/user/basics.io.genfromtxt.html"
-      },
-      {
-        "type": "link",
-        "label": "Data types（英語）",
-        "href": "https://numpy.org/doc/stable/user/basics.types.html"
-      },
+      "numpy/basics_io_genfromtxt",
+      "numpy/basics_types",
       "numpy/basics_broadcasting",
       "numpy/basics_copies",
-      {
-        "type": "link",
-        "label": "Working with Arrays of Strings And Bytes（英語）",
-        "href": "https://numpy.org/doc/stable/user/basics.strings.html"
-      },
-      {
-        "type": "link",
-        "label": "Structured arrays（英語）",
-        "href": "https://numpy.org/doc/stable/user/basics.rec.html"
-      },
-      {
-        "type": "link",
-        "label": "Universal functions (.ufunc) basics（英語）",
-        "href": "https://numpy.org/doc/stable/user/basics.ufuncs.html"
-      }
+      "numpy/basics_strings",
+      "numpy/basics_rec",
+      "numpy/basics_ufuncs"
     ]
   },
   {
     "type": "category",
     "label": "ハウツー",
     "items": [
-      {
-        "type": "link",
-        "label": "Reading and writing files（英語）",
-        "href": "https://numpy.org/doc/stable/user/how-to-io.html"
-      },
-      {
-        "type": "link",
-        "label": "How to index ndarrays（英語）",
-        "href": "https://numpy.org/doc/stable/user/how-to-index.html"
-      },
-      {
-        "type": "link",
-        "label": "Verifying bugs and bug fixes in NumPy（英語）",
-        "href": "https://numpy.org/doc/stable/user/how-to-verify-bug.html"
-      },
-      {
-        "type": "link",
-        "label": "How to create arrays with regularly-spaced values（英語）",
-        "href": "https://numpy.org/doc/stable/user/how-to-partition.html"
-      },
-      {
-        "type": "link",
-        "label": "Printing NumPy Arrays（英語）",
-        "href": "https://numpy.org/doc/stable/user/how-to-print.html"
-      },
-      {
-        "type": "link",
-        "label": "How to write a NumPy how-to（英語）",
-        "href": "https://numpy.org/doc/stable/user/how-to-how-to.html"
-      }
+      "numpy/how-to-io",
+      "numpy/how-to-index",
+      "numpy/how-to-verify-bug",
+      "numpy/how-to-partition",
+      "numpy/how-to-print",
+      "numpy/how-to-how-to"
     ]
   },
   {
     "type": "category",
     "label": "発展的な使い方と相互運用",
     "items": [
-      {
-        "type": "link",
-        "label": "Subclassing ndarray（英語）",
-        "href": "https://numpy.org/doc/stable/user/basics.subclassing.html"
-      },
-      {
-        "type": "link",
-        "label": "Interoperability with NumPy（英語）",
-        "href": "https://numpy.org/doc/stable/user/basics.interoperability.html"
-      },
-      {
-        "type": "link",
-        "label": "Writing custom array containers（英語）",
-        "href": "https://numpy.org/doc/stable/user/basics.dispatch.html"
-      },
-      {
-        "type": "link",
-        "label": "Byte-swapping（英語）",
-        "href": "https://numpy.org/doc/stable/user/byteswapping.html"
-      },
-      {
-        "type": "link",
-        "label": "Miscellaneous（英語）",
-        "href": "https://numpy.org/doc/stable/user/misc.html"
-      },
-      {
-        "type": "link",
-        "label": "Writing Performant NumPy Code with Multi-Core CPUs（英語）",
-        "href": "https://numpy.org/doc/stable/user/basics.performant_code.html"
-      }
+      "numpy/basics_subclassing",
+      "numpy/basics_interoperability",
+      "numpy/basics_dispatch",
+      "numpy/byteswapping",
+      "numpy/misc",
+      "numpy/basics_performant_code"
     ]
   },
   {
     "type": "category",
     "label": "NumPyの拡張",
     "items": [
-      {
-        "type": "link",
-        "label": "How to extend NumPy（英語）",
-        "href": "https://numpy.org/doc/stable/user/c-info.how-to-extend.html"
-      },
-      {
-        "type": "link",
-        "label": "Using Python as glue（英語）",
-        "href": "https://numpy.org/doc/stable/user/c-info.python-as-glue.html"
-      },
-      {
-        "type": "link",
-        "label": "Writing your own ufunc（英語）",
-        "href": "https://numpy.org/doc/stable/user/c-info.ufunc-tutorial.html"
-      },
-      {
-        "type": "link",
-        "label": "Beyond the basics（英語）",
-        "href": "https://numpy.org/doc/stable/user/c-info.beyond-basics.html"
-      }
+      "numpy/c-info_how-to-extend",
+      "numpy/c-info_python-as-glue",
+      "numpy/c-info_ufunc-tutorial",
+      "numpy/c-info_beyond-basics"
     ]
   },
-  {
-    "type": "link",
-    "label": "Troubleshooting（英語）",
-    "href": "https://numpy.org/doc/stable/user/troubleshooting-importerror.html"
-  }
+  "numpy/troubleshooting-importerror"
 ]

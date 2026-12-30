@@ -216,7 +216,7 @@ s.dtype
 dtype('float64')
 ```
 
-多くの場合、これはNumPyのdtypeです。ただし、pandasとサードパーティのライブラリは、NumPyの型システムをいくつかの点で拡張しています。その場合、dtypeは[`ExtensionDtype`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionDtype.html)になります。pandasの中の例には、[カテゴリカルデータ](https://pandas.pydata.org/docs/user_guide/categorical.html#categorical)や[NULL許容整数データ型](https://pandas.pydata.org/docs/user_guide/integer_na.html#integer-na)があります。詳しくは[dtype](https://pandas.pydata.org/docs/user_guide/basics.html#basics-dtypes)を参照してください。
+多くの場合、これはNumPyのdtypeです。ただし、pandasとサードパーティのライブラリは、NumPyの型システムをいくつかの点で拡張しています。その場合、dtypeは[`ExtensionDtype`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionDtype.html)になります。pandasの中の例には、[カテゴリカルデータ](./categorical.mdx)や[NULL許容整数データ型](./integer_na.mdx)があります。詳しくは[dtype](./basics.mdx#dtypes)を参照してください。
 
 [`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)の元になっている実際の配列が必要な場合は、[`Series.array`](https://pandas.pydata.org/docs/reference/api/pandas.Series.array.html)を使います。
 
@@ -233,7 +233,7 @@ Length: 5, dtype: float64
 
 配列へのアクセスは、インデックスなしで操作を行う必要がある場合（たとえば、[自動的な整列](#data-alignment-and-arithmetic)を無効にする場合）に役立ちます。
 
-[`Series.array`](https://pandas.pydata.org/docs/reference/api/pandas.Series.array.html)は、必ず[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)になります。簡単に言うと、ExtensionArrayは、[`numpy.ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)のような1つ以上の*具体的な*配列を包む薄いラッパーです。pandasは、[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)を受け取って、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列に格納できます。詳しくは[dtype](https://pandas.pydata.org/docs/user_guide/basics.html#basics-dtypes)を参照してください。
+[`Series.array`](https://pandas.pydata.org/docs/reference/api/pandas.Series.array.html)は、必ず[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)になります。簡単に言うと、ExtensionArrayは、[`numpy.ndarray`](https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html)のような1つ以上の*具体的な*配列を包む薄いラッパーです。pandasは、[`ExtensionArray`](https://pandas.pydata.org/docs/reference/api/pandas.api.extensions.ExtensionArray.html)を受け取って、[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)や[`DataFrame`](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html)の列に格納できます。詳しくは[dtype](./basics.mdx#dtypes)を参照してください。
 
 [`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)はndarrayに似ていますが、*本物の*ndarrayが必要な場合は、[`Series.to_numpy()`](https://pandas.pydata.org/docs/reference/api/pandas.Series.to_numpy.html)を使います。
 
@@ -684,7 +684,7 @@ pd.DataFrame([Point(0, 0), Point(0, 3), Point(2, 3)])
 
 **欠損データ**
 
-欠損データを含むDataFrameを作るには、`np.nan`で欠損値を表します。または、DataFrameのコンストラクターのdata引数に`numpy.MaskedArray`を渡すと、マスクされた要素が欠損値とみなされます。詳しくは[欠損データ](https://pandas.pydata.org/docs/user_guide/missing_data.html#missing-data)を参照してください。構造化dtypeのマスク配列には対応していないことに注意してください。そこからDataFrameを作ろうとすると、エラーが送出されます。
+欠損データを含むDataFrameを作るには、`np.nan`で欠損値を表します。または、DataFrameのコンストラクターのdata引数に`numpy.MaskedArray`を渡すと、マスクされた要素が欠損値とみなされます。詳しくは[欠損データ](./missing_data.mdx)を参照してください。構造化dtypeのマスク配列には対応していないことに注意してください。そこからDataFrameを作ろうとすると、エラーが送出されます。
 
 ### 別のコンストラクター {/* #alternate-constructors */}
 
@@ -1032,7 +1032,7 @@ one_trunc     NaN
 Name: c, dtype: object
 ```
 
-ラベルに基づく高度なインデックス指定とスライスについて詳しくは、[インデックス指定の節](./indexing.mdx)を参照してください。新しいラベルの組に合わせる再インデックスの基本は、[再インデックスの節](https://pandas.pydata.org/docs/user_guide/basics.html#basics-reindexing)で説明します。
+ラベルに基づく高度なインデックス指定とスライスについて詳しくは、[インデックス指定の節](./indexing.mdx)を参照してください。新しいラベルの組に合わせる再インデックスの基本は、[再インデックスの節](./basics.mdx#reindexing-and-altering-labels)で説明します。
 
 ### データの整列と算術演算 {/* #data-alignment-and-arithmetic */}
 
@@ -1078,7 +1078,7 @@ df - df.iloc[0]
 9  2.293786  1.856228  0.773289 -1.446531
 ```
 
-対応付けとブロードキャストの動作を明示的に制御するには、[柔軟な二項演算](https://pandas.pydata.org/docs/user_guide/basics.html#basics-binop)の節を参照してください。
+対応付けとブロードキャストの動作を明示的に制御するには、[柔軟な二項演算](./basics.mdx#flexible-binary-operations)の節を参照してください。
 
 スカラーとの算術演算は、要素ごとに行われます。
 
@@ -1339,7 +1339,7 @@ np.maximum(ser, idx)
 dtype: int64
 ```
 
-NumPyのufuncは、ndarray以外の配列を元にした[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)（たとえば[`arrays.SparseArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.SparseArray.html)。[疎データの計算](https://pandas.pydata.org/docs/user_guide/sparse.html#sparse-calculation)を参照）にも安全に適用できます。可能な場合は、元のデータをndarrayに変換せずにufuncが適用されます。
+NumPyのufuncは、ndarray以外の配列を元にした[`Series`](https://pandas.pydata.org/docs/reference/api/pandas.Series.html)（たとえば[`arrays.SparseArray`](https://pandas.pydata.org/docs/reference/api/pandas.arrays.SparseArray.html)。[疎データの計算](./sparse.mdx#sparse-calculation)を参照）にも安全に適用できます。可能な場合は、元のデータをndarrayに変換せずにufuncが適用されます。
 
 ### コンソールでの表示 {/* #console-display */}
 
