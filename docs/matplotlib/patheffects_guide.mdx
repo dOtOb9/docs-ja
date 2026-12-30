@@ -1,0 +1,89 @@
+---
+title: "パスエフェクトガイド"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/patheffects_guide.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/artists/patheffects_guide.html" />
+
+キャンバス上でオブジェクトがたどるパスを定義する方法を説明します。
+
+Matplotlibの[`patheffects`](https://matplotlib.org/stable/api/patheffects_api.html#module-matplotlib.patheffects)モジュールは、[`path.Path`](https://matplotlib.org/stable/api/path_api.html#matplotlib.path.Path)を使って描画できるどのArtistにも、複数の描画の段階を適用する機能を提供します。
+
+パスエフェクトを適用できるArtistには、[`patches.Patch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Patch.html#matplotlib.patches.Patch)、[`lines.Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)、[`collections.Collection`](https://matplotlib.org/stable/api/collections_api.html#matplotlib.collections.Collection)があり、[`text.Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)にも適用できます。それぞれのArtistのパスエフェクトは、[`Artist.set_path_effects`](https://matplotlib.org/stable/api/_as_gen/matplotlib.artist.Artist.set_path_effects.html#matplotlib.artist.Artist.set_path_effects)メソッドで制御します。このメソッドは、[`AbstractPathEffect`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.AbstractPathEffect)インスタンスの反復可能オブジェクトを受け取ります。
+
+最も単純なパスエフェクトは[`Normal`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.Normal)エフェクトで、何の効果も付けずにArtistを描画します。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+
+import matplotlib.patheffects as path_effects
+
+fig = plt.figure(figsize=(5, 1.5))
+text = fig.text(0.5, 0.5, 'Hello path effects world!\nThis is the normal '
+                          'path effect.\nPretty dull, huh?',
+                ha='center', va='center', size=20)
+text.set_path_effects([path_effects.Normal()])
+plt.show()
+```
+
+![Path effects guide：図1](./img/patheffects_guide-01.png)
+
+このプロットは、パスエフェクトを使わない場合に予想されるものと何も変わらないように見えますが、テキストの描画はパスエフェクトのフレームワークを使うように変わっています。これで、もっと面白い例への可能性が開けます。
+
+## 影を付ける {/* #adding-a-shadow */}
+
+[`Normal`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.Normal)よりもずっと面白いパスエフェクトは、ドロップシャドウです。これは、パスに基づくどのArtistにも適用できます。[`SimplePatchShadow`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.SimplePatchShadow)クラスと[`SimpleLineShadow`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.SimpleLineShadow)クラスは、元のArtistの下に、塗りつぶしたパッチまたは線のパッチを描いて、これを行います。
+
+```python title="In [2]"
+import matplotlib.patheffects as path_effects
+
+text = plt.text(0.5, 0.5, 'Hello path effects world!',
+                path_effects=[path_effects.withSimplePatchShadow()])
+
+plt.plot([0, 3, 2, 5], linewidth=5, color='blue',
+         path_effects=[path_effects.SimpleLineShadow(),
+                       path_effects.Normal()])
+plt.show()
+```
+
+![Path effects guide：図2](./img/patheffects_guide-02.png)
+
+この例には、パスエフェクトを設定する方法が2つあることに注目してください。1つ目は、`with*`クラスを使い、目的の機能のあとに「normal」エフェクトを自動的に含めます。それに対して2つ目は、描画する2つのパスエフェクトを明示的に定義しています。
+
+## Artistを目立たせる {/* #making-an-artist-stand-out */}
+
+Artistを見た目で目立たせる良い方法の1つは、実際のArtistの下に、はっきりした色で輪郭を描くことです。[`Stroke`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.Stroke)パスエフェクトを使うと、これを比較的簡単に行えます。
+
+```python title="In [3]"
+fig = plt.figure(figsize=(7, 1))
+text = fig.text(0.5, 0.5, 'This text stands out because of\n'
+                          'its black border.', color='white',
+                          ha='center', va='center', size=30)
+text.set_path_effects([path_effects.Stroke(linewidth=3, foreground='black'),
+                       path_effects.Normal()])
+plt.show()
+```
+
+![Path effects guide：図3](./img/patheffects_guide-03.png)
+
+この効果が得られるのは、テキストのパスを2回描いているからだということに注意してください。1回目は太い黒の線で描き、2回目はその上に元のテキストのパスを描いています。
+
+[`Stroke`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.Stroke)、[`SimplePatchShadow`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.SimplePatchShadow)、[`SimpleLineShadow`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.SimpleLineShadow)のキーワードが、Artistの通常のキーワード（*facecolor*、*edgecolor*など）ではないことに気づいたかもしれません。これは、これらのパスエフェクトが、Matplotlibの低いレベルで動作しているためです。実際に受け取るキーワードは、[`matplotlib.backend_bases.GraphicsContextBase`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.GraphicsContextBase)インスタンスのものです。これらは、新しいバックエンドを簡単に作れるように設計されたもので、利用者向けのインターフェイスとして設計されたものではありません。
+
+## パスエフェクトのArtistをさらに細かく制御する {/* #greater-control-of-the-path-effect-artist */}
+
+すでに述べたように、一部のパスエフェクトは、ほとんどの利用者が慣れているよりも低いレベルで動作します。そのため、*facecolor*や*edgecolor*のようなキーワードを設定すると、AttributeErrorが発生します。幸い、元のパスを使って[`patches.PathPatch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.PathPatch.html#matplotlib.patches.PathPatch)クラスを作る、汎用の[`PathPatchEffect`](https://matplotlib.org/stable/api/patheffects_api.html#matplotlib.patheffects.PathPatchEffect)パスエフェクトがあります。このエフェクトのキーワードは、[`patches.PathPatch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.PathPatch.html#matplotlib.patches.PathPatch)のキーワードと同じです。
+
+```python title="In [4]"
+fig = plt.figure(figsize=(8.5, 1))
+t = fig.text(0.02, 0.5, 'Hatch shadow', fontsize=75, weight=1000, va='center')
+t.set_path_effects([
+    path_effects.PathPatchEffect(
+        offset=(4, -4), hatch='xxxx', facecolor='gray'),
+    path_effects.PathPatchEffect(
+        edgecolor='white', linewidth=1.1, facecolor='black')])
+plt.show()
+```
+
+![Path effects guide：図4](./img/patheffects_guide-04.png)

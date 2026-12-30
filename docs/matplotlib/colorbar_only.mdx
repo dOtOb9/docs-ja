@@ -1,0 +1,130 @@
+---
+title: "カラーバーのカスタマイズのチュートリアル"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/colorbar_only.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/colors/colorbar_only.html" />
+
+このチュートリアルでは、単独のカラーバー、つまりプロットに付いていないカラーバーを作り、カスタマイズする方法を紹介します。
+
+[`colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)には[`matplotlib.colorizer.ColorizingArtist`](https://matplotlib.org/stable/api/colorizer_api.html#matplotlib.colorizer.ColorizingArtist)が必要です。これは、データを色に変換する流れ（ノルムとカラーマップ）を保持する[`matplotlib.colorizer.Colorizer`](https://matplotlib.org/stable/api/colorizer_api.html#matplotlib.colorizer.Colorizer)を含みます。プロットに付いていないカラーバーを作るには、関連付けられたデータのない基底クラス[`ColorizingArtist`](https://matplotlib.org/stable/api/colorizer_api.html#matplotlib.colorizer.ColorizingArtist)を直接インスタンス化します。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+
+import matplotlib as mpl
+```
+
+## 基本的な連続カラーバー {/* #basic-continuous-colorbar */}
+
+ここでは、目盛りとラベルのある、基本的な連続カラーバーを作ります。
+
+[`colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)の呼び出しの引数は、[`ColorizingArtist`](https://matplotlib.org/stable/api/colorizer_api.html#matplotlib.colorizer.ColorizingArtist)、カラーバーを描くAxes、カラーバーの向きです。[`ColorizingArtist`](https://matplotlib.org/stable/api/colorizer_api.html#matplotlib.colorizer.ColorizingArtist)を作るには、まず、目的の*norm*と*cmap*を保持する[`Colorizer`](https://matplotlib.org/stable/api/colorizer_api.html#matplotlib.colorizer.Colorizer)を作らなければなりません。
+
+詳しくは[`colorbar`](https://matplotlib.org/stable/api/colorbar_api.html#module-matplotlib.colorbar)のAPIを参照してください。
+
+```python title="In [2]"
+fig, ax = plt.subplots(figsize=(6, 1), layout='constrained')
+
+norm = mpl.colors.Normalize(vmin=5, vmax=10)
+
+colorizer = mpl.colorizer.Colorizer(norm=norm, cmap="cool")
+
+fig.colorbar(mpl.colorizer.ColorizingArtist(colorizer),
+             cax=ax, orientation='horizontal', label='Some Units')
+```
+
+![Customized Colorbars Tutorial：図1](./img/colorbar_only-01.png)
+
+## 既存のAxesの隣に付けるカラーバー {/* #colorbar-attached-next-to-a-pre-existing-axes */}
+
+このチュートリアルの例は（これを除いて）すべて、それ自身の図に単独のカラーバーを表示します。しかし、colorbar()の呼び出しに`cax=ax`（「*ax*の上にカラーバーを描く」という意味）ではなく`ax=ax`（「*ax*の隣にカラーバーを描く」という意味）を渡すと、既存のAxesである*ax*の*隣*にカラーバーを表示できます。
+
+```python title="In [3]"
+fig, ax = plt.subplots(layout='constrained')
+
+colorizer = mpl.colorizer.Colorizer(norm=mpl.colors.Normalize(0, 1), cmap='magma')
+
+fig.colorbar(mpl.colorizer.ColorizingArtist(colorizer),
+             ax=ax, orientation='vertical', label='a colorbar label')
+```
+
+![Customized Colorbars Tutorial：図2](./img/colorbar_only-02.png)
+
+## 連続的なカラースケールによる、離散的で拡張されたカラーバー {/* #discrete-and-extended-colorbar-with-continuous-colorscale */}
+
+次の例は、連続的なカラーマップに基づいて離散的なカラーバーを作る方法を示しています。[`matplotlib.colors.BoundaryNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.BoundaryNorm.html#matplotlib.colors.BoundaryNorm)を使って区間の境界を表します（境界は増加する順でなければなりません）。さらに、*extend*引数を渡して、「over」と「under」の色（ノルムの範囲の外にあるデータに使われる色）も表示します。
+
+```python title="In [4]"
+fig, ax = plt.subplots(figsize=(6, 1), layout='constrained')
+
+cmap = mpl.colormaps["viridis"]
+bounds = [-1, 2, 5, 7, 12, 15]
+norm = mpl.colors.BoundaryNorm(bounds, cmap.N, extend='both')
+
+colorizer = mpl.colorizer.Colorizer(norm=norm, cmap='viridis')
+
+fig.colorbar(mpl.colorizer.ColorizingArtist(colorizer),
+             cax=ax, orientation='horizontal',
+             label="Discrete intervals with extend='both' keyword")
+```
+
+![Customized Colorbars Tutorial：図3](./img/colorbar_only-03.png)
+
+## 任意の色のカラーバー {/* #colorbar-with-arbitrary-colors */}
+
+次の例でも、離散的な区間の境界を表すために[`BoundaryNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.BoundaryNorm.html#matplotlib.colors.BoundaryNorm)を使いますが、今度は[`matplotlib.colors.ListedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.ListedColormap.html#matplotlib.colors.ListedColormap)を使って、それぞれの区間に任意の色を関連付けます（区間の数は、色の数と同じでなければなりません）。
+
+[`colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)には、追加の引数も渡します。
+
+- 範囲外の値をカラーバーに表示するために、colorbar()の呼び出しで*extend*引数を使います。（これは、前の例のように、[`BoundaryNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.BoundaryNorm.html#matplotlib.colors.BoundaryNorm)のコンストラクターに*extend*引数を渡すのと同等です。）
+- カラーバーのそれぞれの部分の長さを、対応する区間に比例させるために、colorbar()の呼び出しで*spacing*引数を使います。
+
+```python title="In [5]"
+fig, ax = plt.subplots(figsize=(6, 1), layout='constrained')
+
+cmap = mpl.colors.ListedColormap(
+    ['red', 'green', 'blue', 'cyan'], under='yellow', over='magenta')
+bounds = [1, 2, 4, 7, 8]
+norm = mpl.colors.BoundaryNorm(bounds, cmap.N)
+
+colorizer = mpl.colorizer.Colorizer(norm=norm, cmap=cmap)
+
+fig.colorbar(
+    mpl.colorizer.ColorizingArtist(colorizer),
+    cax=ax, orientation='horizontal',
+    extend='both',
+    spacing='proportional',
+    label='Discrete intervals, some other units',
+)
+```
+
+![Customized Colorbars Tutorial：図4](./img/colorbar_only-04.png)
+
+## 拡張部分の長さをカスタマイズしたカラーバー {/* #colorbar-with-custom-extension-lengths */}
+
+離散的な区間のあるカラーバーでは、拡張部分の長さをカスタマイズできます。それぞれの拡張部分の長さを、内側の色の長さと同じにするには、`extendfrac='auto'`を使います。
+
+```python title="In [6]"
+fig, ax = plt.subplots(figsize=(6, 1), layout='constrained')
+
+cmap = mpl.colors.ListedColormap(
+    ['royalblue', 'cyan', 'yellow', 'orange'], over='red', under='blue')
+bounds = [-1.0, -0.5, 0.0, 0.5, 1.0]
+norm = mpl.colors.BoundaryNorm(bounds, cmap.N)
+
+colorizer = mpl.colorizer.Colorizer(norm=norm, cmap=cmap)
+
+fig.colorbar(
+    mpl.colorizer.ColorizingArtist(colorizer),
+    cax=ax, orientation='horizontal',
+    extend='both', extendfrac='auto',
+    spacing='uniform',
+    label='Custom extension lengths, some other units',
+)
+
+plt.show()
+```
+
+![Customized Colorbars Tutorial：図5](./img/colorbar_only-05.png)

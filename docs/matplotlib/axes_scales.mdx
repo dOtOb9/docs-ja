@@ -1,0 +1,227 @@
+---
+title: "軸のスケール"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/axes_scales.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/axes/axes_scales.html" />
+
+デフォルトでは、Matplotlibは線形のスケールを使って軸にデータを表示します。Matplotlibは[対数スケール](https://en.wikipedia.org/wiki/Logarithmic_scale)や、そのほかのあまり一般的でないスケールもサポートしています。通常は、[`set_xscale`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xscale.html#matplotlib.axes.Axes.set_xscale)または[`set_yscale`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_yscale.html#matplotlib.axes.Axes.set_yscale)メソッドを使って直接設定できます。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+import matplotlib.scale as mscale
+from matplotlib.ticker import FixedLocator, NullFormatter
+
+fig, axs = plt.subplot_mosaic([['linear', 'linear-log'],
+                               ['log-linear', 'log-log']], layout='constrained')
+
+x = np.arange(0, 3*np.pi, 0.1)
+y = 2 * np.sin(x) + 3
+
+ax = axs['linear']
+ax.plot(x, y)
+ax.set_xlabel('linear')
+ax.set_ylabel('linear')
+
+ax = axs['linear-log']
+ax.plot(x, y)
+ax.set_yscale('log')
+ax.set_xlabel('linear')
+ax.set_ylabel('log')
+
+ax = axs['log-linear']
+ax.plot(x, y)
+ax.set_xscale('log')
+ax.set_xlabel('log')
+ax.set_ylabel('linear')
+
+ax = axs['log-log']
+ax.plot(x, y)
+ax.set_xscale('log')
+ax.set_yscale('log')
+ax.set_xlabel('log')
+ax.set_ylabel('log')
+```
+
+![Axis scales：図1](./img/axes_scales-01.png)
+
+## loglogとsemilogx/y {/* #loglog-and-semilogx-y */}
+
+対数軸はとてもよく使われるので、同じことをする補助関数[`semilogy`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.semilogy.html#matplotlib.axes.Axes.semilogy)、[`semilogx`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.semilogx.html#matplotlib.axes.Axes.semilogx)、[`loglog`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.loglog.html#matplotlib.axes.Axes.loglog)が用意されています。
+
+```python title="In [2]"
+fig, axs = plt.subplot_mosaic([['linear', 'linear-log'],
+                               ['log-linear', 'log-log']], layout='constrained')
+
+x = np.arange(0, 3*np.pi, 0.1)
+y = 2 * np.sin(x) + 3
+
+ax = axs['linear']
+ax.plot(x, y)
+ax.set_xlabel('linear')
+ax.set_ylabel('linear')
+ax.set_title('plot(x, y)')
+
+ax = axs['linear-log']
+ax.semilogy(x, y)
+ax.set_xlabel('linear')
+ax.set_ylabel('log')
+ax.set_title('semilogy(x, y)')
+
+ax = axs['log-linear']
+ax.semilogx(x, y)
+ax.set_xlabel('log')
+ax.set_ylabel('linear')
+ax.set_title('semilogx(x, y)')
+
+ax = axs['log-log']
+ax.loglog(x, y)
+ax.set_xlabel('log')
+ax.set_ylabel('log')
+ax.set_title('loglog(x, y)')
+```
+
+![Axis scales：図2](./img/axes_scales-02.png)
+
+## そのほかの組み込みのスケール {/* #other-built-in-scales */}
+
+ほかにも使えるスケールがあります。登録されているスケールの一覧は、[`scale.get_scale_names`](https://matplotlib.org/stable/api/scale_api.html#matplotlib.scale.get_scale_names)で取得できます。
+
+```python title="In [3]"
+print(mscale.get_scale_names())
+```
+
+```text title="Out[3]"
+['asinh', 'function', 'functionlog', 'linear', 'log', 'logit', 'symlog']
+```
+
+```python title="In [4]"
+fig, axs = plt.subplot_mosaic([['asinh', 'symlog'],
+                               ['log', 'logit']], layout='constrained')
+
+x = np.arange(0, 1000)
+
+for name, ax in axs.items():
+    if name in ['asinh', 'symlog']:
+        yy = x - np.mean(x)
+    elif name in ['logit']:
+        yy = (x-np.min(x))
+        yy = yy / np.max(np.abs(yy))
+    else:
+        yy = x
+
+    ax.plot(yy, yy)
+    ax.set_yscale(name)
+    ax.set_title(name)
+```
+
+![Axis scales：図3](./img/axes_scales-03.png)
+
+## スケールの省略可能な引数 {/* #optional-arguments-for-scales */}
+
+デフォルトのスケールの中には、省略可能な引数を持つものがあります。これらは、[`scale`](https://matplotlib.org/stable/api/scale_api.html#module-matplotlib.scale)のAPIリファレンスで、それぞれのスケールの項目に説明があります。プロットする対数の底（下の例では2）や、`'symlog'`の線形にするしきい値の範囲を変えられます。
+
+```python title="In [5]"
+fig, axs = plt.subplot_mosaic([['log', 'symlog']], layout='constrained',
+                              figsize=(6.4, 3))
+
+for name, ax in axs.items():
+    if name in ['log']:
+        ax.plot(x, x)
+        ax.set_yscale('log', base=2)
+        ax.set_title('log base=2')
+    else:
+        ax.plot(x - np.mean(x), x - np.mean(x))
+        ax.set_yscale('symlog', linthresh=100)
+        ax.set_title('symlog linthresh=100')
+```
+
+![Axis scales：図4](./img/axes_scales-04.png)
+
+## 任意の関数によるスケール {/* #arbitrary-function-scales */}
+
+利用者は、スケールのクラスを丸ごと定義して、それを[`set_xscale`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xscale.html#matplotlib.axes.Axes.set_xscale)や[`set_yscale`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_yscale.html#matplotlib.axes.Axes.set_yscale)に渡せます（[独自のスケール](https://matplotlib.org/stable/gallery/scales/custom_scale.html#custom-scale)を参照）。その近道として、「function」スケールを使い、追加の引数として`forward`関数と`inverse`関数を渡せます。次の例では、y軸に[メルカトル変換](https://en.wikipedia.org/wiki/Mercator_projection)を適用します。
+
+```python title="In [6]"
+# Function Mercator transform
+def forward(a):
+    a = np.deg2rad(a)
+    return np.rad2deg(np.log(np.abs(np.tan(a) + 1.0 / np.cos(a))))
+
+
+def inverse(a):
+    a = np.deg2rad(a)
+    return np.rad2deg(np.arctan(np.sinh(a)))
+
+
+t = np.arange(0, 170.0, 0.1)
+s = t / 2.
+
+fig, ax = plt.subplots(layout='constrained')
+ax.plot(t, s, '-', lw=2)
+
+ax.set_yscale('function', functions=(forward, inverse))
+ax.set_title('function: Mercator')
+ax.grid(True)
+ax.set_xlim(0, 180)
+ax.yaxis.set_minor_formatter(NullFormatter())
+ax.yaxis.set_major_locator(FixedLocator(np.arange(0, 90, 10)))
+```
+
+![Axis scales：図5](./img/axes_scales-05.png)
+
+## 「スケール」とは {/* #what-is-a-scale */}
+
+スケールは、軸に付けるオブジェクトです。クラスのドキュメントは[`scale`](https://matplotlib.org/stable/api/scale_api.html#module-matplotlib.scale)にあります。[`set_xscale`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xscale.html#matplotlib.axes.Axes.set_xscale)と[`set_yscale`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_yscale.html#matplotlib.axes.Axes.set_yscale)は、対応するAxisオブジェクトにスケールを設定します。軸のスケールは、[`get_scale`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axis.Axis.get_scale.html#matplotlib.axis.Axis.get_scale)で調べられます。
+
+```python title="In [7]"
+fig, ax = plt.subplots(layout='constrained',
+                              figsize=(3.2, 3))
+ax.semilogy(x, x)
+
+print(ax.xaxis.get_scale())
+print(ax.yaxis.get_scale())
+```
+
+```text title="Out[7]"
+linear
+log
+```
+
+![Axis scales：図6](./img/axes_scales-06.png)
+
+スケールを設定すると、3つのことが行われます。1つ目は、データの値を軸に沿った位置に対応付ける変換を、軸に定義することです。この変換には、`get_transform`でアクセスできます。
+
+```python title="In [8]"
+print(ax.yaxis.get_transform())
+```
+
+```text title="Out[8]"
+LogTransform(base=10, nonpositive='clip')
+```
+
+軸の変換は比較的低レベルの概念ですが、`set_scale`が果たす重要な役割の1つです。
+
+スケールを設定すると、そのスケールに適したデフォルトの目盛りロケーター（[`~ticker`](https://matplotlib.org/stable/api/ticker_api.html#module-matplotlib.ticker)）と目盛りフォーマッターも設定されます。「log」スケールの軸には、10倍ごとに目盛りを選ぶ[`LogLocator`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.LogLocator)と、その目盛りに科学的表記を使う[`LogFormatter`](https://matplotlib.org/stable/api/ticker_api.html#matplotlib.ticker.LogFormatter)が設定されます。
+
+```python title="In [9]"
+print('X axis')
+print(ax.xaxis.get_major_locator())
+print(ax.xaxis.get_major_formatter())
+
+print('Y axis')
+print(ax.yaxis.get_major_locator())
+print(ax.yaxis.get_major_formatter())
+```
+
+```text title="Out[9]"
+X axis
+<matplotlib.ticker.AutoLocator object at 0x000001569D758560>
+<matplotlib.ticker.ScalarFormatter object at 0x000001569D16C890>
+Y axis
+<matplotlib.ticker.LogLocator object at 0x000001569D69C190>
+<matplotlib.ticker.LogFormatterSciNotation object at 0x000001569D832F50>
+```

@@ -1,0 +1,197 @@
+---
+title: "カラーバーの配置"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/colorbar_placement.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/axes/colorbar_placement.html" />
+
+カラーバーは、画像データの定量的な範囲を示します。カラーバーのための場所を空ける必要があるため、図の中への配置は単純ではありません。
+
+## カラーバーの自動的な配置 {/* #automatic-placement-of-colorbars */}
+
+最も単純なのは、それぞれのAxesにカラーバーを付ける場合です。この例では、カラーバーが親のAxesから場所を少し奪っていることに注意してください。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+# Fixing random state for reproducibility
+np.random.seed(19680801)
+
+fig, axs = plt.subplots(2, 2)
+cmaps = ['RdBu_r', 'viridis']
+for col in range(2):
+    for row in range(2):
+        ax = axs[row, col]
+        pcm = ax.pcolormesh(np.random.random((20, 20)) * (col + 1),
+                            cmap=cmaps[col])
+        fig.colorbar(pcm, ax=ax)
+```
+
+![Placing colorbars：図1](./img/colorbar_placement-01.png)
+
+最初の列は、両方の行に同じ種類のデータがあるので、カラーバーを1つだけにしたいかもしれません。そのためには、[`Figure.colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)のキーワード引数*ax*に、Axesのリストを渡します。
+
+```python title="In [2]"
+fig, axs = plt.subplots(2, 2)
+cmaps = ['RdBu_r', 'viridis']
+for col in range(2):
+    for row in range(2):
+        ax = axs[row, col]
+        pcm = ax.pcolormesh(np.random.random((20, 20)) * (col + 1),
+                            cmap=cmaps[col])
+    fig.colorbar(pcm, ax=axs[:, col], shrink=0.6)
+```
+
+![Placing colorbars：図2](./img/colorbar_placement-02.png)
+
+場所を奪われると、同じサブプロットのレイアウトにあるAxesの大きさが揃わなくなることがあります。次の例のように、それぞれのプロットのx軸を比較できるようにしたい場合、これはたいてい望ましくありません。
+
+```python title="In [3]"
+fig, axs = plt.subplots(2, 1, figsize=(4, 5), sharex=True)
+X = np.random.randn(20, 20)
+axs[0].plot(np.sum(X, axis=0))
+pcm = axs[1].pcolormesh(X)
+fig.colorbar(pcm, ax=axs[1], shrink=0.6)
+```
+
+![Placing colorbars：図3](./img/colorbar_placement-03.png)
+
+これは、ほかのAxesにもカラーバーを追加してから削除するなど、さまざまな方法で回避できます。しかし、最も簡単なのは[constrained layout](./constrainedlayout_guide.mdx)を使うことです。
+
+```python title="In [4]"
+fig, axs = plt.subplots(2, 1, figsize=(4, 5), sharex=True, layout='constrained')
+axs[0].plot(np.sum(X, axis=0))
+pcm = axs[1].pcolormesh(X)
+fig.colorbar(pcm, ax=axs[1], shrink=0.6)
+```
+
+![Placing colorbars：図4](./img/colorbar_placement-04.png)
+
+この方法を使うと、かなり複雑なカラーバーのレイアウトもできます。この例は、`layout='constrained'`を使うとはるかにうまくいきます。
+
+```python title="In [5]"
+fig, axs = plt.subplots(3, 3, layout='constrained')
+for ax in axs.flat:
+    pcm = ax.pcolormesh(np.random.random((20, 20)))
+
+fig.colorbar(pcm, ax=axs[0, :2], shrink=0.6, location='bottom')
+fig.colorbar(pcm, ax=[axs[0, 2]], location='bottom')
+fig.colorbar(pcm, ax=axs[1:, :], location='right', shrink=0.6)
+fig.colorbar(pcm, ax=[axs[2, 1]], location='left')
+```
+
+![Placing colorbars：図5](./img/colorbar_placement-05.png)
+
+## カラーバーと親のAxesの間隔の調整 {/* #adjusting-the-spacing-between-colorbars-and-parent-axes */}
+
+カラーバーと親のAxesの距離は、キーワード引数*pad*で調整できます。単位は、親のAxesの幅に対する割合です。デフォルトは、縦方向のAxesでは0.05、横方向のAxesでは0.15です。
+
+```python title="In [6]"
+fig, axs = plt.subplots(3, 1, layout='constrained', figsize=(5, 5))
+for ax, pad in zip(axs, [0.025, 0.05, 0.1]):
+    pcm = ax.pcolormesh(np.random.randn(20, 20), cmap='viridis')
+    fig.colorbar(pcm, ax=ax, pad=pad, label=f'pad: {pad}')
+fig.suptitle("layout='constrained'")
+```
+
+![Placing colorbars：図6](./img/colorbar_placement-06.png)
+
+constrained layoutを使わない場合は、padの指定によって親のAxesが縮みます。
+
+```python title="In [7]"
+fig, axs = plt.subplots(3, 1, figsize=(5, 5))
+for ax, pad in zip(axs, [0.025, 0.05, 0.1]):
+    pcm = ax.pcolormesh(np.random.randn(20, 20), cmap='viridis')
+    fig.colorbar(pcm, ax=ax, pad=pad, label=f'pad: {pad}')
+fig.suptitle("No layout manager")
+```
+
+![Placing colorbars：図7](./img/colorbar_placement-07.png)
+
+## カラーバーの手動での配置 {/* #manual-placement-of-colorbars */}
+
+`colorbar`による自動的な配置では、望む結果にならないことがあります。その場合は、Axesを手動で作り、それをキーワード引数*cax*に渡して、`colorbar`にそのAxesを使わせることができます。
+
+### `inset_axes`を使う {/* #using-inset-axes */}
+
+カラーバーに使うAxesとして、どの種類のAxesも手動で作れます。中でも[`Axes.inset_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.inset_axes.html#matplotlib.axes.Axes.inset_axes)は、親のAxesの子になり、親に対する相対的な位置で配置できるので便利です。ここでは、親のAxesの下端の近くの中央にカラーバーを追加します。
+
+```python title="In [8]"
+fig, ax = plt.subplots(layout='constrained', figsize=(4, 4))
+pcm = ax.pcolormesh(np.random.randn(20, 20), cmap='viridis')
+ax.set_ylim([-4, 20])
+cax = ax.inset_axes([0.3, 0.07, 0.4, 0.04])
+fig.colorbar(pcm, cax=cax, orientation='horizontal')
+```
+
+![Placing colorbars：図8](./img/colorbar_placement-08.png)
+
+グラフ上の特定のデータの位置にAxesを置きたい場合は、[`Axes.inset_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.inset_axes.html#matplotlib.axes.Axes.inset_axes)でキーワード引数*transform*を使い、位置をデータ座標で指定することもできます。
+
+```python title="In [9]"
+fig, ax = plt.subplots(layout='constrained', figsize=(4, 4))
+pcm = ax.pcolormesh(np.random.randn(20, 20), cmap='viridis')
+ax.set_ylim([-4, 20])
+cax = ax.inset_axes([7.5, -1.7, 5, 1.2], transform=ax.transData)
+fig.colorbar(pcm, cax=cax, orientation='horizontal')
+```
+
+![Placing colorbars：図9](./img/colorbar_placement-09.png)
+
+### 縦横比を固定したAxesに付けるカラーバー {/* #colorbars-attached-to-fixed-aspect-ratio-axes */}
+
+縦横比を固定したAxesは、元のデータの縦横比を保つために、高さが縮むことがあります。その結果、次の例のように、カラーバーが対応するAxesより高くなることがあります。
+
+```python title="In [10]"
+fig, ax = plt.subplots(layout='constrained', figsize=(4, 4))
+pcm = ax.imshow(np.random.randn(10, 10), cmap='viridis')
+fig.colorbar(pcm, ax=ax)
+```
+
+![Placing colorbars：図10](./img/colorbar_placement-10.png)
+
+カラーバーの大きさを親のAxesに自動的に合わせるには、`layout='compressed'`を使えます。これにより、図の大きさが変わったり、縦横比を固定したAxesがズームインまたはズームアウトされたりしても、カラーバーの大きさが親のAxesに合うように動的に変わります。
+
+```python title="In [11]"
+fig, ax = plt.subplots(layout='compressed', figsize=(4, 4))
+pcm = ax.imshow(np.random.randn(10, 10), cmap='viridis')
+ax.set_title("Colorbar with layout='compressed'", fontsize='medium')
+fig.colorbar(pcm, ax=ax)
+```
+
+![Placing colorbars：図11](./img/colorbar_placement-11.png)
+
+代わりに、[`Axes.inset_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.inset_axes.html#matplotlib.axes.Axes.inset_axes)とAxesに対する相対座標を使って、カラーバーの位置を手動で決めることもできます。この方法では、カラーバーの配置を正確に制御できます。ただし、レイアウトエンジンを使わないと、カラーバーが図の境界からはみ出して、切り取られることがあります。
+
+```python title="In [12]"
+fig, ax = plt.subplots(layout='constrained', figsize=(4, 4))
+pcm = ax.imshow(np.random.randn(10, 10), cmap='viridis')
+cax = ax.inset_axes([1.04, 0.0, 0.05, 1.0])  # Positioning the colorbar
+ax.set_title('Colorbar with inset_axes', fontsize='medium')
+fig.colorbar(pcm, cax=cax)
+```
+
+![Placing colorbars：図12](./img/colorbar_placement-12.png)
+
+[`Axes.inset_axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.inset_axes.html#matplotlib.axes.Axes.inset_axes)とAxesに対する相対座標（[変換のチュートリアル](https://matplotlib.org/stable/users/explain/artists/transforms_tutorial.html#transforms-tutorial)を参照）を使って、これを手動で行うこともできます。レイアウトエンジンを使わないと、カラーバーは図の右側で切り取られることに注意してください。
+
+```python title="In [13]"
+fig, ax = plt.subplots(layout='constrained', figsize=(4, 4))
+pcm = ax.imshow(np.random.randn(10, 10), cmap='viridis')
+cax = ax.inset_axes([1.04, 0.0, 0.05, 1.0])
+ax.set_title('Colorbar with inset_axes', fontsize='medium')
+fig.colorbar(pcm, cax=cax)
+```
+
+![Placing colorbars：図13](./img/colorbar_placement-13.png)
+
+:::info[関連項目]
+
+[axes_grid1ツールキット](https://matplotlib.org/stable/users/explain/toolkits/axes_grid.html#axes-grid)にも、カラーバー用のAxesを手動で作る方法があります。
+
+- [inset_locatorによるカラーバーの大きさの制御](https://matplotlib.org/stable/gallery/axes_grid1/demo_colorbar_with_inset_locator.html#demo-colorbar-with-inset-locator)
+- [AxesDividerによるカラーバー](https://matplotlib.org/stable/gallery/axes_grid1/demo_colorbar_with_axes_divider.html#demo-colorbar-with-axes-divider)
+
+:::

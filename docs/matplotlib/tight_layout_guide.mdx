@@ -1,0 +1,284 @@
+---
+title: "Tight layoutガイド"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/tight_layout_guide.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/axes/tight_layout_guide.html" />
+
+tight-layoutを使って、プロットを図の中にきれいに収める方法を説明します。
+
+:::tip[ヒント]
+
+*tight_layout*は、Matplotlibの最初のレイアウトエンジンでした。通常は、より新しく高機能な[constrained layout](./constrainedlayout_guide.mdx)を代わりに使ってください。
+
+:::
+
+*tight_layout*は、サブプロットが図の領域に収まるように、サブプロットのパラメータを自動的に調整します。これは実験的な機能で、うまくいかない場合もあります。調べるのは、目盛りラベル、軸ラベル、タイトルの範囲だけです。
+
+## 簡単な例 {/* #simple-example */}
+
+Axesのデフォルトの配置では、Axesのタイトル、軸ラベル、目盛りラベルが図の領域からはみ出して、切り取られることがあります。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+plt.rcParams['savefig.facecolor'] = "0.8"
+
+
+def example_plot(ax, fontsize=12):
+    ax.plot([1, 2])
+
+    ax.locator_params(nbins=3)
+    ax.set_xlabel('x-label', fontsize=fontsize)
+    ax.set_ylabel('y-label', fontsize=fontsize)
+    ax.set_title('Title', fontsize=fontsize)
+
+plt.close('all')
+fig, ax = plt.subplots()
+example_plot(ax, fontsize=24)
+```
+
+![Tight layout guide：図1](./img/tight_layout_guide-01.png)
+
+これを防ぐには、Axesの位置を調整する必要があります。サブプロットの場合は、[`Figure.subplots_adjust`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplots_adjust.html#matplotlib.figure.Figure.subplots_adjust)を使ってサブプロットのパラメータを手動で調整できます。[`Figure.tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.tight_layout.html#matplotlib.figure.Figure.tight_layout)は、これを自動的に行います。
+
+```python title="In [2]"
+fig, ax = plt.subplots()
+example_plot(ax, fontsize=24)
+plt.tight_layout()
+```
+
+![Tight layout guide：図2](./img/tight_layout_guide-02.png)
+
+[`matplotlib.pyplot.tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.tight_layout.html#matplotlib.pyplot.tight_layout)がサブプロットのパラメータを調整するのは、呼び出されたときだけであることに注意してください。図が描き直されるたびにこの調整を行うには、`fig.set_tight_layout(True)`を呼び出すか、同じことですが、[`rcParams["figure.autolayout"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-figure-autolayout)（デフォルト：`False`）を`True`に設定します。
+
+複数のサブプロットがあるときは、異なるAxesのラベルが重なることがよくあります。
+
+```python title="In [3]"
+plt.close('all')
+
+fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(nrows=2, ncols=2)
+example_plot(ax1)
+example_plot(ax2)
+example_plot(ax3)
+example_plot(ax4)
+```
+
+![Tight layout guide：図3](./img/tight_layout_guide-03.png)
+
+[`tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.tight_layout.html#matplotlib.pyplot.tight_layout)は、重なりが最小になるように、サブプロットのあいだの間隔も調整します。
+
+```python title="In [4]"
+fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(nrows=2, ncols=2)
+example_plot(ax1)
+example_plot(ax2)
+example_plot(ax3)
+example_plot(ax4)
+plt.tight_layout()
+```
+
+![Tight layout guide：図4](./img/tight_layout_guide-04.png)
+
+[`tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.tight_layout.html#matplotlib.pyplot.tight_layout)は、キーワード引数*pad*、*w_pad*、*h_pad*を受け取れます。これらは、図の縁の周りとサブプロットのあいだに加えるパディングを制御します。パディングは、フォントサイズに対する割合で指定します。
+
+```python title="In [5]"
+fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(nrows=2, ncols=2)
+example_plot(ax1)
+example_plot(ax2)
+example_plot(ax3)
+example_plot(ax4)
+plt.tight_layout(pad=0.4, w_pad=0.5, h_pad=1.0)
+```
+
+![Tight layout guide：図5](./img/tight_layout_guide-05.png)
+
+サブプロットの大きさが異なっていても、グリッドの指定に互換性がある限り、[`tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.tight_layout.html#matplotlib.pyplot.tight_layout)は動作します。下の例では、*ax1*と*ax2*は2x2のグリッドのサブプロットで、*ax3*は1x2のグリッドのサブプロットです。
+
+```python title="In [6]"
+plt.close('all')
+fig = plt.figure()
+
+ax1 = plt.subplot(221)
+ax2 = plt.subplot(223)
+ax3 = plt.subplot(122)
+
+example_plot(ax1)
+example_plot(ax2)
+example_plot(ax3)
+
+plt.tight_layout()
+```
+
+![Tight layout guide：図6](./img/tight_layout_guide-06.png)
+
+[`subplot2grid`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot2grid.html#matplotlib.pyplot.subplot2grid)で作ったサブプロットでも動作します。一般に、gridspecから作ったサブプロット（[Figureの中の複数のAxesの配置](./arranging_axes.mdx)）では動作します。
+
+```python title="In [7]"
+plt.close('all')
+fig = plt.figure()
+
+ax1 = plt.subplot2grid((3, 3), (0, 0))
+ax2 = plt.subplot2grid((3, 3), (0, 1), colspan=2)
+ax3 = plt.subplot2grid((3, 3), (1, 0), colspan=2, rowspan=2)
+ax4 = plt.subplot2grid((3, 3), (1, 2), rowspan=2)
+
+example_plot(ax1)
+example_plot(ax2)
+example_plot(ax3)
+example_plot(ax4)
+
+plt.tight_layout()
+```
+
+![Tight layout guide：図7](./img/tight_layout_guide-07.png)
+
+十分にテストしたわけではありませんが、aspectが「auto」でないサブプロット（画像のあるAxesなど）でも動作するようです。
+
+```python title="In [8]"
+arr = np.arange(100).reshape((10, 10))
+
+plt.close('all')
+fig = plt.figure(figsize=(5, 4))
+
+ax = plt.subplot()
+im = ax.imshow(arr, interpolation="none")
+
+plt.tight_layout()
+```
+
+![Tight layout guide：図8](./img/tight_layout_guide-08.png)
+
+## 注意点 {/* #caveats */}
+
+- [`tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.tight_layout.html#matplotlib.pyplot.tight_layout)は、デフォルトではAxesのすべてのArtistを考慮します。レイアウトの計算からArtistを除くには、[`Artist.set_in_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.artist.Artist.set_in_layout.html#matplotlib.artist.Artist.set_in_layout)を呼び出します。
+- `tight_layout`は、Artistに必要な追加の場所が、Axesの元の位置に依存しないと仮定しています。これはたいてい正しいですが、まれにそうでない場合があります。
+- `pad=0`にすると、一部のテキストが数ピクセル切り取られることがあります。これはバグか現在のアルゴリズムの制限かもしれませんが、なぜ起きるのかははっきりしていません。当面は、0.3より大きいpadを使うことをおすすめします。
+- `tight_layout`のアルゴリズムは、必ずしも収束しません。つまり、`tight_layout`を何度も呼び出すと、呼び出すたびにレイアウトがわずかに変わることがあります。
+
+## GridSpecとの併用 {/* #use-with-gridspec */}
+
+GridSpecには独自の[`GridSpec.tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec.tight_layout)メソッドがあります（pyplotのAPIである[`pyplot.tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.tight_layout.html#matplotlib.pyplot.tight_layout)も使えます）。
+
+```python title="In [9]"
+import matplotlib.gridspec as gridspec
+
+plt.close('all')
+fig = plt.figure()
+
+gs1 = gridspec.GridSpec(2, 1)
+ax1 = fig.add_subplot(gs1[0])
+ax2 = fig.add_subplot(gs1[1])
+
+example_plot(ax1)
+example_plot(ax2)
+
+gs1.tight_layout(fig)
+```
+
+![Tight layout guide：図9](./img/tight_layout_guide-09.png)
+
+省略可能なパラメータ*rect*を指定することもできます。これは、サブプロットを収める境界ボックスを指定します。座標は正規化された図の座標で、デフォルトは(0, 0, 1, 1)（図全体）です。
+
+```python title="In [10]"
+fig = plt.figure()
+
+gs1 = gridspec.GridSpec(2, 1)
+ax1 = fig.add_subplot(gs1[0])
+ax2 = fig.add_subplot(gs1[1])
+
+example_plot(ax1)
+example_plot(ax2)
+
+gs1.tight_layout(fig, rect=[0, 0, 0.5, 1.0])
+```
+
+![Tight layout guide：図10](./img/tight_layout_guide-10.png)
+
+ただし、図の左側に1つ、右側に1つのGridSpecを置くような、もっと複雑なレイアウトを手動で組み立てるために使うことはおすすめしません。そのような用途では、代わりに[入れ子のGridspec](https://matplotlib.org/stable/gallery/subplots_axes_and_figures/gridspec_nested.html)や[サブ図](https://matplotlib.org/stable/gallery/subplots_axes_and_figures/subfigures.html)を使ってください。
+
+## 凡例と注釈 {/* #legends-and-annotations */}
+
+Matplotlib 2.2より前は、レイアウトを決める境界ボックスの計算に、凡例と注釈は含まれていませんでした。その後、これらのArtistも計算に加えられましたが、含めないほうがよいこともあります。たとえば次の例では、凡例のための場所を空けるために、Axesが少し縮むのは良いことかもしれません。
+
+```python title="In [11]"
+fig, ax = plt.subplots(figsize=(4, 3))
+lines = ax.plot(range(10), label='A simple plot')
+ax.legend(bbox_to_anchor=(0.7, 0.5), loc='center left',)
+fig.tight_layout()
+plt.show()
+```
+
+![Tight layout guide：図11](./img/tight_layout_guide-11.png)
+
+しかし、これが望ましくないこともあります（`fig.savefig('outname.png', bbox_inches='tight')`を使うときによくあります）。境界ボックスの計算から凡例を除くには、`leg.set_in_layout(False)`と設定するだけで、凡例は無視されます。
+
+```python title="In [12]"
+fig, ax = plt.subplots(figsize=(4, 3))
+lines = ax.plot(range(10), label='B simple plot')
+leg = ax.legend(bbox_to_anchor=(0.7, 0.5), loc='center left',)
+leg.set_in_layout(False)
+fig.tight_layout()
+plt.show()
+```
+
+![Tight layout guide：図12](./img/tight_layout_guide-12.png)
+
+## AxesGrid1との併用 {/* #use-with-axesgrid1 */}
+
+[`mpl_toolkits.axes_grid1`](https://matplotlib.org/stable/api/toolkits/axes_grid1.html#module-mpl_toolkits.axes_grid1)は、限定的にサポートされています。
+
+```python title="In [13]"
+from mpl_toolkits.axes_grid1 import Grid
+
+plt.close('all')
+fig = plt.figure()
+grid = Grid(fig, rect=111, nrows_ncols=(2, 2),
+            axes_pad=0.25, label_mode='L',
+            )
+
+for ax in grid:
+    example_plot(ax)
+ax.title.set_visible(False)
+
+plt.tight_layout()
+```
+
+![Tight layout guide：図13](./img/tight_layout_guide-13.png)
+
+## カラーバー {/* #colorbar */}
+
+[`Figure.colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)でカラーバーを作ると、親のAxesもサブプロットである限り、作成したカラーバーはサブプロットに描かれるので、[`Figure.tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.tight_layout.html#matplotlib.figure.Figure.tight_layout)が動作します。
+
+```python title="In [14]"
+plt.close('all')
+arr = np.arange(100).reshape((10, 10))
+fig = plt.figure(figsize=(4, 4))
+im = plt.imshow(arr, interpolation="none")
+
+plt.colorbar(im)
+
+plt.tight_layout()
+```
+
+![Tight layout guide：図14](./img/tight_layout_guide-14.png)
+
+もう1つの方法は、AxesGrid1ツールキットを使って、カラーバー用のAxesを明示的に作ることです。
+
+```python title="In [15]"
+from mpl_toolkits.axes_grid1 import make_axes_locatable
+
+plt.close('all')
+arr = np.arange(100).reshape((10, 10))
+fig = plt.figure(figsize=(4, 4))
+im = plt.imshow(arr, interpolation="none")
+
+divider = make_axes_locatable(plt.gca())
+cax = divider.append_axes("right", "5%", pad="3%")
+plt.colorbar(im, cax=cax)
+
+plt.tight_layout()
+```
+
+![Tight layout guide：図15](./img/tight_layout_guide-15.png)

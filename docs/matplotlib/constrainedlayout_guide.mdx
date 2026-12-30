@@ -1,0 +1,699 @@
+---
+title: "Constrained layoutガイド"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/constrainedlayout_guide.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/axes/constrainedlayout_guide.html" />
+
+*constrained layout*を使って、プロットを図の中にきれいに収める方法を説明します。
+
+*constrained layout*は、利用者が要求した論理的なレイアウトを保ちながら、目盛りラベル、凡例、カラーバーなどの装飾が重ならないように、サブプロットを自動的に調整します。
+
+*constrained layout*は[tight layout](./tight_layout_guide.mdx)に似ていますが、はるかに柔軟です。複数のAxesに付けたカラーバー（[カラーバーの配置](./colorbar_placement.mdx)）、入れ子のレイアウト（[`subfigures`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subfigures.html#matplotlib.figure.Figure.subfigures)）、複数の行や列にまたがるAxes（[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)）を扱い、同じ行や列にあるAxesのスパインを揃えようとします。さらに、[compressed layout](#grids-of-fixed-aspect-ratio-axes-compressed-layout)は、縦横比を固定したAxesを互いに近づけようとします。このドキュメントでは、これらの機能と、最後に[実装の詳細](#notes-on-the-algorithm)のいくつかを説明します。
+
+*constrained layout*は通常、図にAxesを追加する前に有効にする必要があります。その方法は2つあります。
+
+- [`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)、[`figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.figure.html#matplotlib.pyplot.figure)、[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot_mosaic.html#matplotlib.pyplot.subplot_mosaic)の対応する引数を使います。例：
+
+  ```python
+  plt.subplots(layout="constrained")
+  ```
+
+- 次のように[rcParams](https://matplotlib.org/stable/users/explain/customizing.html#customizing-with-dynamic-rc-settings)で有効にします。
+
+  ```text
+  plt.rcParams['figure.constrained_layout.use'] = True
+  ```
+
+これらは、以降の節で詳しく説明します。
+
+:::warning[警告]
+
+[`tight_layout`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.tight_layout.html#matplotlib.pyplot.tight_layout)を呼び出すと、*constrained layout*は無効になります！
+
+:::
+
+## 簡単な例 {/* #simple-example */}
+
+Axesのデフォルトの配置では、Axesのタイトル、軸ラベル、目盛りラベルが図の領域からはみ出して、切り取られることがあります。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+import matplotlib.colors as mcolors
+import matplotlib.gridspec as gridspec
+
+plt.rcParams['savefig.facecolor'] = "0.8"
+plt.rcParams['figure.figsize'] = 4.5, 4.
+plt.rcParams['figure.max_open_warning'] = 50
+
+
+def example_plot(ax, fontsize=12, hide_labels=False):
+    ax.plot([1, 2])
+
+    ax.locator_params(nbins=3)
+    if hide_labels:
+        ax.set_xticklabels([])
+        ax.set_yticklabels([])
+    else:
+        ax.set_xlabel('x-label', fontsize=fontsize)
+        ax.set_ylabel('y-label', fontsize=fontsize)
+        ax.set_title('Title', fontsize=fontsize)
+
+fig, ax = plt.subplots(layout=None)
+example_plot(ax, fontsize=24)
+```
+
+![Constrained layout guide：図1](./img/constrainedlayout_guide-01.png)
+
+これを防ぐには、Axesの位置を調整する必要があります。サブプロットの場合は、[`Figure.subplots_adjust`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplots_adjust.html#matplotlib.figure.Figure.subplots_adjust)を使ってサブプロットのパラメータを手動で調整できます。しかし、図を作るときにキーワード引数`layout="constrained"`を指定すれば、調整が自動的に行われます。
+
+```python title="In [2]"
+fig, ax = plt.subplots(layout="constrained")
+example_plot(ax, fontsize=24)
+```
+
+![Constrained layout guide：図2](./img/constrainedlayout_guide-02.png)
+
+複数のサブプロットがあるときは、異なるAxesのラベルが重なることがよくあります。
+
+```python title="In [3]"
+fig, axs = plt.subplots(2, 2, layout=None)
+for ax in axs.flat:
+    example_plot(ax)
+```
+
+![Constrained layout guide：図3](./img/constrainedlayout_guide-03.png)
+
+`plt.subplots`の呼び出しで`layout="constrained"`を指定すると、レイアウトが適切に制約されます。
+
+```python title="In [4]"
+fig, axs = plt.subplots(2, 2, layout="constrained")
+for ax in axs.flat:
+    example_plot(ax)
+```
+
+![Constrained layout guide：図4](./img/constrainedlayout_guide-04.png)
+
+## カラーバー {/* #colorbars */}
+
+[`Figure.colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)でカラーバーを作る場合は、そのための場所を空ける必要があります。*constrained layout*は、これを自動的に行います。`use_gridspec=True`を指定しても無視されることに注意してください。このオプションは、`tight_layout`でレイアウトを改善するためのものだからです。
+
+:::note
+
+[`pcolormesh`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.pcolormesh.html#matplotlib.axes.Axes.pcolormesh)のキーワード引数には、このドキュメントの中で呼び出しを揃えるために、辞書（`pc_kwargs`）を使います。
+
+:::
+
+```python title="In [5]"
+arr = np.arange(100).reshape((10, 10))
+norm = mcolors.Normalize(vmin=0., vmax=100.)
+# see note above: this makes all pcolormesh calls consistent:
+pc_kwargs = {'rasterized': True, 'cmap': 'viridis', 'norm': norm}
+fig, ax = plt.subplots(figsize=(4, 4), layout="constrained")
+im = ax.pcolormesh(arr, **pc_kwargs)
+fig.colorbar(im, ax=ax, shrink=0.6)
+```
+
+![Constrained layout guide：図5](./img/constrainedlayout_guide-05.png)
+
+`colorbar`の`ax`引数にAxesのリスト（または、そのほかの反復可能なコンテナー）を指定すると、*constrained layout*は、指定したAxesから場所を取ります。
+
+```python title="In [6]"
+fig, axs = plt.subplots(2, 2, figsize=(4, 4), layout="constrained")
+for ax in axs.flat:
+    im = ax.pcolormesh(arr, **pc_kwargs)
+fig.colorbar(im, ax=axs, shrink=0.6)
+```
+
+![Constrained layout guide：図6](./img/constrainedlayout_guide-06.png)
+
+Axesのグリッドの内側にあるAxesのリストを指定すると、カラーバーは適切に場所を奪い、隙間を残します。それでも、すべてのサブプロットの大きさは同じままです。
+
+```python title="In [7]"
+fig, axs = plt.subplots(3, 3, figsize=(4, 4), layout="constrained")
+for ax in axs.flat:
+    im = ax.pcolormesh(arr, **pc_kwargs)
+fig.colorbar(im, ax=axs[1:, 1], shrink=0.8)
+fig.colorbar(im, ax=axs[:, -1], shrink=0.6)
+```
+
+![Constrained layout guide：図7](./img/constrainedlayout_guide-07.png)
+
+## 図全体のタイトル {/* #suptitle */}
+
+*constrained layout*は、[`suptitle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.suptitle.html#matplotlib.figure.Figure.suptitle)のための場所も空けられます。
+
+```python title="In [8]"
+fig, axs = plt.subplots(2, 2, figsize=(4, 4), layout="constrained")
+for ax in axs.flat:
+    im = ax.pcolormesh(arr, **pc_kwargs)
+fig.colorbar(im, ax=axs, shrink=0.6)
+fig.suptitle('Big Suptitle')
+```
+
+![Constrained layout guide：図8](./img/constrainedlayout_guide-08.png)
+
+## 凡例 {/* #legends */}
+
+凡例は、親のAxesの外側にも置けます。*constrained layout*は、[`Axes.legend()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)についてはこれを扱えるように設計されています。ただし、[`Figure.legend()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.legend.html#matplotlib.figure.Figure.legend)で作られた凡例は、*constrained layout*では（まだ）*扱えません*。
+
+```python title="In [9]"
+fig, ax = plt.subplots(layout="constrained")
+ax.plot(np.arange(10), label='This is a plot')
+ax.legend(loc='center left', bbox_to_anchor=(0.8, 0.5))
+```
+
+![Constrained layout guide：図9](./img/constrainedlayout_guide-09.png)
+
+ただし、これはサブプロットのレイアウトから場所を奪います。
+
+```python title="In [10]"
+fig, axs = plt.subplots(1, 2, figsize=(4, 2), layout="constrained")
+axs[0].plot(np.arange(10))
+axs[1].plot(np.arange(10), label='This is a plot')
+axs[1].legend(loc='center left', bbox_to_anchor=(0.8, 0.5))
+```
+
+![Constrained layout guide：図10](./img/constrainedlayout_guide-10.png)
+
+凡例やそのほかのArtistがサブプロットのレイアウトから場所を*奪わない*ようにするには、`leg.set_in_layout(False)`を使えます。もちろん、凡例が切り取られることにもなりますが、そのあとで`fig.savefig('outname.png', bbox_inches='tight')`を呼び出す場合には便利です。ただし、保存したファイルで正しく表示されるようにするには、凡例の`get_in_layout`の状態をもう一度切り替えなければなりません。また、出力の前に*constrained layout*でAxesの大きさを調整したい場合は、手動で描画を実行する必要があります。
+
+```python title="In [11]"
+fig, axs = plt.subplots(1, 2, figsize=(4, 2), layout="constrained")
+
+axs[0].plot(np.arange(10))
+axs[1].plot(np.arange(10), label='This is a plot')
+leg = axs[1].legend(loc='center left', bbox_to_anchor=(0.8, 0.5))
+leg.set_in_layout(False)
+# trigger a draw so that constrained layout is executed once
+# before we turn it off when printing....
+fig.canvas.draw()
+# we want the legend included in the bbox_inches='tight' calcs.
+leg.set_in_layout(True)
+# we don't want the layout to change at this point.
+fig.set_layout_engine('none')
+try:
+    fig.savefig('../../../doc/_static/constrained_layout_1b.png',
+                bbox_inches='tight', dpi=100)
+except FileNotFoundError:
+    # this allows the script to keep going if run interactively and
+    # the directory above doesn't exist
+    pass
+```
+
+![Constrained layout guide：図11](./img/constrainedlayout_guide-11.png)
+
+保存したファイルは次のようになります。
+
+![凡例が図の右側にはみ出さずに保存された、2つのサブプロットの図](./img/constrained_layout_1b.png)
+
+この不便さを避けるもっと良い方法は、[`Figure.legend`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.legend.html#matplotlib.figure.Figure.legend)が提供する凡例のメソッドを使うことです。
+
+```python title="In [12]"
+fig, axs = plt.subplots(1, 2, figsize=(4, 2), layout="constrained")
+axs[0].plot(np.arange(10))
+lines = axs[1].plot(np.arange(10), label='This is a plot')
+labels = [l.get_label() for l in lines]
+leg = fig.legend(lines, labels, loc='center left',
+                 bbox_to_anchor=(0.8, 0.5), bbox_transform=axs[1].transAxes)
+try:
+    fig.savefig('../../../doc/_static/constrained_layout_2b.png',
+                bbox_inches='tight', dpi=100)
+except FileNotFoundError:
+    # this allows the script to keep going if run interactively and
+    # the directory above doesn't exist
+    pass
+```
+
+![Constrained layout guide：図12](./img/constrainedlayout_guide-12.png)
+
+保存したファイルは次のようになります。
+
+![Figure.legendで作った凡例のある、2つのサブプロットの図](./img/constrained_layout_2b.png)
+
+## パディングと間隔 {/* #padding-and-spacing */}
+
+Axesのあいだのパディングは、横方向は*w_pad*と*wspace*で、縦方向は*h_pad*と*hspace*で制御します。これらは[`set`](https://matplotlib.org/stable/api/layout_engine_api.html#matplotlib.layout_engine.ConstrainedLayoutEngine.set)で変更できます。*w/h_pad*は、Axesの周りの最小の間隔をインチ単位で表します。
+
+```python title="In [13]"
+fig, axs = plt.subplots(2, 2, layout="constrained")
+for ax in axs.flat:
+    example_plot(ax, hide_labels=True)
+fig.get_layout_engine().set(w_pad=4 / 72, h_pad=4 / 72, hspace=0,
+                            wspace=0)
+```
+
+![Constrained layout guide：図13](./img/constrainedlayout_guide-13.png)
+
+サブプロットのあいだの間隔は、さらに*wspace*と*hspace*で設定します。これらは、サブプロットのグループ全体の大きさに対する割合で指定します。これらの値が*w_pad*や*h_pad*より小さい場合は、代わりに固定のパディングが使われます。下の例では、端の間隔は上の例から変わらず、サブプロットのあいだの間隔だけが変わっていることに注意してください。
+
+```python title="In [14]"
+fig, axs = plt.subplots(2, 2, layout="constrained")
+for ax in axs.flat:
+    example_plot(ax, hide_labels=True)
+fig.get_layout_engine().set(w_pad=4 / 72, h_pad=4 / 72, hspace=0.2,
+                            wspace=0.2)
+```
+
+![Constrained layout guide：図14](./img/constrainedlayout_guide-14.png)
+
+列が3つ以上ある場合、*wspace*はそのあいだで分け合われます。ここではwspaceが2つに分けられ、それぞれの列のあいだの*wspace*は0.1になります。
+
+```python title="In [15]"
+fig, axs = plt.subplots(2, 3, layout="constrained")
+for ax in axs.flat:
+    example_plot(ax, hide_labels=True)
+fig.get_layout_engine().set(w_pad=4 / 72, h_pad=4 / 72, hspace=0.2,
+                            wspace=0.2)
+```
+
+![Constrained layout guide：図15](./img/constrainedlayout_guide-15.png)
+
+GridSpecにも、省略可能なキーワード引数*hspace*と*wspace*があり、*constrained layout*で設定したパディングの代わりに使われます。
+
+```python title="In [16]"
+fig, axs = plt.subplots(2, 2, layout="constrained",
+                        gridspec_kw={'wspace': 0.3, 'hspace': 0.2})
+for ax in axs.flat:
+    example_plot(ax, hide_labels=True)
+# this has no effect because the space set in the gridspec trumps the
+# space set in *constrained layout*.
+fig.get_layout_engine().set(w_pad=4 / 72, h_pad=4 / 72, hspace=0.0,
+                            wspace=0.0)
+```
+
+![Constrained layout guide：図16](./img/constrainedlayout_guide-16.png)
+
+### カラーバーのある場合の間隔 {/* #spacing-with-colorbars */}
+
+カラーバーは、親から*pad*の距離だけ離れた場所に置かれます。*pad*は、親（複数の場合もあります）の幅に対する割合です。次のサブプロットまでの間隔は、*w/hspace*で決まります。
+
+```python title="In [17]"
+fig, axs = plt.subplots(2, 2, layout="constrained")
+pads = [0, 0.05, 0.1, 0.2]
+for pad, ax in zip(pads, axs.flat):
+    pc = ax.pcolormesh(arr, **pc_kwargs)
+    fig.colorbar(pc, ax=ax, shrink=0.6, pad=pad)
+    ax.set_xticklabels([])
+    ax.set_yticklabels([])
+    ax.set_title(f'pad: {pad}')
+fig.get_layout_engine().set(w_pad=2 / 72, h_pad=2 / 72, hspace=0.2,
+                            wspace=0.2)
+```
+
+![Constrained layout guide：図17](./img/constrainedlayout_guide-17.png)
+
+## rcParams {/* #rcparams */}
+
+スクリプトまたは`matplotlibrc`ファイルで設定できる[rcParams](https://matplotlib.org/stable/users/explain/customizing.html#customizing-with-dynamic-rc-settings)が5つあります。どれも先頭に`figure.constrained_layout`が付きます。
+
+- *use*：*constrained layout*を使うかどうか。デフォルトはFalseです
+- *w_pad*、*h_pad*：Axesオブジェクトの周りのパディング。インチを表す浮動小数点数で、デフォルトは3./72.インチ（3ポイント）です
+- *wspace*、*hspace*：サブプロットのグループのあいだの間隔。間隔を空けるサブプロットの幅に対する割合を表す浮動小数点数で、デフォルトは0.02です
+
+```python title="In [18]"
+plt.rcParams['figure.constrained_layout.use'] = True
+fig, axs = plt.subplots(2, 2, figsize=(3, 3))
+for ax in axs.flat:
+    example_plot(ax)
+```
+
+![Constrained layout guide：図18](./img/constrainedlayout_guide-18.png)
+
+## GridSpecとの併用 {/* #use-with-gridspec */}
+
+*constrained layout*は、[`subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplots.html#matplotlib.figure.Figure.subplots)、[`subplot_mosaic`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subplot_mosaic.html#matplotlib.figure.Figure.subplot_mosaic)、または[`GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)と[`add_subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_subplot.html#matplotlib.figure.Figure.add_subplot)の組み合わせで使うことを想定しています。
+
+以下の例では、`layout="constrained"`を指定していることに注意してください。
+
+```python title="In [19]"
+plt.rcParams['figure.constrained_layout.use'] = False
+fig = plt.figure(layout="constrained")
+
+gs1 = gridspec.GridSpec(2, 1, figure=fig)
+ax1 = fig.add_subplot(gs1[0])
+ax2 = fig.add_subplot(gs1[1])
+
+example_plot(ax1)
+example_plot(ax2)
+```
+
+![Constrained layout guide：図19](./img/constrainedlayout_guide-19.png)
+
+もっと複雑なgridspecのレイアウトもできます。ここでは、便利な関数[`add_gridspec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_gridspec.html#matplotlib.figure.Figure.add_gridspec)と[`subgridspec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.SubplotSpec.html#matplotlib.gridspec.SubplotSpec.subgridspec)を使います。
+
+```python title="In [20]"
+fig = plt.figure(layout="constrained")
+
+gs0 = fig.add_gridspec(1, 2)
+
+gs1 = gs0[0].subgridspec(2, 1)
+ax1 = fig.add_subplot(gs1[0])
+ax2 = fig.add_subplot(gs1[1])
+
+example_plot(ax1)
+example_plot(ax2)
+
+gs2 = gs0[1].subgridspec(3, 1)
+
+for ss in gs2:
+    ax = fig.add_subplot(ss)
+    example_plot(ax)
+    ax.set_title("")
+    ax.set_xlabel("")
+
+ax.set_xlabel("x-label", fontsize=12)
+```
+
+![Constrained layout guide：図20](./img/constrainedlayout_guide-20.png)
+
+上の例では、左の列と右の列で縦の範囲が揃っていないことに注意してください。2つのグリッドの上端と下端を揃えたい場合は、同じgridspecに入れる必要があります。また、Axesの高さがゼロにつぶれないように、図を大きくする必要もあります。
+
+```python title="In [21]"
+fig = plt.figure(figsize=(4, 6), layout="constrained")
+
+gs0 = fig.add_gridspec(6, 2)
+
+ax1 = fig.add_subplot(gs0[:3, 0])
+ax2 = fig.add_subplot(gs0[3:, 0])
+
+example_plot(ax1)
+example_plot(ax2)
+
+ax = fig.add_subplot(gs0[0:2, 1])
+example_plot(ax, hide_labels=True)
+ax = fig.add_subplot(gs0[2:4, 1])
+example_plot(ax, hide_labels=True)
+ax = fig.add_subplot(gs0[4:, 1])
+example_plot(ax, hide_labels=True)
+fig.suptitle('Overlapping Gridspecs')
+```
+
+![Constrained layout guide：図21](./img/constrainedlayout_guide-21.png)
+
+次の例では、2つのgridspecを使って、カラーバーが片方のpcolorの集まりだけに関係するようにしています。そのため、左の列が右の2つの列より広くなっていることに注意してください。もちろん、サブプロットを同じ大きさにしたいのであれば、必要なgridspecは1つだけです。同じ効果は、[`subfigures`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subfigures.html#matplotlib.figure.Figure.subfigures)を使っても得られます。
+
+```python title="In [22]"
+fig = plt.figure(layout="constrained")
+gs0 = fig.add_gridspec(1, 2, figure=fig, width_ratios=[1, 2])
+gs_left = gs0[0].subgridspec(2, 1)
+gs_right = gs0[1].subgridspec(2, 2)
+
+for gs in gs_left:
+    ax = fig.add_subplot(gs)
+    example_plot(ax)
+axs = []
+for gs in gs_right:
+    ax = fig.add_subplot(gs)
+    pcm = ax.pcolormesh(arr, **pc_kwargs)
+    ax.set_xlabel('x-label')
+    ax.set_ylabel('y-label')
+    ax.set_title('title')
+    axs += [ax]
+fig.suptitle('Nested plots using subgridspec')
+fig.colorbar(pcm, ax=axs)
+```
+
+![Constrained layout guide：図22](./img/constrainedlayout_guide-22.png)
+
+subgridspecを使う代わりに、Matplotlibは現在、[`subfigures`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.subfigures.html#matplotlib.figure.Figure.subfigures)を提供しています。これも*constrained layout*で動作します。
+
+```python title="In [23]"
+fig = plt.figure(layout="constrained")
+sfigs = fig.subfigures(1, 2, width_ratios=[1, 2])
+
+axs_left = sfigs[0].subplots(2, 1)
+for ax in axs_left.flat:
+    example_plot(ax)
+
+axs_right = sfigs[1].subplots(2, 2)
+for ax in axs_right.flat:
+    pcm = ax.pcolormesh(arr, **pc_kwargs)
+    ax.set_xlabel('x-label')
+    ax.set_ylabel('y-label')
+    ax.set_title('title')
+fig.colorbar(pcm, ax=axs_right)
+fig.suptitle('Nested plots using subfigures')
+```
+
+![Constrained layout guide：図23](./img/constrainedlayout_guide-23.png)
+
+## Axesの位置の手動での設定 {/* #manually-setting-axes-positions */}
+
+Axesの位置を手動で設定したほうがよい理由がある場合もあります。[`set_position`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_position.html#matplotlib.axes.Axes.set_position)を手動で呼び出すと、Axesの位置が設定され、*constrained layout*はそのAxesに影響しなくなります。（*constrained layout*は、移動したAxesのための場所を引き続き空けておくことに注意してください。）
+
+```python title="In [24]"
+fig, axs = plt.subplots(1, 2, layout="constrained")
+example_plot(axs[0], fontsize=12)
+axs[1].set_position([0.2, 0.2, 0.4, 0.4])
+```
+
+![Constrained layout guide：図24](./img/constrainedlayout_guide-24.png)
+
+## 縦横比を固定したAxesのグリッド：「compressed」レイアウト {/* #grids-of-fixed-aspect-ratio-axes-compressed-layout */}
+
+*constrained layout*は、Axesの「元の」位置のグリッドに対して働きます。しかし、Axesの縦横比が固定されている場合は、通常は片方の辺が短くなり、短くなった方向に大きな隙間が残ります。次の例では、Axesは正方形ですが、図がかなり横長なので、横方向に隙間があります。
+
+```python title="In [25]"
+fig, axs = plt.subplots(2, 2, figsize=(5, 3),
+                        sharex=True, sharey=True, layout="constrained")
+for ax in axs.flat:
+    ax.imshow(arr)
+fig.suptitle("fixed-aspect plots, layout='constrained'")
+```
+
+![Constrained layout guide：図25](./img/constrainedlayout_guide-25.png)
+
+これを直す分かりやすい方法の1つは、図の大きさをもっと正方形に近づけることです。ただし、隙間をちょうどなくすには試行錯誤が必要です。Axesの単純なグリッドでは、`layout="compressed"`を使えば、その作業を任せられます。
+
+```python title="In [26]"
+fig, axs = plt.subplots(2, 2, figsize=(5, 3),
+                        sharex=True, sharey=True, layout='compressed')
+for ax in axs.flat:
+    ax.imshow(arr)
+fig.suptitle("fixed-aspect plots, layout='compressed'")
+```
+
+![Constrained layout guide：図26](./img/constrainedlayout_guide-26.png)
+
+compressed layoutは、図の大きさや縦横比が変わっても、カラーバーの大きさを、縦横比を固定した親のAxesの大きさに合わせようとします。次の図では、カラーバーが親のAxesより高くなっています。
+
+```python title="In [27]"
+fig, ax = plt.subplots(layout='constrained', figsize=(3, 3))
+pcm = ax.imshow(np.random.randn(10, 10), cmap='viridis')
+ax.set_title("Colorbar with layout='constrained'", fontsize='medium')
+fig.colorbar(pcm, ax=ax)
+```
+
+![Constrained layout guide：図27](./img/constrainedlayout_guide-27.png)
+
+compressed layoutを使うと、カラーバーの高さが親のAxesの高さに一致し、見た目が揃います。
+
+```python title="In [28]"
+fig, ax = plt.subplots(layout='compressed', figsize=(3, 3))
+pcm = ax.imshow(np.random.randn(10, 10), cmap='viridis')
+ax.set_title("Colorbar with layout='compressed'", fontsize='medium')
+fig.colorbar(pcm, ax=ax)
+```
+
+![Constrained layout guide：図28](./img/constrainedlayout_guide-28.png)
+
+Axesがズームインまたはズームアウトされたり、図の大きさが変わったりすると、カラーバーの大きさは親のAxesに合わせて動的に変わります。この動作が望ましいかどうかは、用途によります。
+
+```python title="In [29]"
+fig, ax = plt.subplots(layout='compressed', figsize=(3, 3))
+pcm = ax.imshow(np.random.randn(10, 10), cmap='viridis')
+ax.set_ylim([4, 8])
+ax.set_title("Layout='compressed' with zoom", fontsize='medium')
+fig.colorbar(pcm, ax=ax)
+```
+
+![Constrained layout guide：図29](./img/constrainedlayout_guide-29.png)
+
+## constrained layoutを手動で無効にする {/* #manually-turning-off-constrained-layout */}
+
+*constrained layout*は通常、図を描画するたびにAxesの位置を調整します。*constrained layout*による間隔は使いたいが、その後は更新したくない場合は、最初の描画を行ってから`fig.set_layout_engine('none')`を呼び出します。これは、目盛りラベルの長さが変わる可能性のあるアニメーションで役に立つかもしれません。
+
+ツールバーを使うバックエンドでは、GUIイベントの`ZOOM`と`PAN`のあいだ、*constrained layout*が無効になることに注意してください。これにより、ズームやパンの最中にAxesの位置が変わるのを防ぎます。
+
+## 制限 {/* #limitations */}
+
+### 互換性のない関数 {/* #incompatible-functions */}
+
+*constrained layout*は[`pyplot.subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot.html#matplotlib.pyplot.subplot)でも動作しますが、すべての呼び出しで行と列の数が同じ場合だけです。その理由は、配置の形が同じでない場合、[`pyplot.subplot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot.html#matplotlib.pyplot.subplot)を呼び出すたびに、新しい[`GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)インスタンスと*constrained layout*が作られるからです。したがって、次の例はうまく動作します。
+
+```python title="In [30]"
+fig = plt.figure(layout="constrained")
+
+ax1 = plt.subplot(2, 2, 1)
+ax2 = plt.subplot(2, 2, 3)
+# third Axes that spans both rows in second column:
+ax3 = plt.subplot(2, 2, (2, 4))
+
+example_plot(ax1)
+example_plot(ax2)
+example_plot(ax3)
+plt.suptitle('Homogeneous nrows, ncols')
+```
+
+![Constrained layout guide：図30](./img/constrainedlayout_guide-30.png)
+
+しかし、次の例では、レイアウトがうまくいきません。
+
+```python title="In [31]"
+fig = plt.figure(layout="constrained")
+
+ax1 = plt.subplot(2, 2, 1)
+ax2 = plt.subplot(2, 2, 3)
+ax3 = plt.subplot(1, 2, 2)
+
+example_plot(ax1)
+example_plot(ax2)
+example_plot(ax3)
+plt.suptitle('Mixed nrows, ncols')
+```
+
+![Constrained layout guide：図31](./img/constrainedlayout_guide-31.png)
+
+同様に、[`subplot2grid`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplot2grid.html#matplotlib.pyplot.subplot2grid)にも同じ制限があり、レイアウトをきれいにするには、nrowsとncolsを変えないようにする必要があります。
+
+```python title="In [32]"
+fig = plt.figure(layout="constrained")
+
+ax1 = plt.subplot2grid((3, 3), (0, 0))
+ax2 = plt.subplot2grid((3, 3), (0, 1), colspan=2)
+ax3 = plt.subplot2grid((3, 3), (1, 0), colspan=2, rowspan=2)
+ax4 = plt.subplot2grid((3, 3), (1, 2), rowspan=2)
+
+example_plot(ax1)
+example_plot(ax2)
+example_plot(ax3)
+example_plot(ax4)
+fig.suptitle('subplot2grid')
+```
+
+![Constrained layout guide：図32](./img/constrainedlayout_guide-32.png)
+
+### そのほかの注意 {/* #other-caveats */}
+
+- *constrained layout*が考慮するのは、目盛りラベル、軸ラベル、タイトル、凡例だけです。そのため、ほかのArtistは切り取られたり、重なったりすることがあります。
+- 目盛りラベル、軸ラベル、タイトルに必要な追加の場所は、Axesの元の位置に依存しないと仮定しています。これはたいてい正しいですが、まれにそうでない場合があります。
+- バックエンドによってフォントの描画の仕方に小さな違いがあるため、結果はピクセル単位では一致しません。
+- Axesの境界を越えるAxes座標を使ったArtistをAxesに追加すると、普通でないレイアウトになります。これは、[`add_artist`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.add_artist.html#matplotlib.figure.Figure.add_artist)を使って、Artistを[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)に直接追加すれば避けられます。例については[`ConnectionPatch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.ConnectionPatch.html#matplotlib.patches.ConnectionPatch)を参照してください。
+
+## デバッグ {/* #debugging */}
+
+*constrained layout*は、少し予想外の形で失敗することがあります。制約ソルバーを使っているため、数学的には正しくても、利用者の望むものとはまったく違う解が見つかることがあるのです。よくある失敗は、すべての大きさが、許される最小の値までつぶれてしまうことです。このようなことが起きる理由は、次の2つのどちらかです。
+
+1. 描画を要求した要素のための場所が足りなかった。
+2. バグがある。この場合は、https://github.com/matplotlib/matplotlib/issues でissueを作成してください。
+
+バグがある場合は、外部のデータや（numpy以外の）依存関係を必要としない、それだけで完結した例を付けて報告してください。
+
+## アルゴリズムについて {/* #notes-on-the-algorithm */}
+
+制約のアルゴリズムは比較的単純ですが、図のレイアウトの仕方が複雑なため、いくらか複雑な点があります。
+
+Matplotlibのレイアウトは、[`GridSpec`](https://matplotlib.org/stable/api/_as_gen/matplotlib.gridspec.GridSpec.html#matplotlib.gridspec.GridSpec)クラスによるgridspecを使って行われます。gridspecは、図を行と列に論理的に分割したもので、それらの行と列にあるAxesの相対的な幅を、*width_ratios*と*height_ratios*で設定します。
+
+*constrained layout*では、それぞれのgridspecに*layoutgrid*が関連付けられます。*layoutgrid*には、列ごとに`left`と`right`の変数、行ごとに`bottom`と`top`の変数があり、さらに左、右、下、上のそれぞれに余白があります。それぞれの行では、その行のすべての装飾が収まるまで、上下の余白が広げられます。列と左右の余白も同様です。
+
+### 単純な場合：Axesが1つ {/* #simple-case-one-axes */}
+
+Axesが1つの場合、レイアウトは単純です。図には、1列と1行からなる親のlayoutgridが1つあり、Axesを含むgridspecには、これも1行と1列からなる子のlayoutgridがあります。Axesのそれぞれの側に「装飾」のための場所が確保されます。コードでは、`do_constrained_layout()`の中の次のような処理で行われます。
+
+```python
+gridspec._layoutgrid[0, 0].edit_margin_min('left',
+      -bbox.x0 + pos.x0 + w_pad)
+```
+
+ここで、`bbox`はAxesをちょうど囲む境界ボックスで、`pos`はその位置です。4つの余白がAxesの装飾を囲んでいることに注意してください。
+
+```python title="In [33]"
+from matplotlib._layoutgrid import plot_children
+
+fig, ax = plt.subplots(layout="constrained")
+example_plot(ax, fontsize=24)
+plot_children(fig)
+```
+
+![Constrained layout guide：図33](./img/constrainedlayout_guide-33.png)
+
+### 単純な場合：Axesが2つ {/* #simple-case-two-axes */}
+
+複数のAxesがある場合、それらのレイアウトは単純な形で結び付けられます。この例では、左のAxesの装飾は右のものよりずっと大きいですが、下の余白は共有されており、大きいほうのxラベルが収まるだけの大きさになっています。共有されている上の余白も同様です。左と右の余白は共有されていないので、異なっていてもかまいません。
+
+```python title="In [34]"
+fig, ax = plt.subplots(1, 2, layout="constrained")
+example_plot(ax[0], fontsize=32)
+example_plot(ax[1], fontsize=8)
+plot_children(fig)
+```
+
+![Constrained layout guide：図34](./img/constrainedlayout_guide-34.png)
+
+### 2つのAxesとカラーバー {/* #two-axes-and-colorbar */}
+
+カラーバーは、親のlayoutgridのセルの余白を広げる、もう1つの要素にすぎません。
+
+```python title="In [35]"
+fig, ax = plt.subplots(1, 2, layout="constrained")
+im = ax[0].pcolormesh(arr, **pc_kwargs)
+fig.colorbar(im, ax=ax[0], shrink=0.6)
+im = ax[1].pcolormesh(arr, **pc_kwargs)
+plot_children(fig)
+```
+
+![Constrained layout guide：図35](./img/constrainedlayout_guide-35.png)
+
+### Gridspecに関連付けたカラーバー {/* #colorbar-associated-with-a-gridspec */}
+
+カラーバーがグリッドの複数のセルに属する場合は、それぞれのセルの余白を大きくします。
+
+```python title="In [36]"
+fig, axs = plt.subplots(2, 2, layout="constrained")
+for ax in axs.flat:
+    im = ax.pcolormesh(arr, **pc_kwargs)
+fig.colorbar(im, ax=axs, shrink=0.6)
+plot_children(fig)
+```
+
+![Constrained layout guide：図36](./img/constrainedlayout_guide-36.png)
+
+### 大きさの異なるAxes {/* #uneven-sized-axes */}
+
+GridspecのレイアウトでAxesの大きさを不揃いにする方法は2つあります。Gridspecの複数の行や列にまたがるように指定する方法と、幅と高さの比を指定する方法です。
+
+ここでは、1つ目の方法を使います。中央の`top`と`bottom`の余白が、左の列の影響を受けないことに注意してください。これはアルゴリズムの意図的な判断で、右側の2つのAxesの高さは同じになりますが、左のAxesの高さの1/2にはなりません。これは、*constrained layout*を使わないときの`gridspec`の動作と一致しています。
+
+```python title="In [37]"
+fig = plt.figure(layout="constrained")
+gs = gridspec.GridSpec(2, 2, figure=fig)
+ax = fig.add_subplot(gs[:, 0])
+im = ax.pcolormesh(arr, **pc_kwargs)
+ax = fig.add_subplot(gs[0, 1])
+im = ax.pcolormesh(arr, **pc_kwargs)
+ax = fig.add_subplot(gs[1, 1])
+im = ax.pcolormesh(arr, **pc_kwargs)
+plot_children(fig)
+```
+
+![Constrained layout guide：図37](./img/constrainedlayout_guide-37.png)
+
+工夫が必要な場合の1つは、余白の幅を制約するArtistがまったくない場合です。下の例では、列0の右の余白と列3の左の余白には、幅を決めるArtistがありません。そこで、Artistのある余白の幅のうち、最大のものを使います。これにより、すべてのAxesが同じ大きさになります。
+
+```python title="In [38]"
+fig = plt.figure(layout="constrained")
+gs = fig.add_gridspec(2, 4)
+ax00 = fig.add_subplot(gs[0, 0:2])
+ax01 = fig.add_subplot(gs[0, 2:])
+ax10 = fig.add_subplot(gs[1, 1:3])
+example_plot(ax10, fontsize=14)
+plot_children(fig)
+plt.show()
+```
+
+![Constrained layout guide：図38](./img/constrainedlayout_guide-38.png)

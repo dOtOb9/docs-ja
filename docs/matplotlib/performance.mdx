@@ -1,0 +1,101 @@
+---
+title: "性能"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/performance.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/artists/performance.html" />
+
+対話モードでデータを調べる場合も、プログラムで大量のプロットを保存する場合も、描画の性能が処理の流れの中で厄介なボトルネックになることがあります。Matplotlibには、プロットの見た目が（設定できる許容範囲内で）わずかに変わる代わりに、描画時間を大幅に短縮する方法がいくつかあります。描画時間の短縮に使える方法は、作成するプロットの種類によって異なります。
+
+## 線分の単純化 {/* #line-segment-simplification */}
+
+線分のあるプロット（典型的な折れ線グラフ、多角形の輪郭など）では、[`rcParams["path.simplify"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify)（デフォルト：`True`）と[`rcParams["path.simplify_threshold"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify-threshold)（デフォルト：`0.111111111111`）で描画の性能を制御できます。これらは、たとえば`matplotlibrc`ファイルで定義できます（`matplotlibrc`ファイルについて詳しくは[スタイルシートとrcParamsによるMatplotlibのカスタマイズ](https://matplotlib.org/stable/users/explain/customizing.html#customizing)を参照）。[`rcParams["path.simplify"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify)（デフォルト：`True`）は、線分をそもそも単純化するかどうかを示すブール値です。[`rcParams["path.simplify_threshold"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-path-simplify-threshold)（デフォルト：`0.111111111111`）は、線分をどの程度単純化するかを制御します。しきい値が高いほど、描画が速くなります。
+
+次のスクリプトは、最初に単純化なしでデータを表示し、次に同じデータを単純化して表示します。両方を操作してみてください。
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+
+# Setup, and create the data to plot
+y = np.random.rand(100000)
+y[50000:] *= 2
+y[np.geomspace(10, 50000, 400).astype(int)] = -1
+mpl.rcParams['path.simplify'] = True
+
+mpl.rcParams['path.simplify_threshold'] = 0.0
+plt.plot(y)
+plt.show()
+
+mpl.rcParams['path.simplify_threshold'] = 1.0
+plt.plot(y)
+plt.show()
+```
+
+Matplotlibの現在のデフォルトは、控えめな単純化のしきい値`1/9`です。デフォルトの設定で別の値を使うには、`matplotlibrc`ファイルを変更します。または、対話的な描画用のスタイル（単純化を最大にする）と、出版品質の描画用のスタイル（単純化を最小にする）を新しく作り、必要に応じて有効にすることもできます。その方法については[スタイルシートとrcParamsによるMatplotlibのカスタマイズ](https://matplotlib.org/stable/users/explain/customizing.html#customizing)を参照してください。
+
+単純化は、線分を1つのベクトルに順次まとめていくことで行われます。次の線分からベクトルまでの垂直距離（表示座標の空間で測ったもの）が、`path.simplify_threshold`パラメータより大きくなるまで続けます。
+
+:::note
+
+線分の単純化の方法は、バージョン2.1で変更されました。2.1より前でも、これらのパラメータによって描画時間は改善しますが、バージョン2.1以降では、ある種のデータの描画時間が大幅に改善します。
+
+:::
+
+## マーカーの間引き {/* #marker-subsampling */}
+
+マーカーも単純化できますが、線分ほど確実ではありません。マーカーの間引きは、[`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)オブジェクトでのみ（`markevery`プロパティを通じて）使えます。[`pyplot.plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.plot.html#matplotlib.pyplot.plot)や[`Axes.plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html#matplotlib.axes.Axes.plot)のように、[`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)の構築のパラメータが渡されるところでは、`markevery`パラメータを使えます。
+
+```python
+plt.plot(x, y, markevery=10)
+```
+
+`markevery`引数では、単純な間引きか、（*x*軸に沿って）等間隔に近い間引きができます。詳しくは[markeveryのデモ](https://matplotlib.org/stable/gallery/lines_bars_and_markers/markevery_demo.html)を参照してください。
+
+## 線を小さなまとまりに分割する {/* #splitting-lines-into-smaller-chunks */}
+
+Aggバックエンドを使っている場合（[バックエンドとは](./backends.mdx#what-is-a-backend)を参照）は、[`rcParams["agg.path.chunksize"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-agg-path-chunksize)（デフォルト：`0`）を利用できます。これにより、まとまりの大きさ（チャンクサイズ）を指定できます。頂点の数がそれより多い線は、それぞれの頂点の数が`agg.path.chunksize`以下の複数の線に分割されます。（`agg.path.chunksize`がゼロの場合は、分割しません。）ある種のデータでは、線を適切な大きさに分割すると、描画時間を大幅に短縮できます。
+
+次のスクリプトは、最初にチャンクサイズの制限なしでデータを表示し、次に同じデータをチャンクサイズ10,000で表示します。違いは図が大きいときに最もよく分かるので、GUIを最大化してから操作してみてください。
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+mpl.rcParams['path.simplify_threshold'] = 1.0
+
+# Setup, and create the data to plot
+y = np.random.rand(100000)
+y[50000:] *= 2
+y[np.geomspace(10, 50000, 400).astype(int)] = -1
+mpl.rcParams['path.simplify'] = True
+
+mpl.rcParams['agg.path.chunksize'] = 0
+plt.plot(y)
+plt.show()
+
+mpl.rcParams['agg.path.chunksize'] = 10000
+plt.plot(y)
+plt.show()
+```
+
+## 凡例 {/* #legends */}
+
+Axesの凡例のデフォルトの動作では、データの点をできるだけ覆わない位置を探します（`loc='best'`）。データの点が多い場合、この計算にはとても時間がかかることがあります。その場合は、特定の位置を指定するとよいでしょう。
+
+## *fast*スタイルを使う {/* #using-the-fast-style */}
+
+*fast*スタイルを使うと、大量のデータの描画を速くするために、単純化と分割のパラメータを適切な設定に自動的に変えられます。次のコードで有効になります。
+
+```python
+import matplotlib.style as mplstyle
+mplstyle.use('fast')
+```
+
+とても軽いので、ほかのスタイルと一緒に使えます。ほかのスタイルに設定を上書きされないように、fastスタイルは必ず最後に適用してください。
+
+```python
+mplstyle.use(['dark_background', 'ggplot', 'fast'])
+```

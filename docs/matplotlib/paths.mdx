@@ -1,0 +1,190 @@
+---
+title: "パスのチュートリアル"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/paths.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/artists/paths.html" />
+
+Matplotlibの可視化でパスを定義する方法を説明します。
+
+[`matplotlib.patches`](https://matplotlib.org/stable/api/patches_api.html#module-matplotlib.patches)のすべてのオブジェクトの土台にあるのは[`Path`](https://matplotlib.org/stable/api/path_api.html#matplotlib.path.Path)です。これは、moveto、lineto、curvetoという標準的なコマンドの組をサポートし、線分とスプラインからなる単純な輪郭や複合的な輪郭を描けます。`Path`は、(x, y)の頂点の(N, 2)の配列と、長さNのパスコードの配列を使ってインスタンス化します。たとえば、(0, 0)から(1, 1)までの単位長方形を描くには、次のコードを使います。
+
+```python title="In [1]"
+import numpy as np
+
+import matplotlib.pyplot as plt
+
+import matplotlib.patches as patches
+from matplotlib.path import Path
+
+verts = [
+   (0., 0.),  # left, bottom
+   (0., 1.),  # left, top
+   (1., 1.),  # right, top
+   (1., 0.),  # right, bottom
+   (0., 0.),  # ignored
+]
+
+codes = [
+    Path.MOVETO,
+    Path.LINETO,
+    Path.LINETO,
+    Path.LINETO,
+    Path.CLOSEPOLY,
+]
+
+path = Path(verts, codes)
+
+fig, ax = plt.subplots()
+patch = patches.PathPatch(path, facecolor='orange', lw=2)
+ax.add_patch(patch)
+ax.set_xlim(-2, 2)
+ax.set_ylim(-2, 2)
+plt.show()
+```
+
+![Path Tutorial：図1](./img/paths-01.png)
+
+次のパスコードが認識されます。
+
+| コード | 頂点 | 説明 |
+| --- | --- | --- |
+| `STOP` | 1（無視される） | パス全体の終わりを示す印（現在は不要で、無視される）。 |
+| `MOVETO` | 1 | ペンを持ち上げて、指定した頂点に移動する。 |
+| `LINETO` | 1 | 現在の位置から、指定した頂点まで線を引く。 |
+| `CURVE3` | 2：制御点1つ、終点1つ | 現在の位置から、指定した制御点を使って、指定した終点まで2次ベジェ曲線を引く。 |
+| `CURVE4` | 3：制御点2つ、終点1つ | 現在の位置から、指定した制御点を使って、指定した終点まで3次ベジェ曲線を引く。 |
+| `CLOSEPOLY` | 1（点自体は無視される） | 現在の折れ線の始点まで線分を引く。 |
+
+## ベジェ曲線の例 {/* #bezier-example */}
+
+パスの構成要素の中には、指定するために複数の頂点が必要なものがあります。たとえば、CURVE3は制御点1つと終点1つを持つ[ベジェ](https://en.wikipedia.org/wiki/B%C3%A9zier_curve)曲線で、CURVE4には2つの制御点と終点のための3つの頂点があります。下の例は、CURVE4のベジェスプラインを示しています。ベジェ曲線は、始点、2つの制御点、終点の凸包の中に収まります。
+
+```python title="In [2]"
+verts = [
+   (0., 0.),   # P0
+   (0.2, 1.),  # P1
+   (1., 0.8),  # P2
+   (0.8, 0.),  # P3
+]
+
+codes = [
+    Path.MOVETO,
+    Path.CURVE4,
+    Path.CURVE4,
+    Path.CURVE4,
+]
+
+path = Path(verts, codes)
+
+fig, ax = plt.subplots()
+patch = patches.PathPatch(path, facecolor='none', lw=2)
+ax.add_patch(patch)
+
+xs, ys = zip(*verts)
+ax.plot(xs, ys, 'x--', lw=2, color='black', ms=10)
+
+ax.text(-0.05, -0.05, 'P0')
+ax.text(0.15, 1.05, 'P1')
+ax.text(1.05, 0.85, 'P2')
+ax.text(0.85, -0.05, 'P3')
+
+ax.set_xlim(-0.1, 1.1)
+ax.set_ylim(-0.1, 1.1)
+plt.show()
+```
+
+![Path Tutorial：図2](./img/paths-02.png)
+
+## 複合パス {/* #compound-paths */}
+
+Matplotlibの単純なパッチのプリミティブ（Rectangle、Circle、Polygonなど）は、すべて単純なパスで実装されています。[`hist`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.hist.html#matplotlib.axes.Axes.hist)や[`bar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.bar.html#matplotlib.axes.Axes.bar)のように、多数のプリミティブ（たとえば多数のRectangle）を作る描画関数は、通常、複合パスを使うともっと効率よく実装できます。`bar`が複合パスではなく長方形のリストを作るのは、主に歴史的な理由です。[`Path`](https://matplotlib.org/stable/api/path_api.html#matplotlib.path.Path)のコードは比較的新しく、`bar`のほうが先にありました。今から変更することもできますが、古いコードが動かなくなってしまいます。そこでここでは、アニメーションする棒グラフを作る場合など、効率のために自分のコードで必要になったときに備えて、barの機能を置き換える複合パスの作り方を説明します。
+
+ヒストグラムの棒ごとに長方形を作って、ヒストグラムを描きます。長方形の幅はビンの幅で、高さはそのビンにあるデータの点の数です。まず、正規分布に従う乱数のデータを作り、ヒストグラムを計算します。NumPyはビンの中心ではなく端を返すので、下の例では、`bins`の長さが`n`の長さより1つ大きくなります。
+
+```python
+# histogram our data with numpy
+data = np.random.randn(1000)
+n, bins = np.histogram(data, 100)
+```
+
+次に、長方形の角を取り出します。下の`left`や`bottom`などの配列の長さは、どれも`len(n)`です。ここで、`n`はヒストグラムの棒ごとの度数の配列です。
+
+```python
+# get the corners of the rectangles for the histogram
+left = np.array(bins[:-1])
+right = np.array(bins[1:])
+bottom = np.zeros(len(left))
+top = bottom + n
+```
+
+次に、複合パスを組み立てます。複合パスは、長方形ごとの`MOVETO`、`LINETO`、`CLOSEPOLY`の並びからなります。1つの長方形につき、頂点が5つ必要です。`MOVETO`に1つ、`LINETO`に3つ、`CLOSEPOLY`に1つです。上の表にあるように、CLOSEPOLYの頂点は無視されますが、コードと頂点の対応を保つために、それでも必要です。
+
+```python
+nverts = nrects*(1+3+1)
+verts = np.zeros((nverts, 2))
+codes = np.ones(nverts, int) * path.Path.LINETO
+codes[0::5] = path.Path.MOVETO
+codes[4::5] = path.Path.CLOSEPOLY
+verts[0::5, 0] = left
+verts[0::5, 1] = bottom
+verts[1::5, 0] = left
+verts[1::5, 1] = top
+verts[2::5, 0] = right
+verts[2::5, 1] = top
+verts[3::5, 0] = right
+verts[3::5, 1] = bottom
+```
+
+あとは、パスを作り、[`PathPatch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.PathPatch.html#matplotlib.patches.PathPatch)に付けて、Axesに追加するだけです。
+
+```python
+barpath = path.Path(verts, codes)
+patch = patches.PathPatch(barpath, facecolor='green',
+  edgecolor='yellow', alpha=0.5)
+ax.add_patch(patch)
+```
+
+```python title="In [3]"
+fig, ax = plt.subplots()
+# Fixing random state for reproducibility
+np.random.seed(19680801)
+
+# histogram our data with numpy
+data = np.random.randn(1000)
+n, bins = np.histogram(data, 100)
+
+# get the corners of the rectangles for the histogram
+left = np.array(bins[:-1])
+right = np.array(bins[1:])
+bottom = np.zeros(len(left))
+top = bottom + n
+nrects = len(left)
+
+nverts = nrects*(1+3+1)
+verts = np.zeros((nverts, 2))
+codes = np.full(nverts, Path.LINETO, dtype=int)
+codes[0::5] = Path.MOVETO
+codes[4::5] = Path.CLOSEPOLY
+verts[0::5, 0] = left
+verts[0::5, 1] = bottom
+verts[1::5, 0] = left
+verts[1::5, 1] = top
+verts[2::5, 0] = right
+verts[2::5, 1] = top
+verts[3::5, 0] = right
+verts[3::5, 1] = bottom
+
+barpath = Path(verts, codes)
+patch = patches.PathPatch(barpath, facecolor='green',
+                          edgecolor='yellow', alpha=0.5)
+ax.add_patch(patch)
+
+ax.set_xlim(left[0], right[-1])
+ax.set_ylim(bottom.min(), top.max())
+
+plt.show()
+```
+
+![Path Tutorial：図3](./img/paths-03.png)

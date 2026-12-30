@@ -1,0 +1,239 @@
+---
+title: "対話的な図"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/interactive.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/figure/interactive.html" />
+
+プロットを調べるとき、対話的に操作できることはとても役に立ちます。MatplotlibのGUIウィンドウに組み込まれているパンとズームのツールやマウス位置のツールで十分なことも多いですが、イベントシステムを使って、独自のデータ探索ツールを作ることもできます。
+
+:::info[関連項目]
+
+[Figure入門](./figure_intro.mdx)
+
+:::
+
+Matplotlibには、いくつものGUIツールキット（Qt、Tk、Wx、GTK、macOS、JavaScript）に結び付く[バックエンド](./backends.mdx#what-is-a-backend)が付属しています。また、サードパーティーのパッケージが[kivy](https://github.com/kivy-garden/garden.matplotlib)や[Jupyter Lab](https://matplotlib.org/ipympl)へのバインディングを提供しています。図がマウス、キーボード、描画のイベントに反応するには、GUIのイベントループが対話的なプロンプトに統合されている必要があります。IPythonを使うことをおすすめします（[下](#ipython-integration)を参照）。
+
+[`pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)モジュールは、対話的なツール、ツールバー、ツールチップ、[キーバインド](#navigation-keyboard-shortcuts)のある図を明示的に作るための関数を提供します。
+
+- [`pyplot.figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.figure.html#matplotlib.pyplot.figure)：新しい空の[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)を作るか、既存の図を選択します
+- [`pyplot.subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)：新しい[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)を作り、[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)のグリッドで満たします
+- [`pyplot.gcf`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.gcf.html#matplotlib.pyplot.gcf)：現在の[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)を取得します。pyplotの図のスタックに現在の図がない場合は、新しい図を作ります
+- [`pyplot.gca`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.gca.html#matplotlib.pyplot.gca)：現在の[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)を取得します。Figureに現在のAxesがない場合は、新しいAxesを作ります
+
+[`pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)のほとんどすべての関数は、必要に応じて現在の[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)や[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)に処理を渡します（なければ作ります）。
+
+Matplotlibは、[`pyplot.figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.figure.html#matplotlib.pyplot.figure)や[`pyplot.subplots`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html#matplotlib.pyplot.subplots)で作った、開いている図すべてへの参照を保持します。そのため、図がガベージコレクションされることはありません。[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)は、[`pyplot.close`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.close.html#matplotlib.pyplot.close)を使って個別に閉じ、[`pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)から登録を解除できます。開いている[`Figure`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.html#matplotlib.figure.Figure)は、`plt.close('all')`ですべて閉じられます。
+
+:::info[関連項目]
+
+Matplotlibのイベントシステムと、統合されたイベントループについて詳しくは、次を参照してください。
+
+- [対話的な図と非同期プログラミング](https://matplotlib.org/stable/users/explain/figure/interactive_guide.html#interactive-figures-and-eventloops)
+- [イベント処理とピッキング](https://matplotlib.org/stable/users/explain/figure/event_handling.html#id1)
+
+:::
+
+## IPythonとの統合 {/* #ipython-integration */}
+
+対話的なシェルとしては、IPythonをおすすめします。（改良されたタブ補完、マジック、複数行の編集などの）豊富な機能に加えて、GUIツールキットのイベントループがコマンドラインと正しく統合されるようにしてくれます（[コマンドプロンプトとの統合](https://matplotlib.org/stable/users/explain/figure/interactive_guide.html#cp-integration)を参照）。
+
+この例では、IPythonのプロンプトから図を作って変更します。図はQtAggのGUIウィンドウに表示されます。統合を設定して[対話モード](#interactive-mode)を有効にするには、`%matplotlib`マジックを使います。
+
+```python title="In [1]"
+%matplotlib
+```
+
+```text title="Out[1]"
+Using matplotlib backend: QtAgg
+```
+
+```python title="In [2]"
+import matplotlib.pyplot as plt
+```
+
+新しい図のウィンドウを作ります。
+
+```python title="In [3]"
+fig, ax = plt.subplots()
+```
+
+データの折れ線グラフをウィンドウに追加します。
+
+```python title="In [4]"
+ln, = ax.plot(range(5))
+```
+
+線の色を青からオレンジに変えます。
+
+```python title="In [5]"
+ln.set_color('orange')
+```
+
+プロットの自動的な再描画を無効にしたい場合は、次のようにします。
+
+```python title="In [6]"
+plt.ioff()
+```
+
+プロットの自動的な再描画をもう一度有効にしたい場合は、次のようにします。
+
+```python title="In [7]"
+plt.ion()
+```
+
+`Matplotlib`と`IPython`の最近のバージョンでは、[`matplotlib.pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)をインポートして[`pyplot.ion`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.ion.html#matplotlib.pyplot.ion)を呼び出すだけで十分です。`%`マジックを使う方法は、MatplotlibとIPythonのすべてのバージョンで動作することが保証されています。
+
+## 対話モード {/* #interactive-mode */}
+
+| 関数 | 説明 |
+| --- | --- |
+| [`pyplot.ion`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.ion.html#matplotlib.pyplot.ion) | 対話モードを有効にする |
+| [`pyplot.ioff`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.ioff.html#matplotlib.pyplot.ioff) | 対話モードを無効にする |
+| [`pyplot.isinteractive`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.isinteractive.html#matplotlib.pyplot.isinteractive) | 描画コマンドのたびにプロットが更新されるかどうかを返す |
+
+| 関数 | 説明 |
+| --- | --- |
+| [`pyplot.show`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show) | 開いているすべての図を表示する |
+| [`pyplot.pause`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.pause.html#matplotlib.pyplot.pause) | GUIのイベントループを*interval*秒間実行する |
+
+対話モードは、次のことを制御します。
+
+- 作成した図が自動的に表示されるかどうか
+- Artistを変更すると、既存の図が自動的に再描画されるかどうか
+- 引数なしで[`pyplot.show()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show)を呼び出したときに、すぐに戻るか、すべての図が閉じられたあとで戻るか
+
+対話モードの場合は、次のようになります。
+
+- 新しく作った図は、すぐに表示されます
+- 要素が変更されると、図が自動的に再描画されます
+- [`pyplot.show()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show)は、図を表示してすぐに戻ります
+
+対話モードでない場合は、次のようになります。
+
+- 新しく作った図や図の変更は、次のどれかが行われるまで表示されません
+
+  - [`pyplot.show()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show)が呼び出される
+  - [`pyplot.pause()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.pause.html#matplotlib.pyplot.pause)が呼び出される
+  - [`FigureCanvasBase.flush_events()`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.FigureCanvasBase.flush_events)が呼び出される
+
+- [`pyplot.show()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show)はGUIのイベントループを実行し、すべてのプロットのウィンドウが閉じられるまで戻りません
+
+非対話モードの場合（または、非対話モードのあいだに図を作った場合）、ウィンドウを画面に表示するために[`pyplot.show`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.show.html#matplotlib.pyplot.show)を明示的に呼び出す必要があることがあります。GUIのイベントループを決まった時間だけ実行したい場合は、[`pyplot.pause`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.pause.html#matplotlib.pyplot.pause)を使えます。これは、`time.sleep`を呼び出したときのようにコードの進行を止め、現在のウィンドウが表示され、必要なら再描画されるようにし、指定した時間だけGUIのイベントループを実行します。
+
+GUIのイベントループがコマンドプロンプトに統合されていることと、図が対話モードであることは、互いに独立しています。イベントループの統合を用意せずに[`pyplot.ion`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.ion.html#matplotlib.pyplot.ion)を使おうとすると、図は現れますが、プロンプトが入力を待っているあいだは対話的に操作できません。パンやズームはできず、図が描画されないことさえあります（ウィンドウが黒や透明に見えたり、その下のデスクトップのスナップショットのように見えたりすることがあります）。逆に、イベントループの統合を設定しておけば、pyplotの「対話モード」に関係なく、プロンプトで入力を待っているあいだも、表示された図は操作に反応します。
+
+対話モードの設定とイベントループの統合がどの組み合わせでも、`pyplot.show(block=True)`や[`pyplot.pause`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.pause.html#matplotlib.pyplot.pause)を使うか、ほかの方法でGUIのメインループを実行すれば、図は操作に反応します。
+
+:::warning[警告]
+
+[`Figure.show`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.show.html#matplotlib.figure.Figure.show)を使うと、イベントループを開始せず、対話モードにもせずに、図を画面に表示できます。これは（GUIツールキットによっては）うまくいくかもしれませんが、操作に反応しない図になる可能性が高いです。
+
+:::
+
+## デフォルトのUI {/* #default-ui */}
+
+[`~pyplot`](https://matplotlib.org/stable/api/pyplot_summary.html#module-matplotlib.pyplot)が作るウィンドウには、ナビゲーションボタンと、カーソルが指しているデータの値の表示がある、対話的なツールバーが付いています。
+
+## 対話的なナビゲーション {/* #interactive-navigation */}
+
+![Matplotlibの図のウィンドウのナビゲーションツールバー](./img/toolbar.png)
+
+すべての図のウィンドウにはナビゲーションツールバーがあり、これを使ってデータセットの中を移動できます。
+
+![Homeボタンのアイコン](./img/home_large.png) ![Backボタンのアイコン](./img/back_large.png) ![Forwardボタンのアイコン](./img/forward_large.png)
+
+**`Home`、`Forward`、`Back`ボタン**
+
+ウェブブラウザーのホーム、進む、戻るの操作に似ています。`Forward`と`Back`は、前に定義した表示のあいだを行き来するために使います。パンボタンやズームボタンを使って、すでにどこかに移動していなければ、意味はありません。ウェブブラウザーで、新しいページを訪れる前に`Back`をクリックしたり、ページに戻る前に`Forward`をクリックしたりするようなもので、何も起こりません。`Home`は、データの最初のデフォルトの表示に戻します。
+
+![Pan/Zoomボタンのアイコン](./img/move_large.png)
+
+**`Pan/Zoom`ボタン**
+
+このボタンには、パンとズームの2つのモードがあります。`Pan/Zoom`ボタンをクリックしてパンとズームを有効にし、マウスをAxesの上のどこかに置きます。マウスの左ボタンを押したまま、新しい位置までドラッグすると、図がパンします。ボタンを離すと、押した点の下にあったデータが、離した点に移動します。パンのあいだに「x」または「y」を押すと、動きがそれぞれx軸またはy軸に制限されます。マウスの右ボタンを押して新しい位置までドラッグすると、ズームします。x軸は、右への動きに比例してズームインし、左への動きに比例してズームアウトします。y軸と上下の動きも同様です（上でズームイン、下でズームアウト）。ズームを始めたときにマウスの下にあった点は動かないので、その点を中心に好きなだけズームインやズームアウトができます。修飾キーの「x」、「y」、「CONTROL」を使うと、ズームをそれぞれx軸だけ、y軸だけ、縦横比を保ったズームに制限できます。
+
+極座標のプロットでは、パンとズームの動作が異なります。マウスの左ボタンで、動径軸のラベルをドラッグできます。マウスの右ボタンで、動径のスケールをズームインまたはズームアウトできます。
+
+![Zoom-to-Rectangleボタンのアイコン](./img/zoom_to_rect_large.png)
+
+**`Zoom-to-Rectangle`ボタン**
+
+マウスをAxesの上のどこかに置き、マウスのボタンを押します。ボタンを押したまま新しい位置までドラッグして、長方形の領域を定めます。マウスの左ボタンを使うと、Axesの表示範囲が、定めた領域にズームインします。マウスの右ボタンを使うと、Axesの表示範囲がズームアウトし、元のAxesが定めた領域に収まります。
+
+![Subplot-configurationボタンのアイコン](./img/subplots_large.png)
+
+**`Subplot-configuration`ボタン**
+
+このボタンは、サブプロットの外観を設定するために使います。サブプロットの左、右、上、下の側や、行のあいだ、列のあいだの間隔を、伸ばしたり縮めたりできます。
+
+![Saveボタンのアイコン](./img/filesave_large.png)
+
+**`Save`ボタン**
+
+このボタンをクリックすると、ファイルの保存ダイアログが開きます。`png`、`ps`、`eps`、`svg`、`pdf`の拡張子でファイルを保存できます。
+
+### ナビゲーションのキーボードショートカット {/* #navigation-keyboard-shortcuts */}
+
+デフォルトで、便利なキーバインドがいくつも登録されています。次の表はデフォルトのキーの一覧です。[matplotlibrc](https://matplotlib.org/stable/users/explain/customizing.html#customizing)を使って上書きできます。
+
+| コマンド | デフォルトのキーバインドとrcParam |
+| --- | --- |
+| ホーム／リセット | [`rcParams["keymap.home"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-home)（デフォルト：`['h', 'r', 'home']`） |
+| 戻る | [`rcParams["keymap.back"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-back)（デフォルト：`['left', 'c', 'backspace', 'MouseButton.BACK']`） |
+| 進む | [`rcParams["keymap.forward"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-forward)（デフォルト：`['right', 'v', 'MouseButton.FORWARD']`） |
+| パン／ズーム | [`rcParams["keymap.pan"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-pan)（デフォルト：`['p']`） |
+| 長方形へのズーム | [`rcParams["keymap.zoom"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-zoom)（デフォルト：`['o']`） |
+| 保存 | [`rcParams["keymap.save"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-save)（デフォルト：`['s', 'ctrl+s']`） |
+| 全画面表示の切り替え | [`rcParams["keymap.fullscreen"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-fullscreen)（デフォルト：`['f', 'ctrl+f']`） |
+| 主グリッドの切り替え | [`rcParams["keymap.grid"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-grid)（デフォルト：`['g']`） |
+| 補助グリッドの切り替え | [`rcParams["keymap.grid_minor"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-grid-minor)（デフォルト：`['G']`） |
+| x軸のスケールの切り替え（対数／線形） | [`rcParams["keymap.xscale"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-xscale)（デフォルト：`['k', 'L']`） |
+| y軸のスケールの切り替え（対数／線形） | [`rcParams["keymap.yscale"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-yscale)（デフォルト：`['l']`） |
+| Figureを閉じる | [`rcParams["keymap.quit"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-keymap-quit)（デフォルト：`['ctrl+w', 'cmd+w', 'q']`） |
+| パン／ズームをx軸に制限 | マウスでパン／ズームするときに**x**を押し続ける |
+| パン／ズームをy軸に制限 | マウスでパン／ズームするときに**y**を押し続ける |
+| 縦横比を保つ | マウスでパン／ズームするときに**CONTROL**を押し続ける |
+
+## そのほかのPythonプロンプト {/* #other-python-prompts */}
+
+対話モードは、デフォルトのPythonプロンプトでも使えます。
+
+```python title="In [8]"
+import matplotlib.pyplot as plt
+plt.ion()
+```
+
+ただし、これだけではイベントフックが正しく導入されるとは限らず、図が操作に反応しないことがあります。詳しくは、使っているGUIツールキットのドキュメントを参照してください。
+
+### Jupyter Notebook / JupyterLab {/* #jupyter-notebooks-jupyterlab */}
+
+「classic」ノートブックやJupyter Labで対話的な図を使うには、**ipywidget**フレームワークを使う[ipympl](https://matplotlib.org/ipympl)バックエンド（別途インストールが必要）を使います。`ipympl`をインストールしてある場合は、次のマジックで選択して有効にします。
+
+```python
+%matplotlib widget
+```
+
+classicノートブック（つまり`notebook<7`）だけを使えばよい場合は、次のマジックを使えます。
+
+```python
+%matplotlib notebook
+```
+
+これは、Matplotlibが提供する[`backend_nbagg`](https://matplotlib.org/stable/api/backend_nbagg_api.html#module-matplotlib.backends.backend_nbagg)バックエンドを使います。ただし、nbaggはJupyter Labでは動作しません。
+
+:::note
+
+ここで説明している対話的な機能を使うには、対話的なバックエンドを使っていなければなりません。ノートブックのデフォルトのバックエンドであるinlineバックエンドは、対話的ではありません。`ipykernel.pylab.backend_inline`は、セルが実行されたときに図を一度だけ描画し、静的な画像をノートブックに挿入します。画像は静的なので、パンやズーム、利用者の入力の受け取り、ほかのセルからの更新はできません。
+
+:::
+
+#### GUIとJupyter {/* #guis-jupyter */}
+
+Jupyter Notebookでは、`ipympl`以外のGUIバックエンドも使えます。Jupyterのカーネルをローカルで実行している場合、GUIのウィンドウは、デスクトップ上でウェブブラウザーの隣に現れます。ノートブックをリモートのサーバーで実行している場合、カーネルは、リモートのコンピューターでGUIのウィンドウを開こうとします。Xサーバーをデスクトップに転送するように設定していない限り、そのウィンドウを見ることも操作することもできません。例外が発生することもあります。
+
+### PyCharm、Spyder、VSCode {/* #pycharm-spyder-and-vscode */}
+
+多くのIDEには、Matplotlibとの統合が組み込まれています。設定の詳細については、それぞれのドキュメントを参照してください。

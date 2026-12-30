@@ -57,7 +57,7 @@ def scan_rst(text):
         if m:
             body, j = body_after(lines, i + 1, len(m[1]))
             opts = re.match(r'(?:\s*:[\w-]+:.*\n?)*', body)[0]
-            body = body[len(opts):].strip('\n')
+            body = textwrap.dedent(body[len(opts):].strip('\n'))
             kind = m[2]
             if kind == 'ipython':
                 kind = 'hidden' if ':suppress:' in opts else 'ipython'
@@ -101,7 +101,7 @@ def scan_rst(text):
 def scan_gallery(text):
     """sphinx-gallery形式の .py を読む"""
     text += '\n'
-    m = re.match(r'\s*r?"""(.*?)"""\n', text, re.S)
+    m = re.match(r'\s*r?"""(.*?)"""[^\n]*\n', text, re.S)
     out = scan_rst(m[1])
     buf, mode = [], 'code'
     def flush():
@@ -166,6 +166,8 @@ class Runner:
         self.nb = src.suffix == '.ipynb'
         if self.nb:
             self.as_notebook(src.parent)
+        elif lib == 'matplotlib':
+            os.chdir(src.parent)   # 画像などを原文と同じ相対パスで読む
 
     def as_notebook(self, folder):
         """原文のフォルダを写した一時フォルダで動かし、毎回同じ結果になるよう乱数とIDを固定する"""
@@ -192,10 +194,18 @@ class Runner:
 
     def cell(self, code):
         """Matplotlib：セル全体を実行し、開いている図を保存する"""
+        old = {id(v) for v in self.ns.values()}
         with contextlib.redirect_stdout(io.StringIO()) as o, warnings.catch_warnings():
             warnings.simplefilter('ignore')
             exec(compile(code, self.page, 'exec'), self.ns)
         out = [['in', code]]
+        from matplotlib.animation import Animation
+        for a in [v for v in self.ns.values() if isinstance(v, Animation) and id(v) not in old]:
+            self.fig += 1
+            name = f'{self.page}-{self.fig:02d}.webp'
+            a.save(self.img / name, writer='pillow', fps=1000 / a._interval, dpi=100)
+            self.plt.close(a._fig)
+            return self.notebook(out) + [f'![{self.alt}：アニメーション](./img/{name})']
         if o.getvalue().strip():
             out.append(['out', o.getvalue()])
         return self.notebook(out) + self.figures()
@@ -381,6 +391,9 @@ def session(code):
         elif m := re.match(r'\s*Out ?\[\d+\]: ?', s):
             kind = 'out'
             out.append(['out', s[m.end():]])
+        elif kind and s.startswith('# '):   # 入力の前に置かれたコメント
+            kind = 'in'
+            out.append(['in', s])
         elif kind == 'in' and s.strip():
             if out[-1][1].startswith('%%'):   # セル全体に効くマジックは、続きの行もコード
                 out[-1][1] += '\n' + s
@@ -488,6 +501,16 @@ def api(lib, name):
         sub = 'reference/random/generated/' if n.startswith('random.') else 'reference/generated/'
         u = base + ('reference/constants.html#numpy.newaxis' if n == 'newaxis' else f'{sub}numpy.{n}.html')
     else:
+        if n.startswith('rc:'):   # [[rc:名前]] は原文の :rc: と同じく、デフォルト値を添える
+            import matplotlib
+            k, d = n[3:], matplotlib.rcParamsDefault
+            v = f'（デフォルト：`{d[k]!r}`）' if k in d and k != 'backend' else ''
+            u = inventory()[1].get('rcparam-' + re.sub(r'[^a-z0-9]+', '-', k))
+            if not u:
+                print(f'  索引にないrcParams: {k}')
+            return (f'[`rcParams["{k}"]`]({u})' if u else f'`rcParams["{k}"]`') + v
+        if m := re.match(r'(math|symbols):(.+)', name):
+            return mathtext(m[2]) if m[1] == 'math' else symbols(m[2])
         n = n.lstrip('~')
         if name.startswith('~'):
             name = name.rstrip('()').split('.')[-1] + name[len(name.rstrip('()')):]
@@ -496,6 +519,75 @@ def api(lib, name):
             print(f'  索引にないAPI: {n}')
             return f'`{label or name}`'
     return f'[`{label or name}`]({u})'
+
+
+@functools.cache
+def mathtext(s):
+    """[[math:フォントセット:数式]] を、Matplotlibのmathtextで描いた画像にする"""
+    import matplotlib
+    from matplotlib.figure import Figure
+    from matplotlib.mathtext import MathTextParser
+    font, tex = s.split(':', 1)
+    name = f'mathtext-{hashlib.md5(s.encode()).hexdigest()[:8]}.svg'
+    with matplotlib.rc_context({'mathtext.fontset': font, 'svg.hashsalt': name}):
+        w, h, d, *_ = MathTextParser('path').parse(f'${tex}$', dpi=72)
+        size = 1.4
+        fig = Figure(figsize=((w * size + 6) / 72, (h * size + 6) / 72))
+        fig.text(3 / (w * size + 6), (d * size + 3) / (h * size + 6), f'${tex}$', fontsize=12 * size * 10 / 12)
+        fig.savefig(ROOT / 'docs/matplotlib/img' / name, metadata={'Date': None})
+    return f'![{re.sub(r"([\\\\{}_*|^`~<])", r"\\\1", tex)}](./img/{name})'
+
+
+@functools.cache
+def symbol_groups():
+    """原文の記号表の拡張を、Sphinxなしで読み込む"""
+    import types
+    m = types.ModuleType('sphinx.util.docutils')
+    m.SphinxDirective = object
+    sys.modules |= {'sphinx': types.ModuleType('sphinx'), 'sphinx.util': types.ModuleType('sphinx.util'), 'sphinx.util.docutils': m}
+    spec = importlib.util.spec_from_file_location('symbol_table', SRC / LIBS['matplotlib']['repo'] / 'doc/sphinxext/math_symbol_table.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = []
+    mod.run(types.SimpleNamespace(insert_input=lambda lines, _: out.extend(lines)))
+    groups = {}
+    for s in out:
+        if m := re.match(r'\*\*(.+)\*\*', s):
+            now = groups.setdefault(m[1], [])
+        elif m := re.match(r' +\.\. grid-item-card:: (.*)', s):
+            shown = re.sub(r'^\\(?=.)', '', m[1])
+        elif m := re.match(r' +``(.+)``', s):
+            now.append((shown, m[1]))
+    return groups
+
+
+def symbols(group):
+    """[[symbols:分類名]] を記号とコマンドの一覧にする"""
+    return ('<div className="symbolGrid">'
+            + ''.join(f'<div><span>{{{json.dumps(a, ensure_ascii=False)}}}</span><code>{{{json.dumps(c)}}}</code></div>' for a, c in symbol_groups()[group])
+            + '</div>')
+
+
+def gallery(path):
+    """](gallery:分類/名前) を、原文のギャラリーの例を実行した最初の図にする"""
+    import matplotlib, numpy
+    import matplotlib.pyplot as plt
+    name = f"gallery-{path.split('/')[-1]}.png"
+    f = SRC / LIBS['matplotlib']['repo'] / 'galleries/examples' / f'{path}.py'
+    dest = ROOT / 'docs/matplotlib/img' / name
+    if not dest.exists():
+        matplotlib.rcdefaults()
+        matplotlib.use('Agg')
+        plt.close('all')
+        plt.show = lambda *a, **k: None
+        numpy.random.seed(19680801)
+        with contextlib.chdir(f.parent), warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()):
+            warnings.simplefilter('ignore')
+            exec(compile(f.read_text(encoding='utf-8'), str(f), 'exec'), {'__name__': '__main__'})
+        plt.figure(plt.get_fignums()[0]).savefig(dest, dpi=110)
+        plt.close('all')
+        matplotlib.rcdefaults()
+    return f'](./img/{name})'
 
 
 @functools.cache
@@ -591,6 +683,7 @@ def expand(lib, text):
     parts = re.split(r'(```.*?\n[ \t]*```)', text, flags=re.S)   # コードの中は置き換えない
     for i in range(0, len(parts), 2):
         s = re.sub(r'\[\[([^\]]+)\]\]', lambda m: api(lib, m[1]), parts[i])
+        s = re.sub(r'\]\(gallery:([^)]+)\)', lambda m: gallery(m[1]), s)
         s = re.sub(r'\]\(doc:([^)]+)\)', lambda m: link(lib, m), s)
         s = re.sub(r'\]\(ref:([^)]+)\)', lambda m: ref(lib, m), s)
         parts[i] = re.sub(r'(?m)^(#{2,5} .+?) \{#([\w.-]+)\}$', r'\1 {/* #\2 */}', s)

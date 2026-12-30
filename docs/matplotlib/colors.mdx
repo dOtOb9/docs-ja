@@ -1,0 +1,168 @@
+---
+title: "色の指定"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/colors.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/colors/colors.html" />
+
+## 色の形式 {/* #color-formats */}
+
+Matplotlibは、色の指定として次の形式を認識します。
+
+| 形式 | 例 |
+| --- | --- |
+| RGBまたはRGBA（赤、緑、青、アルファ）のタプル。それぞれは閉区間[0, 1]の浮動小数点数。 | `(0.1, 0.2, 0.5)`<br/>`(0.1, 0.2, 0.5, 0.3)` |
+| 大文字と小文字を区別しない、16進数のRGBまたはRGBAの文字列。 | `'#0f0f0f'`<br/>`'#0f0f0f80'` |
+| 大文字と小文字を区別しない、RGBまたはRGBAの文字列の短縮表記。各文字を2回繰り返した16進数と同等。 | `'#abc'`は`'#aabbcc'`と同じ<br/>`'#fb1'`は`'#ffbb11'`と同じ |
+| グレースケールの値を表す、閉区間`[0, 1]`の浮動小数点数の文字列表現。 | `'0'`は黒<br/>`'1'`は白<br/>`'0.8'`は明るい灰色 |
+| 基本的な色を表す1文字の短縮表記。<br/><br/>注：緑、シアン、マゼンタ、黄色は、X11/CSS4の色と一致しません。一般的な背景の上で色付きの線が見やすくなるように、特定の色合いが選ばれています。 | `'b'`は青<br/>`'g'`は緑<br/>`'r'`は赤<br/>`'c'`はシアン<br/>`'m'`はマゼンタ<br/>`'y'`は黄色<br/>`'k'`は黒<br/>`'w'`は白 |
+| 大文字と小文字を区別しない、空白を含まないX11/CSS4の色の名前。 | `'aquamarine'`<br/>`'mediumseagreen'` |
+| 大文字と小文字を区別しない、先頭に`'xkcd:'`を付けた[xkcdの色の調査](https://xkcd.com/color/rgb/)の色の名前。 | `'xkcd:sky blue'`<br/>`'xkcd:eggshell'` |
+| 大文字と小文字を区別しない、「T10」カテゴリーパレットのTableauの色。<br/><br/>注：これがデフォルトの色のサイクルです。 | `'tab:blue'`<br/>`'tab:orange'`<br/>`'tab:green'`<br/>`'tab:red'`<br/>`'tab:purple'`<br/>`'tab:brown'`<br/>`'tab:pink'`<br/>`'tab:gray'`<br/>`'tab:olive'`<br/>`'tab:cyan'` |
+| 「CN」形式の色の指定。`'C'`のあとの数値は、デフォルトのプロパティサイクルのインデックスになります。<br/><br/>注：サイクルは、グローバルな[`rcParams["axes.prop_cycle"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-axes-prop-cycle)（デフォルト：`cycler('color', [(0.12156862745098039, 0.4666666666666667, 0.7058823529411765), (1.0, 0.4980392156862745, 0.054901960784313725), (0.17254901960784313, 0.6274509803921569, 0.17254901960784313), (0.8392156862745098, 0.15294117647058825, 0.1568627450980392), (0.5803921568627451, 0.403921568627451, 0.7411764705882353), (0.5490196078431373, 0.33725490196078434, 0.29411764705882354), (0.8901960784313725, 0.4666666666666667, 0.7607843137254902), (0.4980392156862745, 0.4980392156862745, 0.4980392156862745), (0.7372549019607844, 0.7411764705882353, 0.13333333333333333), (0.09019607843137255, 0.7450980392156863, 0.8117647058823529)])`）のもので、[`set_prop_cycle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_prop_cycle.html#matplotlib.axes.Axes.set_prop_cycle)で設定したAxesごとのサイクルではありません。Matplotlibは描画時に色のインデックスを調べ、サイクルに色が含まれていない場合は黒を使います。 | `'C0'`<br/>`'C1'` |
+| 上の色の形式のどれかと、アルファの浮動小数点数のタプル。<br/><br/>（バージョン3.8で追加） | `('green', 0.3)`<br/>`('#f00', 0.9)` |
+| 特別な値「none」は完全に透明です。つまり、RGBAの値`(0.0, 0.0, 0.0, 0.0)`と同等です。 | `'none'` |
+
+:::info[関連項目]
+
+Matplotlibの色について詳しくは、次のリンクを参照してください。
+
+- [色のデモ](https://matplotlib.org/stable/gallery/color/color_demo.html)の例
+- [`matplotlib.colors`](https://matplotlib.org/stable/api/colors_api.html#module-matplotlib.colors)のAPI
+- [名前の付いた色の一覧](https://matplotlib.org/stable/gallery/color/named_colors.html)の例
+
+:::
+
+「Red」、「Green」、「Blue」は、それぞれの色の強さです。組み合わせると色空間を表します。
+
+## 透明度 {/* #transparency */}
+
+色の*alpha*の値は透明度を指定します。0は完全に透明、1は完全に不透明です。色が半透明の場合は、背景の色が透けて見えます。
+
+*alpha*の値は、次の式に従って前景色と背景色を混ぜ合わせ、結果の色を決めます。
+
+$$
+RGB_{result} = RGB_{background} * (1 - \alpha) + RGB_{foreground} * \alpha
+$$
+
+次のプロットは、透明度の効果を示しています。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+from matplotlib.patches import Rectangle
+
+fig, ax = plt.subplots(figsize=(6.5, 1.65), layout='constrained')
+ax.add_patch(Rectangle((-0.2, -0.35), 11.2, 0.7, color='C1', alpha=0.8))
+for i, alpha in enumerate(np.linspace(0, 1, 11)):
+    ax.add_patch(Rectangle((i, 0.05), 0.8, 0.6, alpha=alpha, zorder=0))
+    ax.text(i+0.4, 0.85, f"{alpha:.1f}", ha='center')
+    ax.add_patch(Rectangle((i, -0.05), 0.8, -0.6, alpha=alpha, zorder=2))
+ax.set_xlim(-0.2, 13)
+ax.set_ylim(-1, 1)
+ax.set_title('alpha values')
+ax.text(11.3, 0.6, 'zorder=1', va='center', color='C0')
+ax.text(11.3, 0, 'zorder=2\nalpha=0.8', va='center', color='C1')
+ax.text(11.3, -0.6, 'zorder=3', va='center', color='C0')
+ax.axis('off')
+```
+
+![Specifying colors：図1](./img/colors-01.png)
+
+オレンジ色の長方形は、*alpha* = 0.8の半透明です。青い正方形の上の行はオレンジ色の長方形の下に描かれ、青い正方形の下の行はオレンジ色の長方形の上に描かれています。
+
+描画の順序について詳しくは、[zorderのデモ](https://matplotlib.org/stable/gallery/misc/zorder_demo.html)も参照してください。
+
+## 「CN」による色の選択 {/* #cn-color-selection */}
+
+Matplotlibは、Artistを描画するときに「CN」形式の色をRGBAに変換します。色とスタイルのプロパティの制御について詳しくは、[cyclerによるスタイル設定](./color_cycle.mdx)の節を参照してください。
+
+```python title="In [2]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+import matplotlib as mpl
+
+th = np.linspace(0, 2*np.pi, 128)
+
+
+def demo(sty):
+    mpl.style.use(sty)
+    fig, ax = plt.subplots(figsize=(3, 3))
+
+    ax.set_title(f'style: {sty!r}', color='C0')
+
+    ax.plot(th, np.cos(th), 'C1', label='C1')
+    ax.plot(th, np.sin(th), 'C2', label='C2')
+    ax.legend()
+
+
+demo('default')
+demo('seaborn-v0_8')
+```
+
+![Specifying colors：図2](./img/colors-02.png)
+
+![Specifying colors：図3](./img/colors-03.png)
+
+最初の色`'C0'`はタイトルの色です。それぞれのプロットは、スタイルごとの[`rcParams["axes.prop_cycle"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-axes-prop-cycle)（デフォルト：`cycler('color', [(0.12156862745098039, 0.4666666666666667, 0.7058823529411765), (1.0, 0.4980392156862745, 0.054901960784313725), (0.17254901960784313, 0.6274509803921569, 0.17254901960784313), (0.8392156862745098, 0.15294117647058825, 0.1568627450980392), (0.5803921568627451, 0.403921568627451, 0.7411764705882353), (0.5490196078431373, 0.33725490196078434, 0.29411764705882354), (0.8901960784313725, 0.4666666666666667, 0.7607843137254902), (0.4980392156862745, 0.4980392156862745, 0.4980392156862745), (0.7372549019607844, 0.7411764705882353, 0.13333333333333333), (0.09019607843137255, 0.7450980392156863, 0.8117647058823529)])`）の2番目と3番目の色を使っています。これらはそれぞれ`'C1'`と`'C2'`です。
+
+## X11/CSS4の色とxkcdの色の比較 {/* #comparison-between-x11-css4-and-xkcd-colors */}
+
+xkcdの色は、[ウェブコミックxkcdが行った利用者調査](https://blog.xkcd.com/2010/05/03/color-survey-results/)から来ています。
+
+X11/CSS4の148個の色の名前のうち95個は、xkcdの色の調査にもあります。そのほとんどすべてで、X11/CSS4のパレットとxkcdのパレットの色の値が異なります。同じなのは「black」、「white」、「cyan」だけです。
+
+たとえば、`'blue'`は`'#0000FF'`に対応しますが、`'xkcd:blue'`は`'#0343DF'`に対応します。このように名前が衝突するため、xkcdの色にはすべて、先頭に`'xkcd:'`が付いています。
+
+下の図は、名前の衝突を示しています。色の値が一致する色の名前は太字になっています。
+
+```python title="In [3]"
+import matplotlib.colors as mcolors
+import matplotlib.patches as mpatch
+
+overlap = {name for name in mcolors.CSS4_COLORS
+           if f'xkcd:{name}' in mcolors.XKCD_COLORS}
+
+fig = plt.figure(figsize=[9, 5])
+ax = fig.add_axes((0, 0, 1, 1))
+
+n_groups = 3
+n_rows = len(overlap) // n_groups + 1
+
+for j, color_name in enumerate(sorted(overlap)):
+    css4 = mcolors.CSS4_COLORS[color_name]
+    xkcd = mcolors.XKCD_COLORS[f'xkcd:{color_name}'].upper()
+
+    # Pick text colour based on perceived luminance.
+    rgba = mcolors.to_rgba_array([css4, xkcd])
+    luma = 0.299 * rgba[:, 0] + 0.587 * rgba[:, 1] + 0.114 * rgba[:, 2]
+    css4_text_color = 'k' if luma[0] > 0.5 else 'w'
+    xkcd_text_color = 'k' if luma[1] > 0.5 else 'w'
+
+    col_shift = (j // n_rows) * 3
+    y_pos = j % n_rows
+    text_args = dict(fontsize=10, weight='bold' if css4 == xkcd else None)
+    ax.add_patch(mpatch.Rectangle((0 + col_shift, y_pos), 1, 1, color=css4))
+    ax.add_patch(mpatch.Rectangle((1 + col_shift, y_pos), 1, 1, color=xkcd))
+    ax.text(0.5 + col_shift, y_pos + .7, css4,
+            color=css4_text_color, ha='center', **text_args)
+    ax.text(1.5 + col_shift, y_pos + .7, xkcd,
+            color=xkcd_text_color, ha='center', **text_args)
+    ax.text(2 + col_shift, y_pos + .7, f'  {color_name}', **text_args)
+
+for g in range(n_groups):
+    ax.hlines(range(n_rows), 3*g, 3*g + 2.8, color='0.7', linewidth=1)
+    ax.text(0.5 + 3*g, -0.3, 'X11/CSS4', ha='center')
+    ax.text(1.5 + 3*g, -0.3, 'xkcd', ha='center')
+
+ax.set_xlim(0, 3 * n_groups)
+ax.set_ylim(n_rows, -1)
+ax.axis('off')
+
+plt.show()
+```
+
+![Specifying colors：図4](./img/colors-04.png)

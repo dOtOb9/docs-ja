@@ -1,0 +1,139 @@
+---
+title: "cyclerによるスタイル設定"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/color_cycle.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/artists/color_cycle.html" />
+
+複数の線があるプロットで、色やそのほかのスタイルのプロパティを制御する、独自のプロパティサイクルの設定を紹介します。
+
+:::note
+
+`cycler` APIのより完全なドキュメントは[こちら](https://matplotlib.org/cycler/)にあります。
+
+:::
+
+この例では、2つの異なるAPIを紹介します。
+
+1. デフォルトのプロパティサイクルを指定するrcパラメータを設定する。これは、以降のすべてのAxesに影響します（すでに作成されたAxesには影響しません）。
+2. 1組のAxesのプロパティサイクルを設定する。
+
+```python title="In [1]"
+from cycler import cycler
+
+import matplotlib.pyplot as plt
+import numpy as np
+```
+
+まず、サンプルデータを生成します。ここでは、位相をずらした4つの正弦曲線です。
+
+```python title="In [2]"
+x = np.linspace(0, 2 * np.pi, 50)
+offsets = np.linspace(0, 2 * np.pi, 4, endpoint=False)
+yy = np.transpose([np.sin(x + phi) for phi in offsets])
+```
+
+`yy`の形状は次のとおりです。
+
+```python title="In [3]"
+print(yy.shape)
+```
+
+```text title="Out[3]"
+(50, 4)
+```
+
+したがって、`yy[:, i]`は、`i`番目のずらした正弦曲線になります。[`matplotlib.pyplot.rc`](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.rc.html#matplotlib.pyplot.rc)を使って、デフォルトの`prop_cycle`を設定しましょう。2つの`cycler`を足し合わせて（`+`）、色のcyclerと線のスタイルのcyclerを組み合わせます。異なるcyclerの組み合わせについて詳しくは、このチュートリアルの最後を参照してください。
+
+```python title="In [4]"
+default_cycler = (cycler(color=['r', 'g', 'b', 'y']) +
+                  cycler(linestyle=['-', '--', ':', '-.']))
+
+plt.rc('lines', linewidth=4)
+plt.rc('axes', prop_cycle=default_cycler)
+```
+
+次に、上下に並んだ2つのAxesを持つ図を生成します。最初のAxesでは、デフォルトのcyclerを使ってプロットします。2つ目のAxesでは、[`matplotlib.axes.Axes.set_prop_cycle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_prop_cycle.html#matplotlib.axes.Axes.set_prop_cycle)を使って`prop_cycle`を設定します。これは、この[`matplotlib.axes.Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)インスタンスの`prop_cycle`だけを設定します。ここでは、色のcyclerと線の幅のcyclerを組み合わせた、2つ目の`cycler`を使います。
+
+```python title="In [5]"
+custom_cycler = (cycler(color=['c', 'm', 'y', 'k']) +
+                 cycler(lw=[1, 2, 3, 4]))
+
+fig, (ax0, ax1) = plt.subplots(nrows=2)
+ax0.plot(yy)
+ax0.set_title('Set default color cycle to rgby')
+ax1.set_prop_cycle(custom_cycler)
+ax1.plot(yy)
+ax1.set_title('Set axes color cycle to cmyk')
+
+# Add a bit more space between the two plots.
+fig.subplots_adjust(hspace=0.3)
+plt.show()
+```
+
+![Styling with cycler：図1](./img/color_cycle-01.png)
+
+## `matplotlibrc`ファイルやスタイルファイルで`prop_cycle`を設定する {/* #setting-prop-cycle-in-the-matplotlibrc-file-or-style-files */}
+
+独自のcyclerは、`matplotlibrc`ファイルやスタイルファイル（`style.mplstyle`）の`axes.prop_cycle`でも設定できます。例：
+
+```none
+axes.prop_cycle : cycler(color=['red', 'royalblue', 'gray'])
+```
+
+色については、[名前の付いたカラーシーケンス](https://matplotlib.org/stable/gallery/color/color_sequences.html)のどれかを、1つの文字列で指定できます。
+
+```none
+axes.prop_cycle : cycler(color='Accent')
+```
+
+それぞれの色に1文字の名前がある場合は、次のようにもできます。
+
+```none
+axes.prop_cycle : cycler(color='bgrcmyk')
+```
+
+## 複数のプロパティを循環させる {/* #cycling-through-multiple-properties */}
+
+cyclerは足し合わせられます。
+
+```python
+from cycler import cycler
+cc = (cycler(color=list('rgb')) +
+      cycler(linestyle=['-', '--', '-.']))
+for d in cc:
+    print(d)
+```
+
+結果は次のとおりです。
+
+```python
+{'color': 'r', 'linestyle': '-'}
+{'color': 'g', 'linestyle': '--'}
+{'color': 'b', 'linestyle': '-.'}
+```
+
+cyclerは掛け合わせることもできます。
+
+```python
+from cycler import cycler
+cc = (cycler(color=list('rgb')) *
+      cycler(linestyle=['-', '--', '-.']))
+for d in cc:
+    print(d)
+```
+
+結果は次のとおりです。
+
+```python
+{'color': 'r', 'linestyle': '-'}
+{'color': 'r', 'linestyle': '--'}
+{'color': 'r', 'linestyle': '-.'}
+{'color': 'g', 'linestyle': '-'}
+{'color': 'g', 'linestyle': '--'}
+{'color': 'g', 'linestyle': '-.'}
+{'color': 'b', 'linestyle': '-'}
+{'color': 'b', 'linestyle': '--'}
+{'color': 'b', 'linestyle': '-.'}
+```

@@ -1,0 +1,337 @@
+---
+title: "カラーマップの正規化"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/colormapnorms.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/colors/colormapnorms.html" />
+
+カラーマップを使うオブジェクトは、デフォルトで、カラーマップの色を*vmin*から*vmax*までのデータの値に線形に対応付けます。たとえば、次のコードは、
+
+```python
+pcm = ax.pcolormesh(x, y, Z, vmin=-1., vmax=1., cmap='RdBu_r')
+```
+
+*Z*のデータを-1から+1まで線形に対応付けるので、*Z=0*はカラーマップ*RdBu_r*の中央の色（この場合は白）になります。
+
+Matplotlibは、この対応付けを2段階で行います。まず、入力データを[0, 1]に正規化し、次に、カラーマップのインデックスに対応付けます。正規化は、[`matplotlib.colors`](https://matplotlib.org/stable/api/colors_api.html#module-matplotlib.colors)モジュールで定義されているクラスです。デフォルトの線形の正規化は[`matplotlib.colors.Normalize`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.Normalize.html#matplotlib.colors.Normalize)です。
+
+データを色に対応付けるArtistは、引数*vmin*と*vmax*を渡して[`matplotlib.colors.Normalize`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.Normalize.html#matplotlib.colors.Normalize)インスタンスを作り、それを呼び出します。
+
+```python title="In [1]"
+import matplotlib as mpl
+norm = mpl.colors.Normalize(vmin=-1, vmax=1)
+norm(0)
+```
+
+```text title="Out[1]"
+0.5
+```
+
+しかし、データをカラーマップに非線形に対応付けると便利な場合もあります。
+
+## 対数 {/* #logarithmic */}
+
+最もよく使われる変換の1つは、データの（10を底とする）対数を取ってプロットすることです。この変換は、大きく異なるスケールにわたる変化を表示するのに便利です。[`colors.LogNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.LogNorm.html#matplotlib.colors.LogNorm)を使うと、$$log_{10}$$でデータを正規化します。下の例では、こぶが2つあり、一方はもう一方よりずっと小さくなっています。[`colors.LogNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.LogNorm.html#matplotlib.colors.LogNorm)を使うと、それぞれのこぶの形と位置がはっきり見えます。
+
+```python title="In [2]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+import matplotlib.cbook as cbook
+import matplotlib.colors as colors
+
+N = 100
+X, Y = np.mgrid[-3:3:complex(0, N), -2:2:complex(0, N)]
+
+# A low hump with a spike coming out of the top right.  Needs to have
+# z/colour axis on a log scale, so we see both hump and spike. A linear
+# scale only shows the spike.
+Z1 = np.exp(-X**2 - Y**2)
+Z2 = np.exp(-(X * 10)**2 - (Y * 10)**2)
+Z = Z1 + 50 * Z2
+
+fig, ax = plt.subplots(2, 1)
+
+pcm = ax[0].pcolor(X, Y, Z,
+                   norm=colors.LogNorm(vmin=Z.min(), vmax=Z.max()),
+                   cmap='PuBu_r', shading='auto')
+fig.colorbar(pcm, ax=ax[0], extend='max')
+
+pcm = ax[1].pcolor(X, Y, Z, cmap='PuBu_r', shading='auto')
+fig.colorbar(pcm, ax=ax[1], extend='max')
+plt.show()
+```
+
+![Colormap normalization：図1](./img/colormapnorms-01.png)
+
+## 中央を基準にする {/* #centered */}
+
+多くの場合、データは中央の値の周りで対称です。たとえば、中央の0の周りの正と負の偏差などです。この場合は、中央の値を0.5に対応付け、中央から最も大きくずれたデータの点を、その値が中央より大きければ1.0に、そうでなければ0.0に対応付けたいところです。[`colors.CenteredNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.CenteredNorm.html#matplotlib.colors.CenteredNorm)は、このような対応付けを自動的に作ります。両端に異なる色を使い、中央で彩度の低い色になって出会う、発散カラーマップと組み合わせるのに適しています。
+
+対称の中心が0でない場合は、*vcenter*引数で設定できます。中央の両側を対数スケーリングにする場合は、下の[`colors.SymLogNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.SymLogNorm.html#matplotlib.colors.SymLogNorm)を参照してください。中央の上と下で異なる対応付けを適用するには、下の[`colors.TwoSlopeNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.TwoSlopeNorm.html#matplotlib.colors.TwoSlopeNorm)を使います。
+
+```python title="In [3]"
+delta = 0.1
+x = np.arange(-3.0, 4.001, delta)
+y = np.arange(-4.0, 3.001, delta)
+X, Y = np.meshgrid(x, y)
+Z1 = np.exp(-X**2 - Y**2)
+Z2 = np.exp(-(X - 1)**2 - (Y - 1)**2)
+Z = (0.9*Z1 - 0.5*Z2) * 2
+
+# select a divergent colormap
+cmap = "coolwarm"
+
+fig, (ax1, ax2) = plt.subplots(ncols=2)
+pc = ax1.pcolormesh(Z, cmap=cmap)
+fig.colorbar(pc, ax=ax1)
+ax1.set_title('Normalize()')
+
+pc = ax2.pcolormesh(Z, norm=colors.CenteredNorm(), cmap=cmap)
+fig.colorbar(pc, ax=ax2)
+ax2.set_title('CenteredNorm()')
+
+plt.show()
+```
+
+![Colormap normalization：図2](./img/colormapnorms-02.png)
+
+## 対称対数 {/* #symmetric-logarithmic */}
+
+同様に、正と負の両方のデータがあり、その両方に対数スケーリングを適用したいこともあります。この場合は、負の数も対数でスケーリングされ、小さい数に対応付けられます。たとえば、`vmin=-vmax`の場合、負の数は0から0.5に、正の数は0.5から1に対応付けられます。
+
+ゼロに近い値の対数は無限大に向かうので、ゼロの周りの狭い範囲は線形に対応付ける必要があります。パラメータ*linthresh*を使うと、この範囲（-*linthresh*, *linthresh*）の大きさを指定できます。カラーマップの中でのこの範囲の大きさは、*linscale*で設定します。*linscale* == 1.0（デフォルト）の場合、線形の範囲の正の半分と負の半分に使われる場所は、対数の範囲の10倍（1ディケード）分に等しくなります。
+
+```python title="In [4]"
+N = 100
+X, Y = np.mgrid[-3:3:complex(0, N), -2:2:complex(0, N)]
+Z1 = np.exp(-X**2 - Y**2)
+Z2 = np.exp(-(X - 1)**2 - (Y - 1)**2)
+Z = (Z1 - Z2) * 2
+
+fig, ax = plt.subplots(2, 1)
+
+pcm = ax[0].pcolormesh(X, Y, Z,
+                       norm=colors.SymLogNorm(linthresh=0.03, linscale=0.03,
+                                              vmin=-1.0, vmax=1.0, base=10),
+                       cmap='RdBu_r', shading='auto')
+fig.colorbar(pcm, ax=ax[0], extend='both')
+
+pcm = ax[1].pcolormesh(X, Y, Z, cmap='RdBu_r', vmin=-np.max(Z), shading='auto')
+fig.colorbar(pcm, ax=ax[1], extend='both')
+plt.show()
+```
+
+![Colormap normalization：図3](./img/colormapnorms-03.png)
+
+## べき乗則 {/* #power-law */}
+
+色を、べき乗の関係（つまり$$y=x^{\gamma}$$。ここで$$\gamma$$は指数）に従って対応付け直すと便利なことがあります。そのためには、[`colors.PowerNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.PowerNorm.html#matplotlib.colors.PowerNorm)を使います。引数として*gamma*を受け取ります（*gamma* == 1.0にすると、デフォルトの線形の正規化と同じになります）。
+
+:::note
+
+この種の変換を使ってデータをプロットするには、おそらく十分な理由が必要です。技術的な読み手は、線形や対数の軸、データの変換には慣れています。べき乗則はそれほど一般的ではないので、使ったことを読み手にはっきり伝えるべきです。
+
+:::
+
+```python title="In [5]"
+N = 100
+X, Y = np.mgrid[0:3:complex(0, N), 0:2:complex(0, N)]
+Z1 = (1 + np.sin(Y * 10.)) * X**2
+
+fig, ax = plt.subplots(2, 1, layout='constrained')
+
+pcm = ax[0].pcolormesh(X, Y, Z1, norm=colors.PowerNorm(gamma=0.5),
+                       cmap='PuBu_r', shading='auto')
+fig.colorbar(pcm, ax=ax[0], extend='max')
+ax[0].set_title('PowerNorm()')
+
+pcm = ax[1].pcolormesh(X, Y, Z1, cmap='PuBu_r', shading='auto')
+fig.colorbar(pcm, ax=ax[1], extend='max')
+ax[1].set_title('Normalize()')
+plt.show()
+```
+
+![Colormap normalization：図4](./img/colormapnorms-04.png)
+
+## 離散的な境界 {/* #discrete-bounds */}
+
+Matplotlibに付属するもう1つの正規化は、[`colors.BoundaryNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.BoundaryNorm.html#matplotlib.colors.BoundaryNorm)です。*vmin*と*vmax*に加えて、データを対応付ける境界を引数として受け取ります。色は、この「境界」のあいだに線形に分配されます。*extend*引数を渡すと、上限や下限を超える範囲外の値も、色を分配する範囲に加えられます。例：
+
+```python title="In [6]"
+import matplotlib.colors as colors
+bounds = np.array([-0.25, -0.125, 0, 0.5, 1])
+norm = colors.BoundaryNorm(boundaries=bounds, ncolors=4)
+print(norm([-0.2, -0.15, -0.02, 0.3, 0.8, 0.99]))
+```
+
+```text title="Out[6]"
+[0 0 1 2 3 3]
+```
+
+注：ほかのノルムとは異なり、このノルムは0から*ncolors*-1までの値を返します。
+
+```python title="In [7]"
+N = 100
+X, Y = np.meshgrid(np.linspace(-3, 3, N), np.linspace(-2, 2, N))
+Z1 = np.exp(-X**2 - Y**2)
+Z2 = np.exp(-(X - 1)**2 - (Y - 1)**2)
+Z = ((Z1 - Z2) * 2)[:-1, :-1]
+
+fig, ax = plt.subplots(2, 2, figsize=(8, 6), layout='constrained')
+ax = ax.flatten()
+
+# Default norm:
+pcm = ax[0].pcolormesh(X, Y, Z, cmap='RdBu_r')
+fig.colorbar(pcm, ax=ax[0], orientation='vertical')
+ax[0].set_title('Default norm')
+
+# Even bounds give a contour-like effect:
+bounds = np.linspace(-1.5, 1.5, 7)
+norm = colors.BoundaryNorm(boundaries=bounds, ncolors=256)
+pcm = ax[1].pcolormesh(X, Y, Z, norm=norm, cmap='RdBu_r')
+fig.colorbar(pcm, ax=ax[1], extend='both', orientation='vertical')
+ax[1].set_title('BoundaryNorm: 7 boundaries')
+
+# Bounds may be unevenly spaced:
+bounds = np.array([-0.2, -0.1, 0, 0.5, 1])
+norm = colors.BoundaryNorm(boundaries=bounds, ncolors=256)
+pcm = ax[2].pcolormesh(X, Y, Z, norm=norm, cmap='RdBu_r')
+fig.colorbar(pcm, ax=ax[2], extend='both', orientation='vertical')
+ax[2].set_title('BoundaryNorm: nonuniform')
+
+# With out-of-bounds colors:
+bounds = np.linspace(-1.5, 1.5, 7)
+norm = colors.BoundaryNorm(boundaries=bounds, ncolors=256, extend='both')
+pcm = ax[3].pcolormesh(X, Y, Z, norm=norm, cmap='RdBu_r')
+# The colorbar inherits the "extend" argument from BoundaryNorm.
+fig.colorbar(pcm, ax=ax[3], orientation='vertical')
+ax[3].set_title('BoundaryNorm: extend="both"')
+plt.show()
+```
+
+![Colormap normalization：図5](./img/colormapnorms-05.png)
+
+## TwoSlopeNorm：中央の両側で異なる対応付け {/* #twoslopenorm-different-mapping-on-either-side-of-a-center */}
+
+概念的な中央の点の両側で異なるカラーマップを使い、その2つのカラーマップの線形のスケールを変えたいことがあります。その例が地形図です。陸と海の中央はゼロですが、通常は、陸の標高の範囲のほうが海の深さの範囲よりも大きく、それぞれ異なるカラーマップで表されることがよくあります。
+
+```python title="In [8]"
+dem = cbook.get_sample_data('topobathy.npz')
+topo = dem['topo']
+longitude = dem['longitude']
+latitude = dem['latitude']
+
+fig, ax = plt.subplots()
+# make a colormap that has land and ocean clearly delineated and of the
+# same length (256 + 256)
+colors_undersea = plt.colormaps["terrain"](np.linspace(0, 0.17, 256))
+colors_land = plt.colormaps["terrain"](np.linspace(0.25, 1, 256))
+all_colors = np.vstack((colors_undersea, colors_land))
+terrain_map = colors.LinearSegmentedColormap.from_list(
+    'terrain_map', all_colors)
+
+# make the norm:  Note the center is offset so that the land has more
+# dynamic range:
+divnorm = colors.TwoSlopeNorm(vmin=-500., vcenter=0, vmax=4000)
+
+pcm = ax.pcolormesh(longitude, latitude, topo, rasterized=True, norm=divnorm,
+                    cmap=terrain_map, shading='auto')
+# Simple geographic plot, set aspect ratio because distance between lines of
+# longitude depends on latitude.
+ax.set_aspect(1 / np.cos(np.deg2rad(49)))
+ax.set_title('TwoSlopeNorm(x)')
+cb = fig.colorbar(pcm, shrink=0.6)
+cb.set_ticks([-500, 0, 1000, 2000, 3000, 4000])
+plt.show()
+```
+
+![Colormap normalization：図6](./img/colormapnorms-06.png)
+
+### カラーマップで線形のスケールを使う {/* #using-a-linear-scale-on-the-colormap */}
+
+デフォルトでは、カラーバーは、関連付けられたノルムと同じ軸のスケーリングを使います。たとえば[`TwoSlopeNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.TwoSlopeNorm.html#matplotlib.colors.TwoSlopeNorm)では、カラーマップの部分が線形に分配され、カラーバーの目盛りの位置の間隔は非線形になります（上の例と、下の左側のカラーバー）。目盛りの間隔を線形にするには、下の右側のカラーバーのように、`cb.ax.set_yscale('linear')`を呼び出してスケールを変更します。すると、目盛りは等間隔になり、2つの傾きの領域のうち小さいほうで、カラーマップが圧縮されて見えます。
+
+```python title="In [9]"
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
+divnorm = colors.TwoSlopeNorm(vmin=-500., vcenter=0, vmax=4000)
+
+for ax, title in zip([ax1, ax2],
+                     ['Default: Scaled colorbar', 'Linear colorbar spacing']):
+    pcm = ax.pcolormesh(longitude, latitude, topo, rasterized=True, norm=divnorm,
+                        cmap=terrain_map, shading='auto')
+    ax.set_aspect(1 / np.cos(np.deg2rad(49)))
+    ax.set_title(title)
+    cb = fig.colorbar(pcm, ax=ax, shrink=0.6)
+    cb.set_ticks(np.arange(-500, 4001, 500))
+
+# Set linear scale for the right colorbar
+cb.ax.set_yscale('linear')
+```
+
+![Colormap normalization：図7](./img/colormapnorms-07.png)
+
+## FuncNorm：任意の関数による正規化 {/* #funcnorm-arbitrary-function-normalization */}
+
+上のノルムで目的の正規化ができない場合は、[`FuncNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.FuncNorm.html#matplotlib.colors.FuncNorm)を使って独自のものを定義できます。この例は、指数が0.5の[`PowerNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.PowerNorm.html#matplotlib.colors.PowerNorm)と同じであることに注意してください。
+
+```python title="In [10]"
+def _forward(x):
+    return np.sqrt(x)
+
+
+def _inverse(x):
+    return x**2
+
+N = 100
+X, Y = np.mgrid[0:3:complex(0, N), 0:2:complex(0, N)]
+Z1 = (1 + np.sin(Y * 10.)) * X**2
+fig, ax = plt.subplots()
+
+norm = colors.FuncNorm((_forward, _inverse), vmin=0, vmax=20)
+pcm = ax.pcolormesh(X, Y, Z1, norm=norm, cmap='PuBu_r', shading='auto')
+ax.set_title('FuncNorm(x)')
+fig.colorbar(pcm, shrink=0.6)
+plt.show()
+```
+
+![Colormap normalization：図8](./img/colormapnorms-08.png)
+
+## 独自の正規化：2つの線形の範囲を手動で実装する {/* #custom-normalization-manually-implement-two-linear-ranges */}
+
+上で説明した[`TwoSlopeNorm`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.TwoSlopeNorm.html#matplotlib.colors.TwoSlopeNorm)は、独自のノルムを定義するための良い例になります。カラーバーが動作するには、ノルムの逆関数を定義しなければならないことに注意してください。
+
+```python title="In [11]"
+class MidpointNormalize(colors.Normalize):
+    def __init__(self, vmin=None, vmax=None, vcenter=None, clip=False):
+        self.vcenter = vcenter
+        super().__init__(vmin, vmax, clip)
+
+    def __call__(self, value, clip=None):
+        # I'm ignoring masked values and all kinds of edge cases to make a
+        # simple example...
+        # Note also that we must extrapolate beyond vmin/vmax
+        x, y = [self.vmin, self.vcenter, self.vmax], [0, 0.5, 1.]
+        return np.ma.masked_array(np.interp(value, x, y,
+                                            left=-np.inf, right=np.inf))
+
+    def inverse(self, value):
+        y, x = [self.vmin, self.vcenter, self.vmax], [0, 0.5, 1]
+        return np.interp(value, x, y, left=-np.inf, right=np.inf)
+
+
+fig, ax = plt.subplots()
+midnorm = MidpointNormalize(vmin=-500., vcenter=0, vmax=4000)
+
+pcm = ax.pcolormesh(longitude, latitude, topo, rasterized=True, norm=midnorm,
+                    cmap=terrain_map, shading='auto')
+ax.set_aspect(1 / np.cos(np.deg2rad(49)))
+ax.set_title('Custom norm')
+cb = fig.colorbar(pcm, shrink=0.6, extend='both')
+cb.set_ticks([-500, 0, 1000, 2000, 3000, 4000])
+
+plt.show()
+```
+
+![Colormap normalization：図9](./img/colormapnorms-09.png)

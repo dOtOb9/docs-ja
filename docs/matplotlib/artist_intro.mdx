@@ -1,0 +1,175 @@
+---
+title: "Artist入門"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/artist_intro.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/artists/artist_intro.html" />
+
+Matplotlibのプロットで扱うオブジェクトのほとんどすべては「Artist」と呼ばれます（[`Artist`](https://matplotlib.org/stable/api/artist_api.html#matplotlib.artist.Artist)クラスのサブクラスです）。[Figure](https://matplotlib.org/stable/users/explain/figure/index.html)と[Axes](https://matplotlib.org/stable/users/explain/axes/index.html)はArtistで、通常は[`Axis`](https://matplotlib.org/stable/api/axis_api.html#matplotlib.axis.Axis)のArtistと、データや注釈の情報を含むArtistを含んでいます。
+
+## Artistの作成 {/* #creating-artists */}
+
+通常は、Artistを直接インスタンス化せず、[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)の描画メソッドを使います。描画メソッドと、それが作るArtistオブジェクトの例を次に示します。
+
+| Axesの補助メソッド | Artist |
+| --- | --- |
+| [`annotate`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html#matplotlib.axes.Axes.annotate)：テキストの注釈 | [`Annotation`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Annotation) |
+| [`bar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.bar.html#matplotlib.axes.Axes.bar)：棒グラフ | [`Rectangle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle) |
+| [`errorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.errorbar.html#matplotlib.axes.Axes.errorbar)：エラーバー付きのプロット | [`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)と[`Rectangle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle) |
+| [`fill`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.fill.html#matplotlib.axes.Axes.fill)：塗りつぶした領域 | [`Polygon`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Polygon.html#matplotlib.patches.Polygon) |
+| [`hist`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.hist.html#matplotlib.axes.Axes.hist)：ヒストグラム | [`Rectangle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle) |
+| [`imshow`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.imshow.html#matplotlib.axes.Axes.imshow)：画像データ | [`AxesImage`](https://matplotlib.org/stable/api/image_api.html#matplotlib.image.AxesImage) |
+| [`legend`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.legend.html#matplotlib.axes.Axes.legend)：Axesの凡例 | [`Legend`](https://matplotlib.org/stable/api/legend_api.html#matplotlib.legend.Legend) |
+| [`plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html#matplotlib.axes.Axes.plot)：xyプロット | [`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D) |
+| [`scatter`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.scatter.html#matplotlib.axes.Axes.scatter)：散布図 | [`PolyCollection`](https://matplotlib.org/stable/api/collections_api.html#matplotlib.collections.PolyCollection) |
+| [`text`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.text.html#matplotlib.axes.Axes.text)：テキスト | [`Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text) |
+
+例として、[`axes.Axes.plot`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html#matplotlib.axes.Axes.plot)が返すLine2DのArtistを保存してみます。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import matplotlib.artist as martist
+import numpy as np
+fig, ax = plt.subplots()
+x, y = np.random.rand(2, 100)
+lines = ax.plot(x, y, '-', label='example')
+print(lines)
+```
+
+```text title="Out[1]"
+[<matplotlib.lines.Line2D at 0xd378b0c>]
+```
+
+`plot`にはx、yの組を複数渡せるので、線の*リスト*を返すことに注意してください。線はすでにAxesに追加されており、[`get_lines()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.get_lines.html#matplotlib.axes.Axes.get_lines)でArtistを取得できます。
+
+```python title="In [2]"
+print(ax.get_lines())
+```
+
+```text title="Out[2]"
+<a list of 1 Line2D objects>
+```
+
+```python title="In [3]"
+print(ax.get_lines()[0])
+```
+
+```text title="Out[3]"
+Line2D(example)
+```
+
+## Artistのプロパティの変更 {/* #changing-artist-properties */}
+
+`lines`オブジェクトを取得すると、Line2Dオブジェクトのすべてのプロパティにアクセスできます。したがって、あとから*linewidth*を変更したい場合は、[`Artist.set`](https://matplotlib.org/stable/api/_as_gen/matplotlib.artist.Artist.set.html#matplotlib.artist.Artist.set)を使います。
+
+```python title="In [4]"
+fig, ax = plt.subplots(figsize=(4, 2.5))
+x = np.arange(0, 13, 0.2)
+y = np.sin(x)
+lines = ax.plot(x, y, '-', label='example', linewidth=0.2, color='blue')
+lines[0].set(color='green', linewidth=2)
+```
+
+![Introduction to Artists：図1](./img/artist_intro-01.png)
+
+設定できるプロパティの全一覧は、[`matplotlib.artist.getp`](https://matplotlib.org/stable/api/_as_gen/matplotlib.artist.getp.html#matplotlib.artist.getp)で調べられます。
+
+```python title="In [5]"
+martist.getp(lines[0])
+```
+
+```text title="Out[5]"
+agg_filter = None
+alpha = None
+animated = False
+antialiased or aa = True
+bbox = Bbox(x0=0.004013842290585101, y0=0.013914221641967...
+children = []
+clip_box = TransformedBbox(     Bbox(x0=0.0, y0=0.0, x1=1.0, ...
+clip_on = True
+clip_path = None
+color or c = blue
+dash_capstyle = butt
+dash_joinstyle = round
+data = (array([0.91377845, 0.58456834, 0.36492019, 0.0379...
+drawstyle or ds = default
+figure = Figure(550x450)
+fillstyle = full
+gapcolor = None
+gid = None
+in_layout = True
+label = example
+linestyle or ls = -
+linewidth or lw = 2.0
+marker = None
+markeredgecolor or mec = blue
+markeredgewidth or mew = 1.0
+markerfacecolor or mfc = blue
+markerfacecoloralt or mfcalt = none
+markersize or ms = 6.0
+markevery = None
+mouseover = False
+path = Path(array([[0.91377845, 0.51224793],        [0.58...
+path_effects = []
+picker = None
+pickradius = 5
+rasterized = False
+sketch_params = None
+snap = None
+solid_capstyle = projecting
+solid_joinstyle = round
+tightbbox = Bbox(x0=70.4609002763619, y0=54.321277798941786, x...
+transform = CompositeGenericTransform(     TransformWrapper(  ...
+transformed_clip_path_and_affine = (None, None)
+url = None
+visible = True
+window_extent = Bbox(x0=70.4609002763619, y0=54.321277798941786, x...
+xdata = [0.91377845 0.58456834 0.36492019 0.03796664 0.884...
+xydata = [[0.91377845 0.51224793]  [0.58456834 0.9820474 ] ...
+ydata = [0.51224793 0.9820474  0.24469912 0.61647032 0.483...
+zorder = 2
+```
+
+ほとんどのArtistには、[`Line2D.set_color`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D.set_color)や[`Line2D.set_linewidth`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D.set_linewidth)のような、個別のセッターもあります。
+
+## Artistのデータの変更 {/* #changing-artist-data */}
+
+*color*や*linewidth*のようなスタイルのプロパティに加えて、Line2Dオブジェクトには*data*プロパティがあります。線を作ったあとでも、[`Line2D.set_data`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D.set_data)を使ってデータを設定できます。これは、同じ線が時間とともに変化する様子を見せるアニメーションでよく使われます（[アニメーション](https://matplotlib.org/stable/users/explain/animations/index.html)を参照）。
+
+```python title="In [6]"
+fig, ax = plt.subplots(figsize=(4, 2.5))
+x = np.arange(0, 13, 0.2)
+y = np.sin(x)
+lines = ax.plot(x, y, '-', label='example')
+lines[0].set_data([x, np.cos(x)])
+```
+
+![Introduction to Artists：図2](./img/artist_intro-02.png)
+
+## Artistの手動での追加 {/* #manually-adding-artists */}
+
+すべてのArtistに補助メソッドがあるわけではなく、何らかの理由で低レベルのメソッドを使いたいこともあります。たとえば、[`patches.Circle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Circle.html#matplotlib.patches.Circle)のArtistには補助メソッドがありませんが、[`axes.Axes.add_artist`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.add_artist.html#matplotlib.axes.Axes.add_artist)メソッドを使えば、自分で作ってAxesに追加できます。
+
+```python title="In [7]"
+import matplotlib.patches as mpatches
+
+fig, ax = plt.subplots(figsize=(4, 2.5))
+circle = mpatches.Circle((0.5, 0.5), 0.25, ec="none")
+ax.add_artist(circle)
+clipped_circle = mpatches.Circle((1, 0.5), 0.125, ec="none", facecolor='C1')
+ax.add_artist(clipped_circle)
+ax.set_aspect(1)
+```
+
+![Introduction to Artists：図3](./img/artist_intro-03.png)
+
+Circleは、円の中心と半径をコンストラクターの引数として受け取ります。省略可能な引数は、キーワード引数として渡します。
+
+このように手動でArtistを追加する場合、ほとんどの補助メソッドとは違って、軸の範囲が調整されるとは限らないことに注意してください。そのため、上の`clipped_circle`パッチのように、Artistが切り取られることがあります。
+
+ほかのパッチについては、[Artistのリファレンス](https://matplotlib.org/stable/gallery/shapes_and_collections/artist_reference.html#artist-reference)を参照してください。
+
+## Artistの削除 {/* #removing-artists */}
+
+図全体を最初から指定し直さずに、図からArtistを削除したいことがあります。ほとんどのArtistには*remove*メソッドがあり、これを使うと、ArtistがAxesのリストから削除されます。たとえば、`lines[0].remove()`は、上の例で作った*Line2D*のArtistを削除します。

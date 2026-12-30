@@ -1,0 +1,349 @@
+---
+title: "Matplotlibでのカラーマップの作成"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/colormap-manipulation.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/colors/colormap-manipulation.html" />
+
+Matplotlibには多くのカラーマップが組み込まれており、[`matplotlib.colormaps`](https://matplotlib.org/stable/api/matplotlib_configuration_api.html#matplotlib.colormaps)で利用できます。[palettable](https://jiffyclub.github.io/palettable/)のように、追加のカラーマップを数多く備えた外部のライブラリもあります。
+
+しかし、独自のカラーマップを作ったり、加工したりしたいこともあります。これは、[`ListedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.ListedColormap.html#matplotlib.colors.ListedColormap)または[`LinearSegmentedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.LinearSegmentedColormap.html#matplotlib.colors.LinearSegmentedColormap)クラスを使ってできます。どちらのカラーマップのクラスも、0から1までの値を色に対応付けます。ただし、下で説明するような違いがあります。
+
+カラーマップを手動で作ったり加工したりする前に、まず、既存のカラーマップのクラスから、カラーマップとその色を取得する方法を見てみましょう。
+
+## カラーマップの取得と値へのアクセス {/* #getting-colormaps-and-accessing-their-values */}
+
+まず、名前の付いたカラーマップ（ほとんどは[Matplotlibのカラーマップの選び方](./colormaps.mdx)に載っています）は、[`matplotlib.colormaps`](https://matplotlib.org/stable/api/matplotlib_configuration_api.html#matplotlib.colormaps)を使って取得できます。これはカラーマップのオブジェクトを返します。カラーマップを定義するために内部で使われる色のリストの長さは、[`Colormap.resampled`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.Colormap.html#matplotlib.colors.Colormap.resampled)で調整できます。下では、見る値が多くなりすぎないように、控えめに8を使っています。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+import matplotlib as mpl
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap
+
+viridis = mpl.colormaps['viridis'].resampled(8)
+```
+
+`viridis`オブジェクトは呼び出し可能で、0から1までの浮動小数点数を渡すと、カラーマップからRGBAの値を返します。
+
+```python title="In [2]"
+print(viridis(0.56))
+```
+
+```text title="Out[2]"
+(np.float64(0.122312), np.float64(0.633153), np.float64(0.530398), np.float64(1.0))
+```
+
+### ListedColormap {/* #listedcolormap */}
+
+[`ListedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.ListedColormap.html#matplotlib.colors.ListedColormap)は、色の値を`.colors`属性に保存しています。カラーマップを構成する色のリストには、`colors`プロパティを使って直接アクセスすることも、カラーマップの長さに合った値の配列で`viridis`を呼び出して間接的にアクセスすることもできます。返されるリストは、RGBAの(N, 4)の配列の形になっていることに注意してください。ここで、Nはカラーマップの長さです。
+
+```python title="In [3]"
+print('viridis.colors', viridis.colors)
+print('viridis(range(8))', viridis(range(8)))
+print('viridis(np.linspace(0, 1, 8))', viridis(np.linspace(0, 1, 8)))
+```
+
+```text title="Out[3]"
+viridis.colors [[0.267004 0.004874 0.329415 1.      ]
+ [0.275191 0.194905 0.496005 1.      ]
+ [0.212395 0.359683 0.55171  1.      ]
+ [0.153364 0.497    0.557724 1.      ]
+ [0.122312 0.633153 0.530398 1.      ]
+ [0.288921 0.758394 0.428426 1.      ]
+ [0.626579 0.854645 0.223353 1.      ]
+ [0.993248 0.906157 0.143936 1.      ]]
+viridis(range(8)) [[0.267004 0.004874 0.329415 1.      ]
+ [0.275191 0.194905 0.496005 1.      ]
+ [0.212395 0.359683 0.55171  1.      ]
+ [0.153364 0.497    0.557724 1.      ]
+ [0.122312 0.633153 0.530398 1.      ]
+ [0.288921 0.758394 0.428426 1.      ]
+ [0.626579 0.854645 0.223353 1.      ]
+ [0.993248 0.906157 0.143936 1.      ]]
+viridis(np.linspace(0, 1, 8)) [[0.267004 0.004874 0.329415 1.      ]
+ [0.275191 0.194905 0.496005 1.      ]
+ [0.212395 0.359683 0.55171  1.      ]
+ [0.153364 0.497    0.557724 1.      ]
+ [0.122312 0.633153 0.530398 1.      ]
+ [0.288921 0.758394 0.428426 1.      ]
+ [0.626579 0.854645 0.223353 1.      ]
+ [0.993248 0.906157 0.143936 1.      ]]
+```
+
+カラーマップはルックアップテーブルなので、カラーマップを「オーバーサンプリング」すると、最近傍補間の結果が返されます（下のリストで、色が繰り返されていることに注目してください）。
+
+```python title="In [4]"
+print('viridis(np.linspace(0, 1, 12))', viridis(np.linspace(0, 1, 12)))
+```
+
+```text title="Out[4]"
+viridis(np.linspace(0, 1, 12)) [[0.267004 0.004874 0.329415 1.      ]
+ [0.267004 0.004874 0.329415 1.      ]
+ [0.275191 0.194905 0.496005 1.      ]
+ [0.212395 0.359683 0.55171  1.      ]
+ [0.212395 0.359683 0.55171  1.      ]
+ [0.153364 0.497    0.557724 1.      ]
+ [0.122312 0.633153 0.530398 1.      ]
+ [0.288921 0.758394 0.428426 1.      ]
+ [0.288921 0.758394 0.428426 1.      ]
+ [0.626579 0.854645 0.223353 1.      ]
+ [0.993248 0.906157 0.143936 1.      ]
+ [0.993248 0.906157 0.143936 1.      ]]
+```
+
+### LinearSegmentedColormap {/* #linearsegmentedcolormap */}
+
+[`LinearSegmentedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.LinearSegmentedColormap.html#matplotlib.colors.LinearSegmentedColormap)には`.colors`属性がありません。それでも、整数の配列か、0から1までの浮動小数点数の配列を使って、カラーマップを呼び出せます。
+
+```python title="In [5]"
+copper = mpl.colormaps['copper'].resampled(8)
+
+print('copper(range(8))', copper(range(8)))
+print('copper(np.linspace(0, 1, 8))', copper(np.linspace(0, 1, 8)))
+```
+
+```text title="Out[5]"
+copper(range(8)) [[0.         0.         0.         1.        ]
+ [0.17647055 0.1116     0.07107143 1.        ]
+ [0.35294109 0.2232     0.14214286 1.        ]
+ [0.52941164 0.3348     0.21321429 1.        ]
+ [0.70588219 0.4464     0.28428571 1.        ]
+ [0.88235273 0.558      0.35535714 1.        ]
+ [1.         0.6696     0.42642857 1.        ]
+ [1.         0.7812     0.4975     1.        ]]
+copper(np.linspace(0, 1, 8)) [[0.         0.         0.         1.        ]
+ [0.17647055 0.1116     0.07107143 1.        ]
+ [0.35294109 0.2232     0.14214286 1.        ]
+ [0.52941164 0.3348     0.21321429 1.        ]
+ [0.70588219 0.4464     0.28428571 1.        ]
+ [0.88235273 0.558      0.35535714 1.        ]
+ [1.         0.6696     0.42642857 1.        ]
+ [1.         0.7812     0.4975     1.        ]]
+```
+
+## リストによるカラーマップの作成 {/* #creating-listed-colormaps */}
+
+カラーマップの作成は、本質的には上の操作の逆です。色の指定のリストまたは配列を[`ListedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.ListedColormap.html#matplotlib.colors.ListedColormap)に渡して、新しいカラーマップを作ります。
+
+チュートリアルを続ける前に、補助関数を定義しましょう。1つ以上のカラーマップを入力として受け取り、ランダムなデータを作り、そのデータセットの画像のプロットにカラーマップを適用する関数です。
+
+```python title="In [6]"
+def plot_examples(colormaps):
+    """
+    Helper function to plot data with associated colormap.
+    """
+    np.random.seed(19680801)
+    data = np.random.randn(30, 30)
+    n = len(colormaps)
+    fig, axs = plt.subplots(1, n, figsize=(n * 2 + 2, 3),
+                            layout='constrained', squeeze=False)
+    for [ax, cmap] in zip(axs.flat, colormaps):
+        psm = ax.pcolormesh(data, cmap=cmap, rasterized=True, vmin=-4, vmax=4)
+        fig.colorbar(psm, ax=ax)
+    plt.show()
+```
+
+最も単純な場合は、色の名前のリストを入力して、そこからカラーマップを作ります。
+
+```python title="In [7]"
+cmap = ListedColormap(["darkorange", "gold", "lawngreen", "lightseagreen"])
+plot_examples([cmap])
+```
+
+![Creating Colormaps in Matplotlib：図1](./img/colormap-manipulation-01.png)
+
+実際には、このリストには、有効な[Matplotlibの色の指定](./colors.mdx)なら何でも含められます。独自のカラーマップを作るのに特に便利なのは、形状が(N, 4)の配列です。このような配列にはさまざまなNumPyの操作を行えるので、既存のカラーマップから新しいカラーマップを組み立てるのがとても簡単になります。
+
+たとえば、何らかの理由で、長さ256の「viridis」カラーマップの最初の25個をピンクにしたいとします。
+
+```python title="In [8]"
+viridis = mpl.colormaps['viridis'].resampled(256)
+newcolors = viridis(np.linspace(0, 1, 256))
+pink = np.array([248/256, 24/256, 148/256, 1])
+newcolors[:25, :] = pink
+newcmp = ListedColormap(newcolors)
+
+plot_examples([viridis, newcmp])
+```
+
+![Creating Colormaps in Matplotlib：図2](./img/colormap-manipulation-02.png)
+
+カラーマップのダイナミックレンジを狭めることもできます。ここでは、カラーマップの中央の半分を選びます。ただし、viridisはリストによるカラーマップなので、元のカラーマップにあった256個の値ではなく、128個の離散的な値になることに注意してください。この方法では、色空間で補間して新しい色を加えることはしません。
+
+```python title="In [9]"
+viridis_big = mpl.colormaps['viridis']
+newcmp = ListedColormap(viridis_big(np.linspace(0.25, 0.75, 128)))
+plot_examples([viridis, newcmp])
+```
+
+![Creating Colormaps in Matplotlib：図3](./img/colormap-manipulation-03.png)
+
+2つのカラーマップを簡単に連結することもできます。
+
+```python title="In [10]"
+top = mpl.colormaps['Oranges_r'].resampled(128)
+bottom = mpl.colormaps['Blues'].resampled(128)
+
+newcolors = np.vstack((top(np.linspace(0, 1, 128)),
+                       bottom(np.linspace(0, 1, 128))))
+newcmp = ListedColormap(newcolors, name='OrangeBlue')
+plot_examples([viridis, newcmp])
+```
+
+![Creating Colormaps in Matplotlib：図4](./img/colormap-manipulation-04.png)
+
+もちろん、名前の付いたカラーマップから始める必要はなく、[`ListedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.ListedColormap.html#matplotlib.colors.ListedColormap)に渡す(N, 4)の配列を作るだけでかまいません。ここでは、茶色（RGB：90, 40, 40）から白（RGB：255, 255, 255）へ変化するカラーマップを作ります。
+
+```python title="In [11]"
+N = 256
+vals = np.ones((N, 4))
+vals[:, 0] = np.linspace(90/256, 1, N)
+vals[:, 1] = np.linspace(40/256, 1, N)
+vals[:, 2] = np.linspace(40/256, 1, N)
+newcmp = ListedColormap(vals)
+plot_examples([viridis, newcmp])
+```
+
+![Creating Colormaps in Matplotlib：図5](./img/colormap-manipulation-05.png)
+
+## 線形セグメントによるカラーマップの作成 {/* #creating-linear-segmented-colormaps */}
+
+[`LinearSegmentedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.LinearSegmentedColormap.html#matplotlib.colors.LinearSegmentedColormap)クラスは、アンカーポイントを使ってカラーマップを指定し、そのあいだのRGB(A)の値を補間します。
+
+これらのカラーマップを指定する形式では、アンカーポイントで値を不連続にできます。それぞれのアンカーポイントは、`[x[i] yleft[i] yright[i]]`の形の行列の行として指定します。ここで、`x[i]`はアンカーで、`yleft[i]`と`yright[i]`は、アンカーポイントの左右の色の値です。
+
+不連続がない場合は、`yleft[i] == yright[i]`になります。
+
+```python title="In [12]"
+cdict = {'red':   [[0.0,  0.0, 0.0],
+                   [0.5,  1.0, 1.0],
+                   [1.0,  1.0, 1.0]],
+         'green': [[0.0,  0.0, 0.0],
+                   [0.25, 0.0, 0.0],
+                   [0.75, 1.0, 1.0],
+                   [1.0,  1.0, 1.0]],
+         'blue':  [[0.0,  0.0, 0.0],
+                   [0.5,  0.0, 0.0],
+                   [1.0,  1.0, 1.0]]}
+
+
+def plot_linearmap(cdict):
+    newcmp = LinearSegmentedColormap('testCmap', segmentdata=cdict, N=256)
+    rgba = newcmp(np.linspace(0, 1, 256))
+    fig, ax = plt.subplots(figsize=(4, 3), layout='constrained')
+    col = ['r', 'g', 'b']
+    for xx in [0.25, 0.5, 0.75]:
+        ax.axvline(xx, color='0.7', linestyle='--')
+    for i in range(3):
+        ax.plot(np.arange(256)/256, rgba[:, i], color=col[i])
+    ax.set_xlabel('index')
+    ax.set_ylabel('RGB')
+    plt.show()
+
+plot_linearmap(cdict)
+```
+
+![Creating Colormaps in Matplotlib：図6](./img/colormap-manipulation-06.png)
+
+アンカーポイントで不連続を作るには、3列目を2列目と異なる値にします。「red」、「green」、「blue」、および必要に応じて「alpha」の行列は、次のように設定します。
+
+```text
+cdict['red'] = [...
+                [x[i]      yleft[i]     yright[i]],
+                [x[i+1]    yleft[i+1]   yright[i+1]],
+               ...]
+```
+
+カラーマップに渡された値が`x[i]`と`x[i+1]`のあいだにある場合、補間は`yright[i]`と`yleft[i+1]`のあいだで行われます。
+
+下の例では、赤が0.5で不連続になっています。0から0.5までの補間は0.3から1へ、0.5から1までの補間は0.9から1へ進みます。`red[0, 1]`と`red[2, 2]`は、どちらも補間には不要であることに注意してください。`red[0, 1]`（つまり`yleft[0]`）は0の左側の値で、`red[2, 2]`（つまり`yright[2]`）は1の右側の値であり、どちらも色の対応付けの定義域の外にあるからです。
+
+```python title="In [13]"
+cdict['red'] = [[0.0,  0.0, 0.3],
+                [0.5,  1.0, 0.9],
+                [1.0,  1.0, 1.0]]
+plot_linearmap(cdict)
+```
+
+![Creating Colormaps in Matplotlib：図7](./img/colormap-manipulation-07.png)
+
+### セグメントによるカラーマップをリストから直接作る {/* #directly-creating-a-segmented-colormap-from-a-list */}
+
+上で説明した方法はとても柔軟ですが、実装が少し面倒なのも確かです。基本的な場合には、[`LinearSegmentedColormap.from_list`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.LinearSegmentedColormap.html#matplotlib.colors.LinearSegmentedColormap.from_list)を使うほうが簡単かもしれません。これは、渡された色のリストから、等間隔のセグメントによるカラーマップを作ります。
+
+```python title="In [14]"
+colors = ["darkorange", "gold", "lawngreen", "lightseagreen"]
+cmap1 = LinearSegmentedColormap.from_list("mycmap", colors)
+```
+
+必要なら、カラーマップの節点を0から1までの数値で指定できます。たとえば、カラーマップの中で赤っぽい部分を広くできます。
+
+```python title="In [15]"
+nodes = [0.0, 0.4, 0.8, 1.0]
+cmap2 = LinearSegmentedColormap.from_list("mycmap", list(zip(nodes, colors)))
+
+plot_examples([cmap1, cmap2])
+```
+
+![Creating Colormaps in Matplotlib：図8](./img/colormap-manipulation-08.png)
+
+## カラーマップの反転 {/* #reversing-a-colormap */}
+
+[`Colormap.reversed`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.Colormap.html#matplotlib.colors.Colormap.reversed)は、元のカラーマップを反転させた新しいカラーマップを作ります。
+
+```python title="In [16]"
+colors = ["#ffffcc", "#a1dab4", "#41b6c4", "#2c7fb8", "#253494"]
+my_cmap = ListedColormap(colors, name="my_cmap")
+
+my_cmap_r = my_cmap.reversed()
+
+plot_examples([my_cmap, my_cmap_r])
+```
+
+![Creating Colormaps in Matplotlib：図9](./img/colormap-manipulation-09.png)
+
+名前を渡さない場合、`.reversed`は、元のカラーマップの名前に[「_r」を付けた](#registering-a-colormap)名前をコピーに付けます。
+
+## カラーマップの登録 {/* #registering-a-colormap */}
+
+カラーマップは、名前の付いたカラーマップの一覧である[`matplotlib.colormaps`](https://matplotlib.org/stable/api/matplotlib_configuration_api.html#matplotlib.colormaps)に追加できます。これにより、描画関数の中で、カラーマップを名前で指定できるようになります。
+
+```python title="In [17]"
+# my_cmap, my_cmap_r from reversing a colormap
+mpl.colormaps.register(cmap=my_cmap)
+mpl.colormaps.register(cmap=my_cmap_r)
+
+data = [[1, 2, 3, 4, 5]]
+
+fig, (ax1, ax2) = plt.subplots(nrows=2)
+
+ax1.imshow(data, cmap='my_cmap')
+ax2.imshow(data, cmap='my_cmap_r')
+
+plt.show()
+```
+
+![Creating Colormaps in Matplotlib：図10](./img/colormap-manipulation-10.png)
+
+レジストリに追加したカラーマップは、登録を解除することもできます。
+
+```python title="In [18]"
+mpl.colormaps.unregister(my_cmap.name)
+```
+
+:::info[参考]
+
+この例では、次の関数、メソッド、クラス、モジュールの使い方を示しています。
+
+- [`matplotlib.axes.Axes.pcolormesh`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.pcolormesh.html#matplotlib.axes.Axes.pcolormesh)
+- [`matplotlib.figure.Figure.colorbar`](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.colorbar.html#matplotlib.figure.Figure.colorbar)
+- [`matplotlib.colors`](https://matplotlib.org/stable/api/colors_api.html#module-matplotlib.colors)
+- [`matplotlib.colors.LinearSegmentedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.LinearSegmentedColormap.html#matplotlib.colors.LinearSegmentedColormap)
+- [`matplotlib.colors.ListedColormap`](https://matplotlib.org/stable/api/_as_gen/matplotlib.colors.ListedColormap.html#matplotlib.colors.ListedColormap)
+- [`matplotlib.cm`](https://matplotlib.org/stable/api/cm_api.html#module-matplotlib.cm)
+- [`matplotlib.colormaps`](https://matplotlib.org/stable/api/matplotlib_configuration_api.html#matplotlib.colormaps)
+
+:::

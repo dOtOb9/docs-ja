@@ -22,3 +22,4 @@ ipython
 tzdata
 seaborn
 ipywidgets
+colorspacious

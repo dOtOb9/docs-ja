@@ -1,0 +1,237 @@
+---
+title: "`imshow`の画像の位置と向き"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/imshow_extent.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/artists/imshow_extent.html" />
+
+[`imshow`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.imshow.html#matplotlib.axes.Axes.imshow)を使うと、画像（*norm*と*cmap*に基づいてカラーマップが適用される2次元配列か、そのまま使われる3次元のRGB(A)配列）を、データ空間の長方形の領域に描画できます。最終的な描画での画像の向きは、キーワード引数*origin*と*extent*（および、得られる[`AxesImage`](https://matplotlib.org/stable/api/image_api.html#matplotlib.image.AxesImage)インスタンスの属性）と、Axesのデータ範囲で制御されます。
+
+キーワード引数*extent*は、画像が埋める境界ボックスを、**データ座標**の`(left, right, bottom, top)`で指定します。キーワード引数*origin*は、画像がその境界ボックスをどのように埋めるかを制御します。最終的に描画される画像の向きは、軸の範囲にも影響されます。
+
+:::tip[ヒント]
+
+下のコードのほとんどは、プロットにラベルや説明のテキストを追加するためのものです。*origin*と*extent*の効果は、コードの細部をすべて追わなくても、プロットを見れば分かります。
+
+手早く理解したい場合は、下のコードの細部を飛ばして、結果の説明に直接進むとよいでしょう。
+
+:::
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+from matplotlib.gridspec import GridSpec
+
+
+def index_to_coordinate(index, extent, origin):
+    """Return the pixel center of an index."""
+    left, right, bottom, top = extent
+
+    hshift = 0.5 * np.sign(right - left)
+    left, right = left + hshift, right - hshift
+    vshift = 0.5 * np.sign(top - bottom)
+    bottom, top = bottom + vshift, top - vshift
+
+    if origin == 'upper':
+        bottom, top = top, bottom
+
+    return {
+        "[0, 0]": (left, bottom),
+        "[M', 0]": (left, top),
+        "[0, N']": (right, bottom),
+        "[M', N']": (right, top),
+    }[index]
+
+
+def get_index_label_pos(index, extent, origin, inverted_xindex):
+    """
+    Return the desired position and horizontal alignment of an index label.
+    """
+    if extent is None:
+        extent = lookup_extent(origin)
+    left, right, bottom, top = extent
+    x, y = index_to_coordinate(index, extent, origin)
+
+    is_x0 = index[-2:] == "0]"
+    halign = 'left' if is_x0 ^ inverted_xindex else 'right'
+    hshift = 0.5 * np.sign(left - right)
+    x += hshift * (1 if is_x0 else -1)
+    return x, y, halign
+
+
+def get_color(index, data, cmap):
+    """Return the data color of an index."""
+    val = {
+        "[0, 0]": data[0, 0],
+        "[0, N']": data[0, -1],
+        "[M', 0]": data[-1, 0],
+        "[M', N']": data[-1, -1],
+    }[index]
+    return cmap(val / data.max())
+
+
+def lookup_extent(origin):
+    """Return extent for label positioning when not given explicitly."""
+    if origin == 'lower':
+        return (-0.5, 6.5, -0.5, 5.5)
+    else:
+        return (-0.5, 6.5, 5.5, -0.5)
+
+
+def set_extent_None_text(ax):
+    ax.text(3, 2.5, 'equals\nextent=None', size='large',
+            ha='center', va='center', color='w')
+
+
+def plot_imshow_with_labels(ax, data, extent, origin, xlim, ylim):
+    """Actually run ``imshow()`` and add extent and index labels."""
+    im = ax.imshow(data, origin=origin, extent=extent)
+
+    # extent labels (left, right, bottom, top)
+    left, right, bottom, top = im.get_extent()
+    if xlim is None or top > bottom:
+        upper_string, lower_string = 'top', 'bottom'
+    else:
+        upper_string, lower_string = 'bottom', 'top'
+    if ylim is None or left < right:
+        port_string, starboard_string = 'left', 'right'
+        inverted_xindex = False
+    else:
+        port_string, starboard_string = 'right', 'left'
+        inverted_xindex = True
+    bbox_kwargs = {'fc': 'w', 'alpha': .75, 'boxstyle': "round4"}
+    ann_kwargs = {'xycoords': 'axes fraction',
+                  'textcoords': 'offset points',
+                  'bbox': bbox_kwargs}
+    ax.annotate(upper_string, xy=(.5, 1), xytext=(0, -1),
+                ha='center', va='top', **ann_kwargs)
+    ax.annotate(lower_string, xy=(.5, 0), xytext=(0, 1),
+                ha='center', va='bottom', **ann_kwargs)
+    ax.annotate(port_string, xy=(0, .5), xytext=(1, 0),
+                ha='left', va='center', rotation=90,
+                **ann_kwargs)
+    ax.annotate(starboard_string, xy=(1, .5), xytext=(-1, 0),
+                ha='right', va='center', rotation=-90,
+                **ann_kwargs)
+    ax.set_title(f'origin: {origin}')
+
+    # index labels
+    for index in ["[0, 0]", "[0, N']", "[M', 0]", "[M', N']"]:
+        tx, ty, halign = get_index_label_pos(index, extent, origin,
+                                             inverted_xindex)
+        facecolor = get_color(index, data, im.get_cmap())
+        ax.text(tx, ty, index, color='white', ha=halign, va='center',
+                bbox={'boxstyle': 'square', 'facecolor': facecolor})
+    if xlim:
+        ax.set_xlim(*xlim)
+    if ylim:
+        ax.set_ylim(*ylim)
+
+
+def generate_imshow_demo_grid(extents, xlim=None, ylim=None):
+    N = len(extents)
+    fig = plt.figure(tight_layout=True)
+    fig.set_size_inches(6, N * (11.25) / 5)
+    gs = GridSpec(N, 5, figure=fig)
+
+    columns = {'label': [fig.add_subplot(gs[j, 0]) for j in range(N)],
+               'upper': [fig.add_subplot(gs[j, 1:3]) for j in range(N)],
+               'lower': [fig.add_subplot(gs[j, 3:5]) for j in range(N)]}
+    x, y = np.ogrid[0:6, 0:7]
+    data = x + y
+
+    for origin in ['upper', 'lower']:
+        for ax, extent in zip(columns[origin], extents):
+            plot_imshow_with_labels(ax, data, extent, origin, xlim, ylim)
+
+    columns['label'][0].set_title('extent=')
+    for ax, extent in zip(columns['label'], extents):
+        if extent is None:
+            text = 'None'
+        else:
+            left, right, bottom, top = extent
+            text = (f'left: {left:0.1f}\nright: {right:0.1f}\n'
+                    f'bottom: {bottom:0.1f}\ntop: {top:0.1f}\n')
+        ax.text(1., .5, text, transform=ax.transAxes, ha='right', va='center')
+        ax.axis('off')
+    return columns
+```
+
+## デフォルトのextent {/* #default-extent */}
+
+まず、デフォルトの`extent=None`を見てみましょう。
+
+```python title="In [2]"
+generate_imshow_demo_grid(extents=[None])
+```
+
+![Positioning and orientation of ~.Axes.imshow images：図1](./img/imshow_extent-01.png)
+
+一般に、形状が(M, N)の配列では、1つ目のインデックスは縦方向に、2つ目のインデックスは横方向に進みます。ピクセルの中心は整数の位置にあり、横方向は0から`N' = N - 1`まで、縦方向は0から`M' = M - 1`までです。*origin*は、データが境界ボックスをどのように埋めるかを決めます。
+
+`origin='lower'`の場合：
+
+- [0, 0]は(left, bottom)にあります
+- [M', 0]は(left, top)にあります
+- [0, N']は(right, bottom)にあります
+- [M', N']は(right, top)にあります
+
+`origin='upper'`では、縦軸の向きと埋め方が逆になります。
+
+- [0, 0]は(left, top)にあります
+- [M', 0]は(left, bottom)にあります
+- [0, N']は(right, top)にあります
+- [M', N']は(right, bottom)にあります
+
+まとめると、[0, 0]のインデックスの位置とextentは、*origin*に影響されます。
+
+| origin | [0, 0]の位置 | extent |
+| --- | --- | --- |
+| upper | 左上 | `(-0.5, numcols-0.5, numrows-0.5, -0.5)` |
+| lower | 左下 | `(-0.5, numcols-0.5, -0.5, numrows-0.5)` |
+
+*origin*のデフォルト値は、[`rcParams["image.origin"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-image-origin)（デフォルト：`'upper'`）で設定されています。デフォルトの`'upper'`は、数学の行列とコンピューターグラフィックスの画像のインデックスの慣習に合わせたものです。
+
+## 明示的なextent {/* #explicit-extent */}
+
+*extent*を設定すると、画像の領域の座標を定められます。元の画像データは、その領域を埋めるように補間または再サンプリングされます。
+
+Axesが自動スケーリングに設定されている場合、Axesの表示範囲は*extent*に合わせて設定されます。これにより、`(left, bottom)`で設定した座標が必ずAxesの左下に来ます！　ただし、そのために軸が反転し、「自然な」方向に増えなくなることがあります。
+
+```python title="In [3]"
+extents = [(-0.5, 6.5, -0.5, 5.5),
+           (-0.5, 6.5, 5.5, -0.5),
+           (6.5, -0.5, -0.5, 5.5),
+           (6.5, -0.5, 5.5, -0.5)]
+
+columns = generate_imshow_demo_grid(extents)
+set_extent_None_text(columns['upper'][1])
+set_extent_None_text(columns['lower'][0])
+```
+
+![Positioning and orientation of ~.Axes.imshow images：図2](./img/imshow_extent-02.png)
+
+## 明示的なextentと軸の範囲 {/* #explicit-extent-and-axes-limits */}
+
+[`set_xlim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlim.html#matplotlib.axes.Axes.set_xlim)や[`set_ylim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylim.html#matplotlib.axes.Axes.set_ylim)を明示的に設定して軸の範囲を固定すると、Axesの大きさと向きが決まります。これにより、画像の「左右」と「上下」の向きが、画面上の向きから切り離されることがあります。
+
+下の例では、範囲をextentよりも少し大きくしています（Axesの中の白い領域に注目してください）。
+
+extentは前の例と同じですが、座標(0, 0)は明示的に左下に置かれ、値は（見る人の視点で）上と右に向かって増えます。次のことが分かります。
+
+- 座標`(left, bottom)`が画像の起点になり、画像はデータ空間の`(right, top)`の点に向かって箱を埋めます。
+- 最初の列は、常に「left」に最も近くなります。
+- *origin*は、最初の行が「top」と「bottom」のどちらに最も近いかを制御します。
+- 画像は、どちらの方向にも反転することがあります。
+- 画像の「左右」と「上下」の向きは、画面上の向きから切り離されることがあります。
+
+```python title="In [4]"
+generate_imshow_demo_grid(extents=[None] + extents,
+                          xlim=(-2, 8), ylim=(-1, 6))
+
+plt.show()
+```
+
+![Positioning and orientation of ~.Axes.imshow images：図3](./img/imshow_extent-03.png)

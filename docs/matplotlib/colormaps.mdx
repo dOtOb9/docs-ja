@@ -1,0 +1,373 @@
+---
+title: "Matplotlibのカラーマップの選び方"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/colormaps.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/colors/colormaps.html" />
+
+Matplotlibには多くのカラーマップが組み込まれており、[`matplotlib.colormaps`](https://matplotlib.org/stable/api/matplotlib_configuration_api.html#matplotlib.colormaps)で利用できます。追加のカラーマップを数多く備えた外部のライブラリもあり、Matplotlibのドキュメントの[サードパーティーのカラーマップ](https://matplotlib.org/mpl-third-party/#colormaps-and-styles)の節で見られます。ここでは、多くの選択肢の中からどう選ぶかを簡単に説明します。独自のカラーマップを作る方法については、[Matplotlibでのカラーマップの作成](./colormap-manipulation.mdx)を参照してください。
+
+登録されているすべてのカラーマップの一覧を取得するには、次のようにします。
+
+```python
+from matplotlib import colormaps
+list(colormaps)
+```
+
+## 概要 {/* #overview */}
+
+良いカラーマップを選ぶ考え方は、データセットを3次元の色空間でうまく表す方法を見つけることです。あるデータセットに最も適したカラーマップは、次のような多くのことによって決まります。
+
+- 形状のデータと計量のデータのどちらを表すか（\[[Ware](https://dl.acm.org/doi/10.1109/38.7760)\]）
+- データセットについて分かっていること（*例*：ほかの値がそこからずれる、重要な値があるか）
+- プロットするパラメータに、直感的な配色があるか
+- その分野に、読み手が期待する標準があるか
+
+多くの用途では、知覚的に均等なカラーマップが最良の選択です。これは、データの等しい変化が、色空間での等しい変化として知覚されるカラーマップです。研究によると、人の脳は、たとえば色相の変化よりも、明度のパラメータの変化を、データの変化としてはるかによく知覚します。そのため、カラーマップ全体を通して明度が単調に増加するカラーマップのほうが、見る人によく解釈してもらえます。知覚的に均等なカラーマップの素晴らしい例は、[サードパーティーのカラーマップ](https://matplotlib.org/mpl-third-party/#colormaps-and-styles)の節にもあります。
+
+色は、3次元空間でさまざまな方法で表せます。その1つがCIELABを使う方法です。CIELABでは、色空間を、明度$$L^*$$、赤と緑$$a^*$$、黄と青$$b^*$$で表します。明度のパラメータ$$L^*$$を使うと、Matplotlibのカラーマップが見る人にどう知覚されるかをもっとよく知ることができます。
+
+カラーマップの人による知覚について学ぶための、とても良い最初の資料は\[[IBM](https://doi.org/10.1109/VISUAL.1995.480803)\]です。
+
+## カラーマップの種類 {/* #classes-of-colormaps */}
+
+カラーマップは、その役割に基づいていくつかの種類に分けられることがよくあります（*例*：\[[Moreland](http://www.kennethmoreland.com/color-maps/ColorMapsExpanded.pdf)\]を参照）。
+
+1. Sequential（順次）：明度と、多くの場合は彩度が段階的に変化します。1つの色相を使うことが多いです。順序のある情報を表すために使います。
+2. Diverging（発散）：2つの異なる色の明度と、場合によっては彩度が変化し、中央で彩度の低い色になって出会います。地形のように、プロットする情報に重要な中央の値がある場合や、データがゼロの周りでずれる場合に使います。
+3. Cyclic（循環）：2つの異なる色の明度が変化し、中央と、始まりと終わりで、彩度の低い色になって出会います。位相角、風向、時刻のように、端で一周する値に使います。
+4. Qualitative（質的）：さまざまな色の集まりであることが多いです。順序や関係のない情報を表すために使います。
+
+```python title="In [1]"
+from colorspacious import cspace_converter
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+import matplotlib as mpl
+```
+
+まず、それぞれのカラーマップの範囲を示します。ほかより「速く」変化するように見えるものがあることに注意してください。
+
+```python title="In [2]"
+cmaps = {}
+
+gradient = np.linspace(0, 1, 256)
+gradient = np.vstack((gradient, gradient))
+
+
+def plot_color_gradients(category, cmap_list):
+    # Create figure and adjust figure height to number of colormaps
+    nrows = len(cmap_list)
+    figh = 0.35 + 0.15 + (nrows + (nrows - 1) * 0.1) * 0.22
+    fig, axs = plt.subplots(nrows=nrows + 1, figsize=(6.4, figh))
+    fig.subplots_adjust(top=1 - 0.35 / figh, bottom=0.15 / figh,
+                        left=0.2, right=0.99)
+    axs[0].set_title(f'{category} colormaps', fontsize=14)
+
+    for ax, name in zip(axs, cmap_list):
+        ax.imshow(gradient, aspect='auto', cmap=mpl.colormaps[name])
+        ax.text(-0.01, 0.5, name, va='center', ha='right', fontsize=10,
+                transform=ax.transAxes)
+
+    # Turn off *all* ticks & spines, not just the ones with colormaps.
+    for ax in axs:
+        ax.set_axis_off()
+
+    # Save colormap list for later.
+    cmaps[category] = cmap_list
+```
+
+### Sequential {/* #sequential */}
+
+Sequentialのプロットでは、明度の値がカラーマップ全体を通して単調に増加します。これは良いことです。カラーマップの$$L^*$$の値には、0から100にわたるもの（binaryとそのほかのグレースケール）もあれば、$$L^*=20$$あたりから始まるものもあります。$$L^*$$の範囲が狭いものは、それに応じて知覚的な範囲も狭くなります。また、$$L^*$$の関数がカラーマップによって異なることにも注意してください。$$L^*$$がおおむね線形のものもあれば、もっと曲がっているものもあります。
+
+```python title="In [3]"
+plot_color_gradients('Perceptually Uniform Sequential',
+                     ['viridis', 'plasma', 'inferno', 'magma', 'cividis'])
+```
+
+![Choosing Colormaps in Matplotlib：図1](./img/colormaps-01.png)
+
+```python title="In [4]"
+plot_color_gradients('Sequential',
+                     ['Greys', 'Purples', 'Blues', 'Greens', 'Oranges', 'Reds',
+                      'YlOrBr', 'YlOrRd', 'OrRd', 'PuRd', 'RdPu', 'BuPu',
+                      'GnBu', 'PuBu', 'YlGnBu', 'PuBuGn', 'BuGn', 'YlGn'])
+```
+
+![Choosing Colormaps in Matplotlib：図2](./img/colormaps-02.png)
+
+### Sequential2 {/* #sequential2 */}
+
+Sequential2のプロットの$$L^*$$の値の多くは単調に増加しますが、一部（autumn、cool、spring、winter）は、$$L^*$$の空間で平らになったり、上がったり下がったりすることさえあります。ほかのもの（afmhot、copper、gist_heat、hot）には、$$L^*$$の関数に折れ曲がりがあります。カラーマップの平らな領域や折れ曲がった領域で表されるデータは、そのカラーマップの値のところで縞のように知覚されます（このとても良い例は\[[mycarta-banding](https://mycarta.wordpress.com/2012/10/14/the-rainbow-is-deadlong-live-the-rainbow-part-4-cie-lab-heated-body/)\]を参照）。
+
+```python title="In [5]"
+plot_color_gradients('Sequential (2)',
+                     ['gray', 'bone', 'pink', 'spring', 'summer', 'autumn',
+                      'winter', 'cool', 'Wistia', 'hot', 'afmhot', 'gist_heat',
+                      'copper'])
+```
+
+![Choosing Colormaps in Matplotlib：図3](./img/colormaps-03.png)
+
+:::note[非推奨]
+
+後方互換性のために、ほかの組み込みのカラーマップと同一の、次の名前のカラーマップもサポートしています。これらの使用はおすすめしません。代わりに、示された置き換え先を使ってください。
+
+| カラーマップ | 代わりに使う同一のもの |
+| --- | --- |
+| gist_gray | gray |
+| gist_yarg | gray_r |
+| binary | gray_r |
+
+:::
+
+### Diverging {/* #diverging */}
+
+Divergingのカラーマップでは、$$L^*$$の値が最大値まで単調に増加し、そのあと単調に減少することが望まれます。最大値は$$L^*=100$$に近いとよいです。カラーマップの両端では、$$L^*$$の最小値がほぼ等しくなっているものを探します。これらの基準では、BrBGとRdBuが良い選択肢です。coolwarmも良い選択肢ですが、$$L^*$$の値の範囲はあまり広くありません（下のグレースケールの節を参照）。
+
+Berlin、Managua、Vanimoは、ダークモード用の発散カラーマップで、中央の明度が最小、両端の明度が最大です。これらは、F. Crameriの\[[scientific-colour-maps](https://doi.org/10.5281/zenodo.1243862)\]のバージョン8.0.1から取られています。
+
+```python title="In [6]"
+plot_color_gradients('Diverging',
+                     ['PiYG', 'PRGn', 'BrBG', 'PuOr', 'RdGy', 'RdBu', 'RdYlBu',
+                      'RdYlGn', 'Spectral', 'coolwarm', 'bwr', 'seismic',
+                      'berlin', 'managua', 'vanimo'])
+```
+
+![Choosing Colormaps in Matplotlib：図4](./img/colormaps-04.png)
+
+### Cyclic {/* #cyclic */}
+
+Cyclicのカラーマップでは、同じ色で始まって終わり、中央の対称な中心点で出会うことが望まれます。$$L^*$$は、始まりから中央まで単調に変化し、中央から終わりまではその逆に変化するべきです。増加する側と減少する側は対称で、色相だけが異なるべきです。両端と中央では$$L^*$$の向きが反転しますが、不自然な模様を減らすために、$$L^*$$の空間で滑らかにするべきです。循環カラーマップの設計について詳しくは\[[kovesi-colormaps](https://arxiv.org/abs/1509.03700)\]を参照してください。
+
+よく使われるHSVカラーマップは、中心点に対して対称ではありませんが、この集まりに含まれています。また、$$L^*$$の値がカラーマップ全体で大きく変わるので、見る人に知覚的に示すデータの表現としては良くない選択です。この考え方をさらに進めた説明は\[[mycarta-jet](https://mycarta.wordpress.com/2012/10/06/the-rainbow-is-deadlong-live-the-rainbow-part-3/)\]を参照してください。
+
+```python title="In [7]"
+plot_color_gradients('Cyclic', ['twilight', 'twilight_shifted', 'hsv'])
+```
+
+![Choosing Colormaps in Matplotlib：図5](./img/colormaps-05.png)
+
+### Qualitative {/* #qualitative */}
+
+Qualitativeのカラーマップは、知覚的なカラーマップを目指したものではありませんが、明度のパラメータを見ると、それを確かめられます。$$L^*$$の値はカラーマップ全体のあちこちに動き、明らかに単調増加ではありません。これらは、知覚的なカラーマップとして使うには良い選択肢ではありません。
+
+```python title="In [8]"
+plot_color_gradients('Qualitative',
+                     ['Pastel1', 'Pastel2', 'Paired', 'Accent', 'okabe_ito',
+                      'Dark2', 'Set1', 'Set2', 'Set3', 'tab10', 'tab20',
+                      'tab20b', 'tab20c'])
+```
+
+![Choosing Colormaps in Matplotlib：図6](./img/colormaps-06.png)
+
+### Miscellaneous {/* #miscellaneous */}
+
+そのほかのカラーマップには、特定の用途のために作られたものがあります。たとえば、gist_earth、ocean、terrainはどれも、地形（緑や茶色）と水深（青）を一緒にプロットするために作られたようです。したがって、これらのカラーマップには発散が見られるはずですが、gist_earthやterrainのように折れ曲がりがいくつもあるのは、理想的ではないかもしれません。CMRmapは、グレースケールにうまく変換できるように作られましたが、$$L^*$$に小さな折れ曲がりがいくつかあるようです。cubehelixは、明度と色相の両方が滑らかに変化するように作られましたが、緑の色相の領域に小さなこぶがあるようです。turboは、奥行きと視差のデータを表示するために作られました。
+
+よく使われるjetカラーマップも、この集まりに含まれています。$$L^*$$の値がカラーマップ全体で大きく変わることが分かります。そのため、見る人に知覚的に示すデータの表現としては良くない選択です。この考え方をさらに進めた説明は\[[mycarta-jet](https://mycarta.wordpress.com/2012/10/06/the-rainbow-is-deadlong-live-the-rainbow-part-3/)\]と\[[turbo](https://ai.googleblog.com/2019/08/turbo-improved-rainbow-colormap-for.html)\]を参照してください。
+
+```python title="In [9]"
+plot_color_gradients('Miscellaneous',
+                     ['flag', 'prism', 'ocean', 'gist_earth', 'terrain',
+                      'gist_stern', 'gnuplot', 'gnuplot2', 'CMRmap',
+                      'cubehelix', 'brg', 'gist_rainbow', 'rainbow', 'jet',
+                      'turbo', 'nipy_spectral', 'gist_ncar'])
+
+plt.show()
+```
+
+![Choosing Colormaps in Matplotlib：図7](./img/colormaps-07.png)
+
+## Matplotlibのカラーマップの明度 {/* #lightness-of-matplotlib-colormaps */}
+
+ここでは、Matplotlibのカラーマップの明度の値を調べます。カラーマップについてのドキュメントもあります（\[[list-colormaps](https://gist.github.com/endolith/2719900#id7)\]）。
+
+```python title="In [10]"
+mpl.rcParams.update({'font.size': 12})
+
+# Number of colormap per subplot for particular cmap categories
+_DSUBS = {'Perceptually Uniform Sequential': 5, 'Sequential': 6,
+          'Sequential (2)': 6, 'Diverging': 6, 'Cyclic': 3,
+          'Qualitative': 4, 'Miscellaneous': 6}
+
+# Spacing between the colormaps of a subplot
+_DC = {'Perceptually Uniform Sequential': 1.4, 'Sequential': 0.7,
+       'Sequential (2)': 1.4, 'Diverging': 1.4, 'Cyclic': 1.4,
+       'Qualitative': 1.4, 'Miscellaneous': 1.4}
+
+# Indices to step through colormap
+x = np.linspace(0.0, 1.0, 100)
+
+# Do plot
+for cmap_category, cmap_list in cmaps.items():
+
+    # Do subplots so that colormaps have enough space.
+    # Default is 6 colormaps per subplot.
+    dsub = _DSUBS.get(cmap_category, 6)
+    nsubplots = int(np.ceil(len(cmap_list) / dsub))
+
+    # squeeze=False to handle similarly the case of a single subplot
+    fig, axs = plt.subplots(nrows=nsubplots, squeeze=False,
+                            figsize=(7, 2.6*nsubplots))
+
+    for i, ax in enumerate(axs.flat):
+
+        locs = []  # locations for text labels
+
+        for j, cmap in enumerate(cmap_list[i*dsub:(i+1)*dsub]):
+
+            # Get RGB values for colormap and convert the colormap in
+            # CAM02-UCS colorspace.  lab[0, :, 0] is the lightness.
+            rgb = mpl.colormaps[cmap](x)[np.newaxis, :, :3]
+            lab = cspace_converter("sRGB1", "CAM02-UCS")(rgb)
+
+            # Plot colormap L values.  Do separately for each category
+            # so each plot can be pretty.  To make scatter markers change
+            # color along plot:
+            # https://stackoverflow.com/q/8202605/
+
+            if cmap_category == 'Sequential':
+                # These colormaps all start at high lightness, but we want them
+                # reversed to look nice in the plot, so reverse the order.
+                y_ = lab[0, ::-1, 0]
+                c_ = x[::-1]
+            else:
+                y_ = lab[0, :, 0]
+                c_ = x
+
+            dc = _DC.get(cmap_category, 1.4)  # cmaps horizontal spacing
+            ax.scatter(x + j*dc, y_, c=c_, cmap=cmap, s=300, linewidths=0.0)
+
+            # Store locations for colormap labels
+            if cmap_category in ('Perceptually Uniform Sequential',
+                                 'Sequential'):
+                locs.append(x[-1] + j*dc)
+            elif cmap_category in ('Diverging', 'Qualitative', 'Cyclic',
+                                   'Miscellaneous', 'Sequential (2)'):
+                locs.append(x[int(x.size/2.)] + j*dc)
+
+        # Set up the axis limits:
+        #   * the 1st subplot is used as a reference for the x-axis limits
+        #   * lightness values goes from 0 to 100 (y-axis limits)
+        ax.set_xlim(axs[0, 0].get_xlim())
+        ax.set_ylim(0.0, 100.0)
+
+        # Set up labels for colormaps
+        ax.xaxis.set_ticks_position('top')
+        ticker = mpl.ticker.FixedLocator(locs)
+        ax.xaxis.set_major_locator(ticker)
+        formatter = mpl.ticker.FixedFormatter(cmap_list[i*dsub:(i+1)*dsub])
+        ax.xaxis.set_major_formatter(formatter)
+        ax.xaxis.set_tick_params(rotation=50)
+        ax.set_ylabel('Lightness $L^*$', fontsize=12)
+
+    ax.set_xlabel(cmap_category + ' colormaps', fontsize=14)
+
+    fig.tight_layout(h_pad=0.0, pad=1.5)
+    plt.show()
+```
+
+![Choosing Colormaps in Matplotlib：図8](./img/colormaps-08.png)
+
+![Choosing Colormaps in Matplotlib：図9](./img/colormaps-09.png)
+
+![Choosing Colormaps in Matplotlib：図10](./img/colormaps-10.png)
+
+![Choosing Colormaps in Matplotlib：図11](./img/colormaps-11.png)
+
+![Choosing Colormaps in Matplotlib：図12](./img/colormaps-12.png)
+
+![Choosing Colormaps in Matplotlib：図13](./img/colormaps-13.png)
+
+![Choosing Colormaps in Matplotlib：図14](./img/colormaps-14.png)
+
+## グレースケールへの変換 {/* #grayscale-conversion */}
+
+カラーのプロットは白黒のプリンターで印刷されることがあるので、グレースケールへの変換に注意を払うことが重要です。よく考えておかないと、カラーマップの中でグレースケールが予測できない変わり方をするため、読者の手元には読み取れないプロットが届くことになりかねません。
+
+グレースケールへの変換は、さまざまな方法で行われます\[[bw](https://tannerhelland.com/3643/grayscale-image-algorithm-vb6/)\]。優れた方法の中には、ピクセルのRGB値の線形結合を使いながら、色の強さの知覚の仕方に応じて重みを付けるものがあります。グレースケールに変換する非線形の方法の1つは、ピクセルの$$L^*$$の値を使うことです。一般に、この問題には、情報を知覚的に示す場合と同様の原則が当てはまります。つまり、$$L^*$$の値が単調に増加するカラーマップを選べば、グレースケールでも適切に印刷されます。
+
+このことを念頭に置いて見ると、Sequentialのカラーマップは、グレースケールで適切に表現されることが分かります。Sequential2のカラーマップの中には、グレースケールでの表現が十分なものもありますが、一部（autumn、spring、summer、winter）はグレースケールの変化がほとんどありません。このようなカラーマップをプロットに使い、それをグレースケールで印刷すると、多くの情報が同じ灰色の値になってしまうかもしれません。Divergingのカラーマップのほとんどは、両端の濃い灰色から中央の白へと変化します。一部（PuOrとseismic）は、片側の灰色がもう片側より目立って濃いので、あまり対称ではありません。coolwarmは灰色の範囲が狭く、印刷するとより一様なプロットになり、多くの細部が失われます。グレースケールで印刷したプロットでは色を使えないので、ラベル付きの等高線を重ねると、カラーマップの片側ともう片側を区別するのに役立つことがあります。Accent、hsv、jet、turboなど、QualitativeとMiscellaneousのカラーマップの多くは、カラーマップの中で濃い灰色から薄い灰色へ、そしてまた濃い灰色へと変化します。そのため、グレースケールで印刷すると、見る人がプロットの情報を解釈できなくなります。
+
+```python title="In [11]"
+mpl.rcParams.update({'font.size': 14})
+
+# Indices to step through colormap.
+x = np.linspace(0.0, 1.0, 100)
+
+gradient = np.linspace(0, 1, 256)
+gradient = np.vstack((gradient, gradient))
+
+
+def plot_color_gradients(cmap_category, cmap_list):
+    fig, axs = plt.subplots(nrows=len(cmap_list), ncols=2)
+    fig.subplots_adjust(top=0.95, bottom=0.01, left=0.2, right=0.99,
+                        wspace=0.05)
+    fig.suptitle(cmap_category + ' colormaps', fontsize=14, y=1.0, x=0.6)
+
+    for ax, name in zip(axs, cmap_list):
+
+        # Get RGB values for colormap.
+        rgb = mpl.colormaps[name](x)[np.newaxis, :, :3]
+
+        # Get colormap in CAM02-UCS colorspace. We want the lightness.
+        lab = cspace_converter("sRGB1", "CAM02-UCS")(rgb)
+        L = lab[0, :, 0]
+        L = np.float32(np.vstack((L, L, L)))
+
+        ax[0].imshow(gradient, aspect='auto', cmap=mpl.colormaps[name])
+        ax[1].imshow(L, aspect='auto', cmap='binary_r', vmin=0., vmax=100.)
+        pos = list(ax[0].get_position().bounds)
+        x_text = pos[0] - 0.01
+        y_text = pos[1] + pos[3]/2.
+        fig.text(x_text, y_text, name, va='center', ha='right', fontsize=10)
+
+    # Turn off *all* ticks & spines, not just the ones with colormaps.
+    for ax in axs.flat:
+        ax.set_axis_off()
+
+    plt.show()
+
+
+for cmap_category, cmap_list in cmaps.items():
+
+    plot_color_gradients(cmap_category, cmap_list)
+```
+
+![Choosing Colormaps in Matplotlib：図15](./img/colormaps-15.png)
+
+![Choosing Colormaps in Matplotlib：図16](./img/colormaps-16.png)
+
+![Choosing Colormaps in Matplotlib：図17](./img/colormaps-17.png)
+
+![Choosing Colormaps in Matplotlib：図18](./img/colormaps-18.png)
+
+![Choosing Colormaps in Matplotlib：図19](./img/colormaps-19.png)
+
+![Choosing Colormaps in Matplotlib：図20](./img/colormaps-20.png)
+
+![Choosing Colormaps in Matplotlib：図21](./img/colormaps-21.png)
+
+## 色覚特性 {/* #color-vision-deficiencies */}
+
+色覚特性については、多くの情報があります（*例*：\[[colorblindness](http://www.color-blindness.com/)\]）。また、さまざまな種類の色覚特性で画像がどう見えるかに変換するツールもあります。
+
+最も一般的な色覚特性は、赤と緑の区別に関わるものです。そのため、赤と緑の両方を含むカラーマップを避ければ、一般に多くの問題を避けられます。
+
+## 参考文献 {/* #references */}
+
+- [Ware] https://dl.acm.org/doi/10.1109/38.7760
+- [Moreland] http://www.kennethmoreland.com/color-maps/ColorMapsExpanded.pdf
+- [list-colormaps] https://gist.github.com/endolith/2719900#id7
+- [mycarta-banding] https://mycarta.wordpress.com/2012/10/14/the-rainbow-is-deadlong-live-the-rainbow-part-4-cie-lab-heated-body/
+- [mycarta-jet] https://mycarta.wordpress.com/2012/10/06/the-rainbow-is-deadlong-live-the-rainbow-part-3/
+- [kovesi-colormaps] https://arxiv.org/abs/1509.03700
+- [bw] https://tannerhelland.com/3643/grayscale-image-algorithm-vb6/
+- [colorblindness] http://www.color-blindness.com/
+- [IBM] https://doi.org/10.1109/VISUAL.1995.480803
+- [turbo] https://ai.googleblog.com/2019/08/turbo-improved-rainbow-colormap-for.html
+- [scientific-colour-maps] https://doi.org/10.5281/zenodo.1243862

@@ -1,0 +1,274 @@
+---
+title: "軸の自動スケーリング"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/autoscale.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/axes/autoscale.html" />
+
+## 基本的な考え方 {/* #basic-concept */}
+
+自動スケーリングは、軸の範囲を自動的に調整して、データがAxesの中に見えるようにします。データをプロットすると、Matplotlibの自動スケーリングの仕組みが、それに合わせて軸の範囲を更新します。
+
+```python title="In [1]"
+import matplotlib.pyplot as plt
+import numpy as np
+
+
+x = np.linspace(-6, 6, 201)
+y = np.sinc(x)
+
+fig, ax = plt.subplots()
+ax.plot(x, y)
+```
+
+![Axis autoscaling：図1](./img/autoscale-01.png)
+
+## 余白 {/* #margins */}
+
+データがプロットのいちばん端に来ないように、Matplotlibはデータの範囲の周りに余白を加えます。上のプロットの*x*のデータの範囲は[-6, 6]ですが、余白のために、x軸の範囲は少し広くなっていることに注意してください。
+
+デフォルトの余白は5%で、次の設定で定められています。
+
+- [`rcParams["axes.xmargin"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-axes-xmargin)（デフォルト：`0.05`）
+- [`rcParams["axes.ymargin"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-axes-ymargin)（デフォルト：`0.05`）
+- [`rcParams["axes.zmargin"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-axes-zmargin)（デフォルト：`0.05`）
+
+```python title="In [2]"
+print(ax.get_xmargin(), ax.get_ymargin())
+```
+
+```text title="Out[2]"
+0.05 0.05
+```
+
+余白の大きさは、[`margins`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.margins.html#matplotlib.axes.Axes.margins)を使って変更し、小さくしたり大きくしたりできます。
+
+```python title="In [3]"
+fig, ax = plt.subplots()
+ax.plot(x, y)
+ax.margins(0.2, 0.2)
+```
+
+![Axis autoscaling：図2](./img/autoscale-02.png)
+
+一般に、余白には(-0.5, ∞)の範囲の値を指定できます。負の余白を指定すると、軸の範囲がデータの範囲の一部になります。つまり、データが切り取られます。余白に数値を1つだけ指定すると、両方の軸に影響します。キーワード引数`x`または`y`を使うと、一方の余白だけをカスタマイズできます。ただし、位置引数とキーワード引数は併用できません。
+
+```python title="In [4]"
+fig, ax = plt.subplots()
+ax.plot(x, y)
+ax.margins(y=-0.2)
+```
+
+![Axis autoscaling：図3](./img/autoscale-03.png)
+
+## スティッキーエッジ {/* #sticky-edges */}
+
+通常は余白なしで使うプロットの要素（[`Artist`](https://matplotlib.org/stable/api/artist_api.html#matplotlib.artist.Artist)）があります。たとえば、疑似カラー画像（[`Axes.imshow`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.imshow.html#matplotlib.axes.Axes.imshow)で作成したものなど）は、余白の計算で考慮されません。
+
+```python title="In [5]"
+xx, yy = np.meshgrid(x, x)
+zz = np.sinc(np.sqrt((xx - 1)**2 + (yy - 1)**2))
+
+fig, ax = plt.subplots(ncols=2, figsize=(12, 8))
+ax[0].imshow(zz)
+ax[0].set_title("default margins")
+ax[1].imshow(zz)
+ax[1].margins(0.2)
+ax[1].set_title("margins(0.2)")
+```
+
+![Axis autoscaling：図4](./img/autoscale-04.png)
+
+余白のこのような上書きは、「スティッキーエッジ」によって決まります。これは、軸の範囲に余白が加わるのを抑えられる、[`Artist`](https://matplotlib.org/stable/api/artist_api.html#matplotlib.artist.Artist)クラスのプロパティです。スティッキーエッジの効果は、[`use_sticky_edges`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.use_sticky_edges.html#matplotlib.axes.Axes.use_sticky_edges)を変更することで、Axesごとに無効にできます。Artistには[`Artist.sticky_edges`](https://matplotlib.org/stable/api/_as_gen/matplotlib.artist.Artist.sticky_edges.html#matplotlib.artist.Artist.sticky_edges)プロパティがあり、`Artist.sticky_edges.x`または`Artist.sticky_edges.y`に書き込むと、スティッキーエッジの値を変更できます。
+
+次の例は、上書きがどのように働き、いつ必要になるかを示しています。
+
+```python title="In [6]"
+fig, ax = plt.subplots(ncols=3, figsize=(16, 10))
+ax[0].imshow(zz)
+ax[0].margins(0.2)
+ax[0].set_title("default use_sticky_edges\nmargins(0.2)")
+ax[1].imshow(zz)
+ax[1].margins(0.2)
+ax[1].use_sticky_edges = False
+ax[1].set_title("use_sticky_edges=False\nmargins(0.2)")
+ax[2].imshow(zz)
+ax[2].margins(-0.2)
+ax[2].set_title("default use_sticky_edges\nmargins(-0.2)")
+```
+
+![Axis autoscaling：図5](./img/autoscale-05.png)
+
+`use_sticky_edges`を*False*に設定すると、要求した余白付きで画像が描画されることが分かります。
+
+スティッキーエッジがあると、余白が加わっても軸の範囲は広がりませんが、負の余白は引き続き考慮されます。これは、3つ目の画像で範囲が狭くなっていることから分かります。
+
+## 自動スケーリングの制御 {/* #controlling-autoscale */}
+
+デフォルトでは、プロットに新しい曲線を追加するたびに、範囲が再計算されます。
+
+```python title="In [7]"
+fig, ax = plt.subplots(ncols=2, figsize=(12, 8))
+ax[0].plot(x, y)
+ax[0].set_title("Single curve")
+ax[1].plot(x, y)
+ax[1].plot(x * 2.0, y)
+ax[1].set_title("Two curves")
+```
+
+![Axis autoscaling：図6](./img/autoscale-06.png)
+
+軸の範囲が自動的に更新されないようにしたい場合は、[`autoscale`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.autoscale.html#matplotlib.axes.Axes.autoscale)で自動スケーリングを無効にするか、[`set_xlim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlim.html#matplotlib.axes.Axes.set_xlim)や[`set_ylim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylim.html#matplotlib.axes.Axes.set_ylim)で範囲を手動で設定します。
+
+データの一部だけを詳しく見たいとします。`xlim`の設定は、データにさらに曲線を追加しても維持されます。[`Axes.autoscale`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.autoscale.html#matplotlib.axes.Axes.autoscale)を呼び出すと、自動スケーリングがふたたび有効になり、すべてのデータが収まるように範囲が再計算されます。
+
+```python title="In [8]"
+fig, ax = plt.subplots(ncols=2, figsize=(12, 8))
+ax[0].plot(x, y)
+ax[0].set_xlim(left=-1, right=1)
+ax[0].plot(x + np.pi * 0.5, y)
+ax[0].set_title("set_xlim(left=-1, right=1)\n")
+ax[1].plot(x, y)
+ax[1].set_xlim(left=-1, right=1)
+ax[1].plot(x + np.pi * 0.5, y)
+ax[1].autoscale()
+ax[1].set_title("set_xlim(left=-1, right=1)\nautoscale()")
+```
+
+![Axis autoscaling：図7](./img/autoscale-07.png)
+
+[`Axes.get_autoscale_on()`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.get_autoscale_on.html#matplotlib.axes.Axes.get_autoscale_on)を使うと、最初のプロットでは自動スケーリングが無効で、2つ目のプロットではふたたび有効になっていることを確かめられます。
+
+```python title="In [9]"
+print(ax[0].get_autoscale_on())  # False means disabled
+print(ax[1].get_autoscale_on())  # True means enabled -> recalculated
+```
+
+```text title="Out[9]"
+False
+True
+```
+
+autoscale関数の引数を使うと、自動スケーリングの処理を正確に制御できます。引数`enable`と`axis`の組み合わせは、選んだ軸（または両方の軸）の自動スケーリング機能を設定します。引数`tight`は、選んだ軸の余白をゼロにします。`enable`と`tight`のどちらかの設定を保ちたい場合は、保ちたいほうを*None*にすれば変更されません。ただし、`enable`を*None*に、tightを*True*に設定すると、`axis`引数に関係なく両方の軸に影響します。
+
+```python title="In [10]"
+fig, ax = plt.subplots()
+ax.plot(x, y)
+ax.margins(0.2, 0.2)
+ax.autoscale(enable=None, axis="x", tight=True)
+
+print(ax.margins())
+```
+
+```text title="Out[10]"
+(0, 0)
+```
+
+![Axis autoscaling：図8](./img/autoscale-08.png)
+
+## 技術的な背景 {/* #technical-background */}
+
+この節では、自動スケーリングがデータから軸の範囲を計算するときに実行される、内部の処理の流れを説明します。仕組みを理解しておくと、予想外の動作に出会ったときや、範囲を手動で更新する必要があるときに役立ちます。
+
+### データ範囲と表示範囲 {/* #data-limits-and-view-limits */}
+
+Matplotlibは、2種類の範囲を保持しています。
+
+- **データ範囲**（[`Axes.dataLim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.dataLim.html#matplotlib.axes.Axes.dataLim)）：生データをちょうど囲む境界ボックス。
+- **表示範囲**（[`Axes.viewLim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.viewLim.html#matplotlib.axes.Axes.viewLim)）：表示される軸の範囲。デフォルトでは、下で説明する自動スケーリングの仕組みによってデータ範囲から計算されますが、独立に設定することもできます。表示範囲は、[`set_xlim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_xlim.html#matplotlib.axes.Axes.set_xlim)や[`set_ylim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.set_ylim.html#matplotlib.axes.Axes.set_ylim)で明示的に設定することもできます。この場合は自動スケーリングも無効になるので、設定した範囲は固定されたままになります。
+
+次の例は、この処理の入力と出力を示しています。`dataLim`は生データの範囲を、`viewLim`は最終的に表示される軸の範囲を保持します。
+
+```python title="In [11]"
+fig, ax = plt.subplots()
+x = np.linspace(-6, 6, 201)
+y = np.sin(x)
+ax.plot(x, y)
+print(f"dataLim x: ({ax.dataLim.x0:.3f}, {ax.dataLim.x1:.3f})")
+print(f"dataLim y: ({ax.dataLim.y0:.3f}, {ax.dataLim.y1:.3f})")
+print(f"viewLim x: ({ax.viewLim.x0:.3f}, {ax.viewLim.x1:.3f})")
+print(f"viewLim y: ({ax.viewLim.y0:.3f}, {ax.viewLim.y1:.3f})")
+```
+
+```text title="Out[11]"
+dataLim x: (-6.000, 6.000)
+dataLim y: (-1.000, 1.000)
+viewLim x: (-6.600, 6.600)
+viewLim y: (-1.100, 1.100)
+```
+
+![Axis autoscaling：図9](./img/autoscale-09.png)
+
+xのデータの範囲は[-6, 6]で、デフォルトの5%の余白によって両側に約0.6ずつ加わり、表示範囲は約[-6.6, 6.6]に広がります。y軸も同様です。
+
+### 更新の仕組み {/* #update-logic */}
+
+データ範囲の更新と表示範囲の更新は、別々の段階として扱われます。
+
+**データ範囲**：描画メソッドのどれかを使ってArtistをAxesに追加すると、新しいデータを含むように、[`Axes.update_datalim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.update_datalim.html#matplotlib.axes.Axes.update_datalim)を通じてデータ範囲が更新されます。この更新で、データ範囲が狭くなることはありません。[`Axes.dataLim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.dataLim.html#matplotlib.axes.Axes.dataLim)を手動で更新することもできますが、あまり一般的ではありません。Artistを削除したり、そのデータを変更したりしても、データ範囲は更新されません。そのため、データ範囲が古くなることがあります。その場合は、[`Axes.relim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.relim.html#matplotlib.axes.Axes.relim)を使って、データ範囲を明示的に再計算する必要があります。
+
+**表示範囲**：自動スケーリングが有効な場合、表示範囲はデータ範囲から自動的に計算されます。この更新は遅延されており、表示範囲が問い合わせられたときか描画されたときにだけ実行されます。そのため、Artistを追加するたびに再計算する必要はありません。利用者がこれを意識する必要はありません。[`Axes.dataLim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.dataLim.html#matplotlib.axes.Axes.dataLim)や[`Axes.relim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.relim.html#matplotlib.axes.Axes.relim)を通じてデータ範囲を明示的に変更しても、表示範囲は更新されないので、表示範囲も古くなることがあります。その場合は、[`Axes.autoscale_view`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.autoscale_view.html#matplotlib.axes.Axes.autoscale_view)を使って、表示範囲を明示的に再計算する必要があります。
+
+### 表示範囲の計算 {/* #view-limit-calculation */}
+
+表示範囲は、データ範囲から次の手順で求められます。
+
+- スケールの定義域への切り詰め
+- 余白による拡張
+- スティッキーエッジへの切り詰め
+- 必要に応じて、範囲の丸め
+
+### スケールの定義域への切り詰め {/* #scale-domain-clamping */}
+
+余白を適用する前に、データ範囲を軸のスケールの有効な定義域に切り詰めます。これは、log（正の値だけ）やlogit（0より大きく1より小さい値だけ）のようなスケールで重要です。範囲の端が定義域の外にある場合は、定義域の境界の値に置き換えられます。
+
+このために、[`Axes.dataLim`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.dataLim.html#matplotlib.axes.Axes.dataLim)は、データの通常の最小値と最大値だけでなく、`minpos`（見つかった中で最も小さい、厳密に正の値）も記録しています。対数スケールの下限がゼロ以下の場合は、実際の最小値ではなく`minpos`に置き換えられます。表示できるのは正の値だけだからです。
+
+logitスケールでは、1より小さいデータの最大値を別に記録していないので、上限を`1 - minpos`で近似します。そのため、データの最大値が1よりかなり小さい場合、自動スケーリングされた上限には、必要以上の余裕が少し含まれることがあります。
+
+### 余白による拡張 {/* #margin-expansion */}
+
+最初の手順は、余白を適用することです。つまり、データがプロットのいちばん端に来ないように、表示範囲をデータ範囲よりも広げます。余白は、画面座標でのデータの幅に対する割合で指定します。そのため、データのない縁の領域は、データの範囲や軸のスケールに関係なく、見た目の大きさが常に同じになります。余白はデータ範囲の両側に対称に適用されるので、表示範囲は両方向に等しく広がります。
+
+次の例で、これを示します。データ範囲と軸のスケールは異なりますが、見た目の余白はどちらも同じです。
+
+```python title="In [12]"
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 4))
+fig.suptitle("Margins are visually constant, "
+             "even with different data limits and axis scales")
+
+ax1.plot([0, 10], [0, 1])
+ax1.margins(0.2)
+
+x = np.linspace(1, 20)
+ax2.semilogy(x, np.exp(x))
+ax2.margins(0.2)
+```
+
+![Axis autoscaling：図10](./img/autoscale-10.png)
+
+### スティッキーエッジへの切り詰め {/* #sticky-edges-clamping */}
+
+スティッキーエッジは、余白による拡張を止める軸の値です。余白で広げた範囲を計算したあと、広げた範囲の端がスティッキーエッジを越える場合は、代わりにそのエッジまで引き戻されます。
+
+Artistは、データの自然な境界に空白の余白ができないように、スティッキーエッジを登録します。たとえば[`imshow`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.imshow.html#matplotlib.axes.Axes.imshow)は、4つのピクセル境界にスティッキーエッジを登録します。画像がデフォルトで、周りに余白を付けずにAxesいっぱいに表示されるのはこのためです（上の[スティッキーエッジ](#sticky-edges)の節で示したとおりです）。スティッキーエッジが抑えるのは、*データの境界を越えて外側に広がること*だけです。範囲をデータの内側に縮めることはなく、負の余白にも影響しません。`Axes.use_sticky_edges = False`に設定すると、そのAxesではスティッキーエッジへの切り詰めが無効になります。
+
+### 範囲の丸め {/* #limit-rounding */}
+
+最後の手順として、必要に応じて、軸の端が目盛りと一致するように、表示範囲を最も近い「きりのよい」目盛りの位置まで外側に広げられます。これはデフォルトでは無効ですが、[`rcParams["axes.autolimit_mode"]`](https://matplotlib.org/stable/users/explain/configuration.html#rcparam-axes-autolimit-mode)（デフォルト：`'data'`）の「round_numbers」モードで有効にできます。
+
+- `'data'`（デフォルト）：範囲を、余白で広げた値のままにします。
+- `'round_numbers'`：範囲を最も近い「きりのよい」目盛りの位置まで外側に広げるので、軸の端が目盛りと一致します。
+
+```python title="In [13]"
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
+ax1.plot([0.3, 4.7], [0.3, 4.7])
+ax1.set_title("autolimit_mode='data' (default)")
+with plt.rc_context({'axes.autolimit_mode': 'round_numbers'}):
+    ax2.plot([0.3, 4.7], [0.3, 4.7])
+    ax2.set_title("autolimit_mode='round_numbers'")
+    ax2.autoscale_view()  # force autoscale while round_numbers is active
+```
+
+![Axis autoscaling：図11](./img/autoscale-11.png)

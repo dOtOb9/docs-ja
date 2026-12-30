@@ -1,0 +1,460 @@
+---
+title: "イベント処理とピッキング"
+---
+
+{/* tools/pydocs で生成。直すときは tools/pydocs/pages/matplotlib/event_handling.md を編集する */}
+
+<SourceLinks source="https://matplotlib.org/stable/users/explain/figure/event_handling.html" />
+
+Matplotlibは、いくつものユーザーインターフェイスツールキット（wxpython、tkinter、qt、gtk、macOS）で動作します。図の対話的なパンやズームのような機能をサポートするには、キーの押下やマウスの動きで図と対話するための「GUIに中立な」APIがあると、開発者にとって便利です。異なるユーザーインターフェイスのあいだで、多くのコードを繰り返さずに済むからです。イベント処理のAPIはGUIに中立ですが、Matplotlibが最初にサポートしたユーザーインターフェイスであるGTKのモデルに基づいています。発生するイベントは、どの[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)で起きたかなどの情報を含んでおり、Matplotlibに関しては標準的なGUIのイベントよりも少し豊富です。また、イベントはMatplotlibの座標系を理解しており、イベントの位置をピクセル座標とデータ座標の両方で報告します。
+
+## イベントの接続 {/* #event-connections */}
+
+イベントを受け取るには、コールバック関数を書き、その関数をイベントマネージャーに接続する必要があります。イベントマネージャーは[`FigureCanvasBase`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.FigureCanvasBase)の一部です。次は、マウスのクリックの位置と、どのボタンが押されたかを表示する簡単な例です。
+
+```python
+fig, ax = plt.subplots()
+ax.plot(np.random.rand(10))
+
+def onclick(event):
+    print('%s click: button=%d, x=%d, y=%d, xdata=%f, ydata=%f' %
+          ('double' if event.dblclick else 'single', event.button,
+           event.x, event.y, event.xdata, event.ydata))
+
+cid = fig.canvas.mpl_connect('button_press_event', onclick)
+```
+
+[`FigureCanvasBase.mpl_connect`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.FigureCanvasBase.mpl_connect)メソッドは接続ID（整数）を返します。これを使うと、次のようにコールバックの接続を解除できます。
+
+```python
+fig.canvas.mpl_disconnect(cid)
+```
+
+:::note
+
+キャンバスは、コールバックとして使われるインスタンスメソッドへの弱い参照だけを保持します。そのため、そのようなメソッドを持つインスタンスへの参照を、自分で保持しておく必要があります。そうしないと、インスタンスがガベージコレクションされ、コールバックが消えてしまいます。
+
+コールバックとして使う通常の関数には、この影響はありません。
+
+:::
+
+接続できるイベント、イベントが起きたときに渡されるクラスのインスタンス、イベントの説明は次のとおりです。
+
+| イベント名 | クラス | 説明 |
+| --- | --- | --- |
+| 'button_press_event' | [`MouseEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.MouseEvent) | マウスのボタンが押された |
+| 'button_release_event' | [`MouseEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.MouseEvent) | マウスのボタンが離された |
+| 'close_event' | [`CloseEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.CloseEvent) | 図が閉じられた |
+| 'draw_event' | [`DrawEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.DrawEvent) | キャンバスが描画された（ただし、画面のウィジェットはまだ更新されていない） |
+| 'key_press_event' | [`KeyEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.KeyEvent) | キーが押された |
+| 'key_release_event' | [`KeyEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.KeyEvent) | キーが離された |
+| 'motion_notify_event' | [`MouseEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.MouseEvent) | マウスが動いた |
+| 'pick_event' | [`PickEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.PickEvent) | キャンバスのArtistが選択された |
+| 'resize_event' | [`ResizeEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.ResizeEvent) | 図のキャンバスの大きさが変わった |
+| 'scroll_event' | [`MouseEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.MouseEvent) | マウスのスクロールホイールが回された |
+| 'figure_enter_event' | [`LocationEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.LocationEvent) | マウスが新しい図に入った |
+| 'figure_leave_event' | [`LocationEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.LocationEvent) | マウスが図から出た |
+| 'axes_enter_event' | [`LocationEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.LocationEvent) | マウスが新しいAxesに入った |
+| 'axes_leave_event' | [`LocationEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.LocationEvent) | マウスがAxesから出た |
+
+:::note
+
+'key_press_event'と'key_release_event'に接続すると、Matplotlibが動作するユーザーインターフェイスツールキットのあいだで、動作が一致しないことがあります。これは、ユーザーインターフェイスツールキットの不一致や制約によるものです。次の表は、それぞれのユーザーインターフェイスツールキットからどのようなキーを受け取ることになるか、基本的な例をいくつか示しています（QWERTY配列のキーボードを使った場合。コンマは異なるキーの区切りです）。
+
+| 押したキー | Tkinter | Qt | macosx | WebAgg | GTK | WxPython |
+| --- | --- | --- | --- | --- | --- | --- |
+| Shift+2 | shift, @ | shift, @ | shift, @ | shift, @ | shift, @ | shift, shift+2 |
+| Shift+F1 | shift, shift+f1 | shift, shift+f1 | shift, shift+f1 | shift, shift+f1 | shift, shift+f1 | shift, shift+f1 |
+| Shift | shift | shift | shift | shift | shift | shift |
+| Control | control | control | control | control | control | control |
+| Alt | alt | alt | alt | alt | alt | alt |
+| AltGr | iso_level3_shift | *なし* | | alt | iso_level3_shift | *なし* |
+| CapsLock | caps_lock | caps_lock | caps_lock | caps_lock | caps_lock | caps_lock |
+| CapsLock+a | caps_lock, A | caps_lock, a | caps_lock, a | caps_lock, A | caps_lock, A | caps_lock, a |
+| a | a | a | a | a | a | a |
+| Shift+a | shift, A | shift, A | shift, A | shift, A | shift, A | shift, A |
+| CapsLock+Shift+a | caps_lock, shift, a | caps_lock, shift, A | caps_lock, shift, A | caps_lock, shift, a | caps_lock, shift, a | caps_lock, shift, A |
+| Ctrl+Shift+Alt | control, ctrl+shift, ctrl+meta | control, ctrl+shift, ctrl+meta | control, ctrl+shift, ctrl+alt+shift | control, ctrl+shift, ctrl+meta | control, ctrl+shift, ctrl+meta | control, ctrl+shift, ctrl+alt |
+| Ctrl+Shift+a | control, ctrl+shift, ctrl+a | control, ctrl+shift, ctrl+A | control, ctrl+shift, ctrl+A | control, ctrl+shift, ctrl+A | control, ctrl+shift, ctrl+A | control, ctrl+shift, ctrl+A |
+| F1 | f1 | f1 | f1 | f1 | f1 | f1 |
+| Ctrl+F1 | control, ctrl+f1 | control, ctrl+f1 | control, *なし* | control, ctrl+f1 | control, ctrl+f1 | control, ctrl+f1 |
+
+:::
+
+Matplotlibは、対話的に操作できるように、デフォルトでキー押下のコールバックをいくつか接続しています。これらは[ナビゲーションのキーボードショートカット](./interactive.mdx#navigation-keyboard-shortcuts)の節で説明しています。
+
+## イベントの属性 {/* #event-attributes */}
+
+Matplotlibのすべてのイベントは、基底クラス[`matplotlib.backend_bases.Event`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.Event)を継承しており、次の属性を持ちます。
+
+- `name`：イベントの名前
+- `canvas`：イベントを生成したFigureCanvasインスタンス
+- `guiEvent`：Matplotlibのイベントを発生させたGUIイベント
+
+イベント処理の基本となる最もよく使うイベントは、キーを押したり離したりするイベントと、マウスのボタンの押下、解放、移動のイベントです。これらのイベントを扱う[`KeyEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.KeyEvent)クラスと[`MouseEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.MouseEvent)クラスは、どちらもLocationEventから派生しており、次の属性を持ちます。
+
+- `x`、`y`：キャンバスの左端と下端からの、マウスのxとyの位置（ピクセル単位）
+- `inaxes`：マウスが上にある[`Axes`](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.html#matplotlib.axes.Axes)インスタンス。なければNone
+- `xdata`、`ydata`：マウスがAxesの上にある場合は、データ座標でのマウスのxとyの位置
+
+マウスが押されるたびに単純な線分が作られるキャンバスの、簡単な例を見てみましょう。
+
+```python
+from matplotlib import pyplot as plt
+
+class LineBuilder:
+    def __init__(self, line):
+        self.line = line
+        self.xs = list(line.get_xdata())
+        self.ys = list(line.get_ydata())
+        self.cid = line.figure.canvas.mpl_connect('button_press_event', self)
+
+    def __call__(self, event):
+        print('click', event)
+        if event.inaxes != self.line.axes:
+            return
+        self.xs.append(event.xdata)
+        self.ys.append(event.ydata)
+        self.line.set_data(self.xs, self.ys)
+        self.line.figure.canvas.draw()
+
+fig, ax = plt.subplots()
+ax.set_title('click to build line segments')
+line, = ax.plot([0], [0])  # empty line
+linebuilder = LineBuilder(line)
+
+plt.show()
+```
+
+いま使った[`MouseEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.MouseEvent)は[`LocationEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.LocationEvent)なので、`(event.x, event.y)`と`(event.xdata, event.ydata)`でピクセル座標とデータ座標にアクセスできます。`LocationEvent`の属性に加えて、次の属性もあります。
+
+- `button`：押されたボタン。None、[`MouseButton`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.MouseButton)、'up'、'down'のどれか（upとdownはスクロールのイベントに使われます）
+- `key`：押されたキー。None、任意の文字、'shift'、'win'、'control'のどれか
+
+### 練習問題：ドラッグできる長方形 {/* #draggable-rectangle-exercise */}
+
+[`Rectangle`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Rectangle.html#matplotlib.patches.Rectangle)インスタンスで初期化し、ドラッグすると`xy`の位置が動く、ドラッグ可能な長方形のクラスを書いてください。
+
+ヒント：`rect.xy`に保存されている長方形の元の`xy`の位置を保存し、マウスの押下、移動、解放のイベントに接続する必要があります。マウスが押されたら、クリックが長方形の上で起きたかどうかを調べ（`Rectangle.contains`を参照）、そうであれば、長方形のxyとマウスをクリックした位置をデータ座標で保存します。移動のイベントのコールバックでは、マウスの移動量deltaxとdeltayを計算し、それを保存しておいた長方形の原点に加えてから、図を描き直します。ボタンの解放のイベントでは、保存しておいたボタン押下のデータをすべてNoneに戻すだけです。
+
+解答は次のとおりです。
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+class DraggableRectangle:
+    def __init__(self, rect):
+        self.rect = rect
+        self.press = None
+
+    def connect(self):
+        """Connect to all the events we need."""
+        self.cidpress = self.rect.figure.canvas.mpl_connect(
+            'button_press_event', self.on_press)
+        self.cidrelease = self.rect.figure.canvas.mpl_connect(
+            'button_release_event', self.on_release)
+        self.cidmotion = self.rect.figure.canvas.mpl_connect(
+            'motion_notify_event', self.on_motion)
+
+    def on_press(self, event):
+        """Check whether mouse is over us; if so, store some data."""
+        if event.inaxes != self.rect.axes:
+            return
+        contains, attrd = self.rect.contains(event)
+        if not contains:
+            return
+        print('event contains', self.rect.xy)
+        self.press = self.rect.xy, (event.xdata, event.ydata)
+
+    def on_motion(self, event):
+        """Move the rectangle if the mouse is over us."""
+        if self.press is None or event.inaxes != self.rect.axes:
+            return
+        (x0, y0), (xpress, ypress) = self.press
+        dx = event.xdata - xpress
+        dy = event.ydata - ypress
+        # print(f'x0={x0}, xpress={xpress}, event.xdata={event.xdata}, '
+        #       f'dx={dx}, x0+dx={x0+dx}')
+        self.rect.set_x(x0+dx)
+        self.rect.set_y(y0+dy)
+
+        self.rect.figure.canvas.draw()
+
+    def on_release(self, event):
+        """Clear button press information."""
+        self.press = None
+        self.rect.figure.canvas.draw()
+
+    def disconnect(self):
+        """Disconnect all callbacks."""
+        self.rect.figure.canvas.mpl_disconnect(self.cidpress)
+        self.rect.figure.canvas.mpl_disconnect(self.cidrelease)
+        self.rect.figure.canvas.mpl_disconnect(self.cidmotion)
+
+fig, ax = plt.subplots()
+rects = ax.bar(range(10), 20*np.random.rand(10))
+drs = []
+for rect in rects:
+    dr = DraggableRectangle(rect)
+    dr.connect()
+    drs.append(dr)
+
+plt.show()
+```
+
+**追加問題**：ブリッティングを使って、アニメーションの描画をより速く滑らかにしてください。
+
+追加問題の解答：
+
+```python
+# Draggable rectangle with blitting.
+import numpy as np
+import matplotlib.pyplot as plt
+
+class DraggableRectangle:
+    lock = None  # only one can be animated at a time
+
+    def __init__(self, rect):
+        self.rect = rect
+        self.press = None
+        self.background = None
+
+    def connect(self):
+        """Connect to all the events we need."""
+        self.cidpress = self.rect.figure.canvas.mpl_connect(
+            'button_press_event', self.on_press)
+        self.cidrelease = self.rect.figure.canvas.mpl_connect(
+            'button_release_event', self.on_release)
+        self.cidmotion = self.rect.figure.canvas.mpl_connect(
+            'motion_notify_event', self.on_motion)
+
+    def on_press(self, event):
+        """Check whether mouse is over us; if so, store some data."""
+        if (event.inaxes != self.rect.axes
+                or DraggableRectangle.lock is not None):
+            return
+        contains, attrd = self.rect.contains(event)
+        if not contains:
+            return
+        print('event contains', self.rect.xy)
+        self.press = self.rect.xy, (event.xdata, event.ydata)
+        DraggableRectangle.lock = self
+
+        # draw everything but the selected rectangle and store the pixel buffer
+        canvas = self.rect.figure.canvas
+        axes = self.rect.axes
+        self.rect.set_animated(True)
+        canvas.draw()
+        self.background = canvas.copy_from_bbox(self.rect.axes.bbox)
+
+        # now redraw just the rectangle
+        axes.draw_artist(self.rect)
+
+        # and blit just the redrawn area
+        canvas.blit(axes.bbox)
+
+    def on_motion(self, event):
+        """Move the rectangle if the mouse is over us."""
+        if (event.inaxes != self.rect.axes
+                or DraggableRectangle.lock is not self):
+            return
+        (x0, y0), (xpress, ypress) = self.press
+        dx = event.xdata - xpress
+        dy = event.ydata - ypress
+        self.rect.set_x(x0+dx)
+        self.rect.set_y(y0+dy)
+
+        canvas = self.rect.figure.canvas
+        axes = self.rect.axes
+        # restore the background region
+        canvas.restore_region(self.background)
+
+        # redraw just the current rectangle
+        axes.draw_artist(self.rect)
+
+        # blit just the redrawn area
+        canvas.blit(axes.bbox)
+
+    def on_release(self, event):
+        """Clear button press information."""
+        if DraggableRectangle.lock is not self:
+            return
+
+        self.press = None
+        DraggableRectangle.lock = None
+
+        # turn off the rect animation property and reset the background
+        self.rect.set_animated(False)
+        self.background = None
+
+        # redraw the full figure
+        self.rect.figure.canvas.draw()
+
+    def disconnect(self):
+        """Disconnect all callbacks."""
+        self.rect.figure.canvas.mpl_disconnect(self.cidpress)
+        self.rect.figure.canvas.mpl_disconnect(self.cidrelease)
+        self.rect.figure.canvas.mpl_disconnect(self.cidmotion)
+
+fig, ax = plt.subplots()
+rects = ax.bar(range(10), 20*np.random.rand(10))
+drs = []
+for rect in rects:
+    dr = DraggableRectangle(rect)
+    dr.connect()
+    drs.append(dr)
+
+plt.show()
+```
+
+## マウスの出入り {/* #mouse-enter-and-leave */}
+
+マウスが図やAxesに入ったときや出たときに通知を受けたい場合は、図やAxesの出入りのイベントに接続できます。次は、マウスが上にあるAxesと図の背景の色を変える簡単な例です。
+
+```python
+"""
+Illustrate the figure and axes enter and leave events by changing the
+frame colors on enter and leave
+"""
+import matplotlib.pyplot as plt
+
+def enter_axes(event):
+    print('enter_axes', event.inaxes)
+    event.inaxes.patch.set_facecolor('yellow')
+    event.canvas.draw()
+
+def leave_axes(event):
+    print('leave_axes', event.inaxes)
+    event.inaxes.patch.set_facecolor('white')
+    event.canvas.draw()
+
+def enter_figure(event):
+    print('enter_figure', event.canvas.figure)
+    event.canvas.figure.patch.set_facecolor('red')
+    event.canvas.draw()
+
+def leave_figure(event):
+    print('leave_figure', event.canvas.figure)
+    event.canvas.figure.patch.set_facecolor('grey')
+    event.canvas.draw()
+
+fig1, axs = plt.subplots(2)
+fig1.suptitle('mouse hover over figure or axes to trigger events')
+
+fig1.canvas.mpl_connect('figure_enter_event', enter_figure)
+fig1.canvas.mpl_connect('figure_leave_event', leave_figure)
+fig1.canvas.mpl_connect('axes_enter_event', enter_axes)
+fig1.canvas.mpl_connect('axes_leave_event', leave_axes)
+
+fig2, axs = plt.subplots(2)
+fig2.suptitle('mouse hover over figure or axes to trigger events')
+
+fig2.canvas.mpl_connect('figure_enter_event', enter_figure)
+fig2.canvas.mpl_connect('figure_leave_event', leave_figure)
+fig2.canvas.mpl_connect('axes_enter_event', enter_axes)
+fig2.canvas.mpl_connect('axes_leave_event', leave_axes)
+
+plt.show()
+```
+
+## オブジェクトのピッキング {/* #object-picking */}
+
+[`Artist`](https://matplotlib.org/stable/api/artist_api.html#matplotlib.artist.Artist)（[`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)、[`Text`](https://matplotlib.org/stable/api/text_api.html#matplotlib.text.Text)、[`Patch`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Patch.html#matplotlib.patches.Patch)、[`Polygon`](https://matplotlib.org/stable/api/_as_gen/matplotlib.patches.Polygon.html#matplotlib.patches.Polygon)、[`AxesImage`](https://matplotlib.org/stable/api/image_api.html#matplotlib.image.AxesImage)など）の`picker`プロパティを設定すると、ピッキングを有効にできます。
+
+`picker`プロパティには、さまざまな型の値を設定できます。
+
+- `None`：このArtistのピッキングを無効にします（デフォルト）。
+- `boolean`：Trueの場合、ピッキングが有効になり、マウスイベントがArtistの上で起きると、Artistがピックイベントを発生させます。
+- `callable`：pickerが呼び出し可能オブジェクトの場合、それは、マウスイベントがArtistに当たったかどうかを判定する、利用者が用意した関数です。当たり判定のシグネチャは`hit, props = picker(artist, mouseevent)`です。マウスイベントがArtistの上で起きた場合は、`hit = True`を返します。`props`はプロパティの辞書で、[`PickEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.PickEvent)の追加の属性になります。
+
+Artistの`pickradius`プロパティには、許容範囲をポイント単位（1インチは72ポイント）で追加で設定できます。これは、マウスがどれだけ離れていてもマウスイベントを発生させられるかを決めます。
+
+`picker`プロパティを設定してArtistのピッキングを有効にしたら、マウスの押下イベントでピックのコールバックを受け取るために、図のキャンバスのpick_eventにハンドラーを接続する必要があります。ハンドラーは、たいてい次のようになります。
+
+```python
+def pick_handler(event):
+    mouseevent = event.mouseevent
+    artist = event.artist
+    # now do something with this...
+```
+
+コールバックに渡される[`PickEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.PickEvent)には、必ず次の属性があります。
+
+- `mouseevent`：ピックイベントを発生させた[`MouseEvent`](https://matplotlib.org/stable/api/backend_bases_api.html#matplotlib.backend_bases.MouseEvent)。マウスイベントの便利な属性の一覧は、[イベントの属性](#event-attributes)を参照してください。
+- `artist`：ピックイベントを発生させた[`Artist`](https://matplotlib.org/stable/api/artist_api.html#matplotlib.artist.Artist)。
+
+さらに、[`Line2D`](https://matplotlib.org/stable/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D)や[`PatchCollection`](https://matplotlib.org/stable/api/collections_api.html#matplotlib.collections.PatchCollection)などの一部のArtistは、ピッカーの条件を満たすデータのインデックス（たとえば、指定した`pickradius`の許容範囲内にある、線のすべての点）のような、追加のメタデータを付けることがあります。
+
+### 簡単なピッキングの例 {/* #simple-picking-example */}
+
+下の例では、線のピッキングを有効にし、ピックの半径の許容範囲をポイント単位で設定します。`onpick`コールバック関数は、ピックイベントが線から許容範囲の距離内で起きたときに呼び出され、許容範囲内にあるデータの頂点のインデックスを受け取ります。この`onpick`コールバック関数は、ピックした位置にあるデータを表示するだけです。MatplotlibのArtistは、種類によって異なるデータをPickEventに付けられます。たとえば、`Line2D`はindプロパティを付けます。これは、ピックした点にある線のデータのインデックスです。線の`PickEvent`のプロパティについて詳しくは、`Line2D.pick`を参照してください。
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots()
+ax.set_title('click on points')
+
+line, = ax.plot(np.random.rand(100), 'o',
+                picker=True, pickradius=5)  # 5 points tolerance
+
+def onpick(event):
+    thisline = event.artist
+    xdata = thisline.get_xdata()
+    ydata = thisline.get_ydata()
+    ind = event.ind
+    points = tuple(zip(xdata[ind], ydata[ind]))
+    print('onpick points:', points)
+
+fig.canvas.mpl_connect('pick_event', onpick)
+
+plt.show()
+```
+
+### ピッキングの練習問題 {/* #picking-exercise */}
+
+1000個のガウス乱数からなる配列を100個集めたデータセットを作り、それぞれの標本平均と標準偏差を計算し（ヒント：NumPy配列にはmeanメソッドとstdメソッドがあります）、100個の平均と100個の標準偏差のxyマーカープロットを作ってください。plotコマンドが作った線をピックイベントに接続し、クリックされた点を生成したデータの元の時系列をプロットしてください。クリックした点の許容範囲内に複数の点がある場合は、複数のサブプロットを使って、複数の時系列をプロットできます。
+
+練習問題の解答：
+
+```python
+"""
+Compute the mean and stddev of 100 data sets and plot mean vs. stddev.
+When you click on one of the (mean, stddev) points, plot the raw dataset
+that generated that point.
+"""
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+X = np.random.rand(100, 1000)
+xs = np.mean(X, axis=1)
+ys = np.std(X, axis=1)
+
+fig, ax = plt.subplots()
+ax.set_title('click on point to plot time series')
+line, = ax.plot(xs, ys, 'o', picker=True, pickradius=5)  # 5 points tolerance
+
+
+def onpick(event):
+    if event.artist != line:
+        return
+    n = len(event.ind)
+    if not n:
+        return
+    fig, axs = plt.subplots(n, squeeze=False)
+    for dataind, ax in zip(event.ind, axs.flat):
+        ax.plot(X[dataind])
+        ax.text(0.05, 0.9,
+                f"$\\mu$={xs[dataind]:1.3f}\n$\\sigma$={ys[dataind]:1.3f}",
+                transform=ax.transAxes, verticalalignment='top')
+        ax.set_ylim(-0.5, 1.5)
+    fig.show()
+    return True
+
+
+fig.canvas.mpl_connect('pick_event', onpick)
+plt.show()
+```
